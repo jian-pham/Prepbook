@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it } from "vitest"
 import "@/i18n"
@@ -7,12 +7,13 @@ import { App } from "@/app"
 import { ContentProvider } from "@/content/context"
 import { buildContent, dataFiles, modulesOf } from "@/content/load"
 import { localize } from "@/content/localize"
+import { dayKey } from "@/lib/dates"
 import { KEYS, storage } from "@/lib/storage"
 import { liveValues } from "@/notebook/logic"
 import { withDefaultTopics } from "@/notebook/migrate"
 import { emptyNotebook, type Notebook } from "@/notebook/schema"
 import { notebookActions } from "@/notebook/store"
-import { uiActions } from "@/state/ui"
+import { uiActions, useUiStore } from "@/state/ui"
 
 const content = buildContent(dataFiles)
 
@@ -43,16 +44,40 @@ beforeEach(async () => {
   uiActions.setSuggestFilter("level", [])
   uiActions.setAiMode("hint")
   uiActions.setSolveStepsOpen(true)
+  uiActions.setEditRoadmap(false)
+  uiActions.setSidebarOpen(true)
+  useUiStore.setState({ lastTopicId: null, lastTopicRoutes: {}, lastPatternId: null })
+  useUiStore.setState({ trackByTopic: {}, interviewDate: null, hoursPerWeek: 7 })
   window.location.hash = ""
 })
 
+/** Follow a link: jsdom changes the hash, the app needs to hear about it */
+async function follow(user: ReturnType<typeof userEvent.setup>, link: HTMLElement) {
+  const to = link.getAttribute("href")!
+  await user.click(link)
+  await waitFor(() => expect(window.location.hash).toBe(to))
+  await act(async () => window.dispatchEvent(new HashChangeEvent("hashchange")))
+}
+
+const roadmapOf = (name: string) => screen.findByRole("complementary", { name: `Lộ trình ${name}` })
+
+/** A tab of the open pattern page: Học, Bài, Ghi chú, Thẻ & tài liệu */
+const patternTab = (name: RegExp) =>
+  within(screen.getByRole("navigation", { name: "Các phần của pattern" })).getByRole("link", {
+    name,
+  })
+
 describe("App", () => {
-  it("opens on Today with the default topics", () => {
+  it("opens on Today with the default topics, and no topic sidebar", () => {
     renderApp()
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Hôm nay chưa có gì đến hạn"
-    )
+    // Today's own copy is checked by its own tests; here only that it opens
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument()
     expect(screen.getAllByText("System Design").length).toBeGreaterThan(0)
+    // Today is shared by every topic: one tab per topic in the header, no roadmap beside it
+    const tabs = screen.getByRole("navigation", { name: "Chủ đề" })
+    expect(within(tabs).getByRole("link", { name: "DSA" })).toHaveAttribute("href", "#/topic/t_dsa")
+    expect(screen.queryByRole("complementary", { name: /^Lộ trình/ })).toBeNull()
+    expect(screen.queryByRole("tree")).toBeNull()
   })
 
   it("builds a roadmap: a phase, a pattern, notes, a problem and an attempt", async () => {
@@ -61,6 +86,10 @@ describe("App", () => {
     await go("#/topic/t_dsa")
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("DSA")
 
+    // Adding and reordering wait for edit mode
+    const main = screen.getByRole("main")
+    expect(within(main).queryByRole("textbox", { name: "Thêm giai đoạn" })).toBeNull()
+    await user.click(within(main).getByRole("button", { name: "Sửa lộ trình" }))
     await user.type(screen.getByRole("textbox", { name: "Thêm giai đoạn" }), "Giai đoạn 1{Enter}")
     const addPattern = await screen.findAllByRole("textbox", { name: "Thêm pattern" })
     await user.type(addPattern[0]!, "Sliding Window{Enter}")
@@ -78,7 +107,8 @@ describe("App", () => {
     const pattern = liveValues(saved().patterns).find((p) => p.name === "Sliding Window")!
     expect(pattern.sections.recognition).toBe("đoạn con liên tiếp")
 
-    // Add a problem by its link
+    // Add a problem by its link, on the Problems tab
+    await follow(user, patternTab(/^Bài/))
     await user.type(
       screen.getByRole("textbox", { name: "Link bài" }),
       "https://leetcode.com/problems/longest-substring-without-repeating-characters/"
@@ -91,6 +121,8 @@ describe("App", () => {
     await go(`#/problem/${problem.id}`)
     await screen.findByRole("heading", { level: 1, name: /Longest Substring/ })
     expect(screen.getByText("Chưa làm")).toBeInTheDocument()
+    // The form opens from Done, beside the timer
+    await user.click(screen.getByRole("button", { name: "Xong, ghi lần làm" }))
     await user.click(screen.getByRole("radio", { name: /Cần gợi ý/ }))
     await user.type(screen.getByRole("spinbutton", { name: "Số phút" }), "35")
     await user.click(screen.getByRole("button", { name: "Lưu lần làm" }))
@@ -114,7 +146,7 @@ describe("App", () => {
       { url: lc("3sum"), title: "3Sum", level: "medium", patternIds: [pattern] },
     ])
     renderApp()
-    await go(`#/pattern/${pattern}`)
+    await go(`#/pattern/${pattern}/problems`)
     const table = await screen.findByRole("table")
     const order = () =>
       within(screen.getByRole("table"))
@@ -147,7 +179,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Bài trước: 3Sum" })).toBeEnabled()
     expect(screen.getByRole("button", { name: "Bài sau: 4Sum" })).toBeEnabled()
 
-    await go(`#/pattern/${pattern}`)
+    await go(`#/pattern/${pattern}/problems`)
     await user.click(await screen.findByRole("button", { name: "Về thứ tự đã thêm" }))
     expect(order()).toEqual(["Two Sum", "4Sum", "3Sum"])
     expect(screen.queryByRole("button", { name: "Về thứ tự đã thêm" })).not.toBeInTheDocument()
@@ -176,7 +208,7 @@ describe("App", () => {
     attempt(alpha, "alone")
     attempt(beta, "hint")
     renderApp()
-    await go(`#/pattern/${pattern}`)
+    await go(`#/pattern/${pattern}/problems`)
     await screen.findByRole("table")
     const order = () =>
       within(screen.getByRole("table"))
@@ -219,11 +251,12 @@ describe("App", () => {
     ).toHaveTextContent("1 / 2")
     expect(screen.getByRole("button", { name: "Bài sau: Delta" })).toBeEnabled()
     // Solved now, so Gamma no longer matches "not done"; the arrows still go on to Delta
+    await user.click(screen.getByRole("button", { name: "Xong, ghi lần làm" }))
     await user.click(screen.getByRole("radio", { name: /Tự làm được/ }))
     await user.click(screen.getByRole("button", { name: "Lưu lần làm" }))
     expect(screen.getByRole("button", { name: "Bài sau: Delta" })).toBeEnabled()
 
-    await go(`#/pattern/${pattern}`)
+    await go(`#/pattern/${pattern}/problems`)
     await user.click(await screen.findByRole("button", { name: "Bỏ lọc" }))
     expect(order()).toEqual(["Alpha", "Beta", "Gamma", "Delta"])
   })
@@ -246,7 +279,7 @@ describe("App", () => {
       { url: "https://leetcode.com/problems/3sum/", title: "3Sum", patternIds: [pattern] },
     ])
     renderApp()
-    await go(`#/pattern/${pattern}`)
+    await go(`#/pattern/${pattern}/problems`)
     const table = await screen.findByRole("table")
     const order = () =>
       within(table)
@@ -274,10 +307,11 @@ describe("App", () => {
     const user = userEvent.setup()
     const entry = [...content.items.values()].find((e) => {
       const sites = new Set(e.item.problems?.map((p) => new URL(p.url).hostname))
-      return sites.has("leetcode.com") && sites.has("www.hackerrank.com")
+      const links = e.item.resources?.length ?? 0
+      return sites.has("leetcode.com") && sites.has("www.hackerrank.com") && links > 1
     })!
     const id = notebookActions.addSuggestedPattern(content, entry.item.id, "vi")!
-    // Everything comes in with the pattern: taken out again, the box offers it back
+    // Everything comes in with the pattern: taken out again, its tab offers it back
     notebookActions.unlinkProblems(
       liveValues(saved().problems).map((p) => p.id),
       id
@@ -290,11 +324,12 @@ describe("App", () => {
     for (const key of noteKeys) notebookActions.setSection(id, key, "")
     const fromLeetCode = entry.item.problems!.filter((p) => p.url.includes("leetcode.com"))
     renderApp()
-    await go(`#/pattern/${id}`)
+    await go(`#/pattern/${id}/problems`)
     await screen.findByRole("heading", { level: 1 })
-    const total =
-      entry.item.problems!.length + (entry.item.resources?.length ?? 0) + noteKeys.length
-    expect(screen.getByRole("button", { name: `Thêm tất cả (${total})` })).toBeInTheDocument()
+    // The Problems tab adds problems only: notes and links are offered on their own tabs
+    expect(
+      screen.getByRole("button", { name: `Thêm tất cả (${entry.item.problems!.length})` })
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Nền tảng" }))
     const menu = await screen.findByRole("menu")
@@ -312,13 +347,22 @@ describe("App", () => {
     expect(levels[0]).toBe("LeetCode · easy")
     expect(storage.get(KEYS.suggestSort)).toBe("level")
 
-    // "Add all" adds what is shown: the LeetCode problems, plus the links and the theory
-    const added = fromLeetCode.length + (entry.item.resources?.length ?? 0) + noteKeys.length
-    await user.click(screen.getByRole("button", { name: `Thêm tất cả (${added})` }))
+    // "Add all" adds what is shown: the LeetCode problems
+    await user.click(screen.getByRole("button", { name: `Thêm tất cả (${fromLeetCode.length})` }))
     const problems = liveValues(saved().problems)
     expect(problems).toHaveLength(fromLeetCode.length)
     expect(problems.every((p) => p.url.includes("leetcode.com"))).toBe(true)
+    expect(Object.values(saved().patterns[id]!.sections).some(Boolean)).toBe(false)
+    expect(liveValues(saved().resources)).toHaveLength(0)
+
+    // The theory comes back on the Notes tab, the links on Cards & material
+    await follow(user, patternTab(/^Ghi chú/))
+    await user.click(screen.getByRole("button", { name: `Chép tất cả vào (${noteKeys.length})` }))
     expect(Object.values(saved().patterns[id]!.sections).every(Boolean)).toBe(true)
+    await follow(user, patternTab(/^Thẻ & tài liệu/))
+    const links = entry.item.resources!.length
+    await user.click(screen.getByRole("button", { name: `Thêm tất cả (${links})` }))
+    expect(liveValues(saved().resources)).toHaveLength(links)
   })
 
   it("steps through a pattern's problems, then goes back to the pattern", async () => {
@@ -357,33 +401,52 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
   })
 
-  it("shows a DSA pattern as a learning path: notes inside, then an example and two to solve", async () => {
+  it("shows a DSA pattern as a learning path in two parts: theory, then practice", async () => {
     const user = userEvent.setup()
     const pattern = notebookActions.addSuggestedPattern(content, "p1-twoptr", "vi")!
+    const item = content.items.get("p1-twoptr")!.item
+    const variant = item.variants![0]!
+    const example = item.problems!.find((p) => p.variant === variant.id && p.role === "example")!
     renderApp()
     await go(`#/pattern/${pattern}`)
     await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
     const lesson = screen.getByRole("region", { name: "Lộ trình học" })
-    expect(lesson).toHaveTextContent("Lý thuyết 0/3 · Bài 0/3")
-    // The note sections live inside the path, not below it
+    // The path is the Learn tab alone: the note sections live inside it, problems on their tab
     expect(screen.queryByRole("heading", { level: 2, name: /^1. Nhận diện/ })).toBeNull()
-    expect(screen.getByRole("heading", { level: 2, name: "1. Bài đã làm" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 2, name: "Bài đã làm" })).toBeNull()
 
-    // Understanding comes first: the lesson is open, the notes to rewrite are closed
-    expect(within(lesson).getByRole("button", { name: /^Hiểu pattern/ })).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    )
-    expect(within(lesson).getByRole("heading", { name: "Two Pointers là gì?" })).toBeInTheDocument()
-    const recognition = within(lesson).getByRole("button", { name: /^Nhận diện/ })
+    // Two parts, each with its progress; nothing in your own words yet, so theory comes first
+    const theoryTab = within(lesson).getByRole("tab", { name: /^Phần 1 · Lý thuyết/ })
+    const practiceTab = within(lesson).getByRole("tab", { name: /^Phần 2 · Thực hành/ })
+    expect(theoryTab).toHaveAttribute("aria-selected", "true")
+    expect(theoryTab).toHaveTextContent("Tiếp theo")
+    expect(theoryTab).toHaveTextContent("Đã ghi lại 0/3 mục")
+    expect(practiceTab).toHaveAttribute("aria-selected", "false")
+    expect(practiceTab).toHaveTextContent(/Xong 0\/\d+ dạng/)
+    const theory = within(lesson).getByRole("tabpanel", { name: /^Phần 1/ })
+    // Hidden until its tab is picked, so found through the tab
+    const practice = document.getElementById(practiceTab.getAttribute("aria-controls")!)!
+    expect(practice).not.toBeVisible()
+
+    // Part 1 reads the lesson's theory alone: its steps stop before the worked example
+    const steps = within(theory).getByRole("navigation", { name: "Các bước" })
+    expect(within(steps).getByRole("button", { name: /Bài toán/ })).toBeInTheDocument()
+    expect(within(steps).queryByRole("button", { name: /Bài mẫu/ })).toBeNull()
+    expect(within(theory).getByRole("heading", { name: "Bài toán" })).toBeInTheDocument()
+
+    // Then the theory written in your own words: the notes to rewrite start closed
+    expect(
+      within(theory).getByRole("heading", { name: "Ghi lại bằng lời của bạn" })
+    ).toBeInTheDocument()
+    const recognition = within(theory).getByRole("button", { name: /^Nhận diện/ })
     expect(recognition).toHaveAttribute("aria-expanded", "false")
 
     // A step opens to its explanation (a table here) and a quiz answered on the spot
     await user.click(recognition)
     expect(
-      within(lesson).getByRole("columnheader", { name: "Dấu hiệu trong đề" })
+      within(theory).getByRole("columnheader", { name: "Dấu hiệu trong đề" })
     ).toBeInTheDocument()
-    const quiz = within(lesson).getByRole("region", { name: "Luyện nhận diện" })
+    const quiz = within(theory).getByRole("region", { name: "Luyện nhận diện" })
     await user.click(within(quiz).getByRole("radio", { name: "Same Direction (read / write)" }))
     expect(quiz).toHaveTextContent("Chưa đúng.")
     expect(quiz).toHaveTextContent("Câu 1/5 · đúng 0/1")
@@ -392,10 +455,10 @@ describe("App", () => {
     expect(quiz).toHaveTextContent("Câu 2/5 · đúng 1/2")
 
     // The notes, still the copied sample, are folded under the explanation; edited in place
-    const notes = within(lesson).getByRole("button", { name: /^Ghi chú của bạn/ })
+    const notes = within(theory).getByRole("button", { name: /^Ghi chú của bạn/ })
     expect(notes).toHaveAttribute("aria-expanded", "false")
     await user.click(notes)
-    expect(within(lesson).getByRole("button", { name: "Sửa: Nhận diện" })).toBeInTheDocument()
+    expect(within(theory).getByRole("button", { name: "Sửa: Nhận diện" })).toBeInTheDocument()
 
     // Words of your own tick a step; the sample alone does not
     const copied = saved().patterns[pattern]!.sections.idea!
@@ -408,18 +471,37 @@ describe("App", () => {
 Opposite Direction: hai đầu đi vào giữa`
       )
     )
-    expect(lesson).toHaveTextContent("Lý thuyết 1/3")
+    expect(theoryTab).toHaveTextContent("Đã ghi lại 1/3 mục")
 
-    // The three easiest suggested problems: an example to learn from, then two to solve alone
-    expect(within(lesson).getByText("Bài mẫu · tuỳ chọn")).toBeInTheDocument()
-    expect(within(lesson).getByText("Tự làm 1")).toBeInTheDocument()
-    expect(within(lesson).getByText("Tự làm 2")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Học qua bài mẫu" }))
+    // Part 2: the lesson's worked example first, then a ladder per variant; the theory is
+    // not read again there
+    await user.click(practiceTab)
+    expect(practiceTab).toHaveAttribute("aria-selected", "true")
+    expect(within(practice).getByRole("heading", { name: /^Bài mẫu:/ })).toBeInTheDocument()
+    expect(within(practice).queryByRole("heading", { name: "Bài toán" })).toBeNull()
+    expect(within(practice).getByRole("heading", { name: "Bài tập theo dạng" })).toBeInTheDocument()
+
+    // A variant's link goes back to Part 1, on that variant's heading
+    await user.click(
+      within(practice).getAllByRole("button", { name: "Đọc phần này trong bài giảng" })[0]!
+    )
+    expect(theoryTab).toHaveAttribute("aria-selected", "true")
+    const variantHeading = document.getElementById(`lesson-${variant.id}`)
+    expect(theory).toContainElement(variantHeading)
+    expect(variantHeading).toHaveFocus()
+
+    // The first variant's example opens its problem, named by its place on the ladder
+    await user.click(practiceTab)
+    await user.click(within(practice).getAllByRole("button", { name: "Học qua bài mẫu" })[0]!)
     await act(async () => window.dispatchEvent(new HashChangeEvent("hashchange")))
-    await screen.findByRole("heading", { level: 1, name: /Valid Palindrome/ })
+    await screen.findByRole("heading", {
+      level: 1,
+      name: (name) => name.includes(localize(example.title, "vi")),
+    })
+    const label = `${localize(variant.title, "vi")} · Bài mẫu`
+    expect(screen.getByText(label)).toBeInTheDocument()
 
     // The example opens its help on the step-by-step explanation, leaving the saved choice alone
-    expect(screen.getByText("Bài mẫu · tuỳ chọn")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Bí? Xem gợi ý" })).toHaveAttribute(
       "aria-expanded",
       "true"
@@ -430,12 +512,91 @@ Opposite Direction: hai đầu đi vào giữa`
     )
     expect(storage.get(KEYS.aiMode)).toBe("hint")
 
-    // A Java pattern keeps its own sections, with no path
+    // A Java pattern keeps its own sections, with no path: with no lesson either, it opens
+    // on its notes
     const java = notebookActions.addPattern("t_java", null, "HashMap")
     await go(`#/pattern/${java}`)
     await screen.findByRole("heading", { level: 1, name: /HashMap/ })
     expect(screen.queryByRole("region", { name: "Lộ trình học" })).toBeNull()
+    expect(patternTab(/^Ghi chú/)).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("heading", { level: 2, name: "1. Là gì" })).toBeInTheDocument()
+  })
+
+  it("opens a DSA pattern on Part 2 once its theory is written up", async () => {
+    const pattern = notebookActions.addSuggestedPattern(content, "p1-twoptr", "vi")!
+    for (const key of ["recognition", "idea", "template"])
+      notebookActions.setSection(pattern, key, "của tôi")
+    renderApp()
+    await go(`#/pattern/${pattern}`)
+    await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
+    const lesson = screen.getByRole("region", { name: "Lộ trình học" })
+    const practiceTab = within(lesson).getByRole("tab", { name: /^Phần 2 · Thực hành/ })
+    expect(practiceTab).toHaveAttribute("aria-selected", "true")
+    expect(practiceTab).toHaveTextContent("Tiếp theo")
+    expect(within(lesson).getByRole("tab", { name: /^Phần 1/ })).toHaveTextContent(
+      "Đã ghi lại 3/3 mục"
+    )
+    expect(within(lesson).getByRole("heading", { name: "Bài tập theo dạng" })).toBeInTheDocument()
+  })
+
+  it("splits a pattern page into tabs kept in the URL; old links open the default tab", async () => {
+    const user = userEvent.setup()
+    const bigO = notebookActions.addSuggestedPattern(content, "p1-bigo", "vi")!
+    const pattern = notebookActions.addSuggestedPattern(content, "p1-twoptr", "vi")!
+    const problems = liveValues(saved().problems).filter((p) => p.patternIds.includes(pattern))
+    expect(problems.length).toBeGreaterThan(0)
+    renderApp()
+
+    // A link from before the tabs: a DSA pattern opens on Learn, its learning path
+    await go(`#/pattern/${pattern}`)
+    await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
+    expect(patternTab(/^Học$/)).toHaveAttribute("aria-current", "page")
+    expect(patternTab(/^Học$/)).toHaveAttribute("href", `#/pattern/${pattern}/learn`)
+    expect(screen.getByRole("region", { name: "Lộ trình học" })).toBeInTheDocument()
+    expect(screen.queryByRole("table")).toBeNull()
+
+    // Problems: the count on the tab; the table, with nothing beside it
+    expect(patternTab(/^Bài/)).toHaveAccessibleName(`Bài ${problems.length}`)
+    await follow(user, patternTab(/^Bài/))
+    const table = await screen.findByRole("table")
+    expect(within(table).getAllByRole("link")).toHaveLength(problems.length)
+    expect(patternTab(/^Bài/)).toHaveAttribute("aria-current", "page")
+    expect(patternTab(/^Học$/)).not.toHaveAttribute("aria-current")
+    expect(screen.queryByRole("region", { name: "Lộ trình học" })).toBeNull()
+
+    // Notes: every note section, numbered, the same text the path edits
+    await go(`#/pattern/${pattern}/notes`)
+    expect(patternTab(/^Ghi chú$/)).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("heading", { level: 2, name: "1. Nhận diện" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 2, name: "4. Bẫy đã dính" })).toBeInTheDocument()
+    expect(screen.queryByRole("table")).toBeNull()
+
+    // Cards & material: what was read, the questions, and what to learn first (data/ names
+    // Big-O for Two Pointers)
+    await go(`#/pattern/${pattern}/more`)
+    const main = within(screen.getByRole("main"))
+    expect(main.getByRole("heading", { level: 2, name: "Tài liệu đã đọc" })).toBeInTheDocument()
+    expect(
+      main.getByRole("heading", { level: 2, name: "Câu hỏi phỏng vấn tự soạn" })
+    ).toBeInTheDocument()
+    const first = main.getByRole("link", { name: saved().patterns[bigO]!.name })
+    expect(first).toHaveAttribute("href", `#/pattern/${bigO}`)
+    expect(first.closest("li")).toHaveTextContent("theo lộ trình gợi ý")
+
+    // An unknown tab falls back to the default one
+    await go(`#/pattern/${pattern}/history`)
+    expect(patternTab(/^Học$/)).toHaveAttribute("aria-current", "page")
+
+    // Pure theory with a lesson: Learn holds the lesson and the numbered notes; no count
+    await go(`#/pattern/${bigO}`)
+    await screen.findByRole("heading", { level: 1, name: /Big-O/ })
+    expect(patternTab(/^Học$/)).toHaveAttribute("aria-current", "page")
+    expect(screen.queryByRole("region", { name: "Lộ trình học" })).toBeNull()
+    expect(screen.getByRole("region", { name: "Hiểu pattern" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 2, name: "1. Nhận diện" })).toBeInTheDocument()
+    expect(patternTab(/^Bài/)).toHaveAccessibleName("Bài")
+    await follow(user, patternTab(/^Bài/))
+    expect(screen.getByText(/^Pattern lý thuyết thuần không có bài tập/)).toBeInTheDocument()
   })
 
   it("lists the solving steps above the attempt form, and remembers closing them", async () => {
@@ -486,23 +647,140 @@ Opposite Direction: hai đầu đi vào giữa`
     renderApp()
     await go("#/topic/t_dsa")
     await screen.findByRole("heading", { level: 1 })
-    const firstPhase = modulesOf(content, "t_dsa")[0]!.phases[0]!
+    const module = modulesOf(content, "t_dsa")[0]!
+    const firstPhase = module.phases[0]!
     const phaseName = localize(firstPhase.name, "vi")
-    await user.click(screen.getByRole("button", { name: (name) => name.startsWith(phaseName) }))
-    await user.click(screen.getByRole("button", { name: /^Thêm cả giai đoạn/ }))
+    // The suggestions open in a dialog, every phase already unfolded
+    await user.click(
+      screen.getByRole("button", {
+        name: `Mở gợi ý lộ trình: ${localize(module.title, "vi")}`,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const addPhase = within(dialog).getAllByRole("button", {
+      name: `Thêm cả giai đoạn (${firstPhase.items.length})`,
+    })[0]!
+    await user.click(addPhase)
     const names = liveValues(saved().patterns).map((p) => p.name)
     expect(names).toHaveLength(firstPhase.items.length)
-    expect(screen.getByRole("button", { name: /^Thêm tất cả/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole("button", { name: /^Thêm tất cả/ })).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
     // Sidebar rows are cut to fit: hovering shows the whole name, and what is inside
-    const phaseRow = screen.getByRole("treeitem", { name: phaseName })
+    const sidebar = await roadmapOf("DSA")
+    const phaseRow = within(sidebar).getByRole("treeitem", { name: phaseName })
     expect(phaseRow).toHaveAttribute("title", `${phaseName} · ${names.length} pattern`)
-    // A pattern row adds its level
-    await user.click(phaseRow)
+    // The first unfinished phase is open; a pattern row adds its level
+    expect(phaseRow).toHaveAttribute("aria-expanded", "true")
     const longest = [...names].sort((x, y) => y.length - x.length)[0]!
-    expect(await screen.findByRole("treeitem", { name: longest })).toHaveAttribute(
+    expect(within(sidebar).getByRole("treeitem", { name: longest })).toHaveAttribute(
       "title",
       `${longest} · Chưa học`
     )
+  })
+
+  it("switches topics from the header tabs and comes back to the last screen of a topic", async () => {
+    const user = userEvent.setup()
+    const pattern = notebookActions.addPattern("t_dsa", null, "Two Pointers")
+    renderApp()
+    await go(`#/pattern/${pattern}`)
+    await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
+    const tabs = screen.getByRole("navigation", { name: "Chủ đề" })
+    expect(within(tabs).getByRole("link", { name: "DSA" })).toHaveAttribute("aria-current", "true")
+
+    // Java was never opened: its tab opens the topic page
+    const java = within(tabs).getByRole("link", { name: "Java Core" })
+    expect(java).toHaveAttribute("href", "#/topic/t_java")
+    await follow(user, java)
+    await screen.findByRole("heading", { level: 1, name: /Java Core/ })
+    expect(within(tabs).getByRole("link", { name: "Java Core" })).toHaveAttribute(
+      "aria-current",
+      "true"
+    )
+    expect(within(tabs).getByRole("link", { name: "DSA" })).not.toHaveAttribute("aria-current")
+
+    // DSA's tab goes back to the pattern open there
+    const dsa = within(tabs).getByRole("link", { name: "DSA" })
+    expect(dsa).toHaveAttribute("href", `#/pattern/${pattern}`)
+    await follow(user, dsa)
+    await screen.findByRole("heading", { level: 1, name: /Two Pointers/ })
+
+    // A screen that is gone no longer counts: the tab falls back to the topic page
+    act(() => notebookActions.deletePattern(pattern))
+    expect(within(tabs).getByRole("link", { name: "DSA" })).toHaveAttribute("href", "#/topic/t_dsa")
+  })
+
+  it("shows only the active topic's roadmap, read-only until edit mode", async () => {
+    const user = userEvent.setup()
+    const arrays = notebookActions.addPhase("t_dsa", "Arrays")
+    notebookActions.addPattern("t_dsa", arrays, "Two Pointers")
+    notebookActions.addPattern("t_java", null, "HashMap")
+    renderApp()
+    await go("#/topic/t_dsa")
+    const sidebar = await roadmapOf("DSA")
+    expect(within(sidebar).getByRole("treeitem", { name: "Two Pointers" })).toBeInTheDocument()
+    expect(within(sidebar).queryByRole("treeitem", { name: "HashMap" })).toBeNull()
+
+    // No edit controls, in the sidebar or on the page, until edit mode is on
+    const main = screen.getByRole("main")
+    expect(within(sidebar).queryByRole("button", { name: "Pattern mới" })).toBeNull()
+    expect(within(sidebar).queryByRole("button", { name: /^Xoá pattern/ })).toBeNull()
+    expect(within(sidebar).getByRole("treeitem", { name: "Two Pointers" })).toHaveAttribute(
+      "draggable",
+      "false"
+    )
+    expect(within(main).queryByRole("button", { name: /^Đưa lên/ })).toBeNull()
+    expect(within(main).queryByRole("button", { name: /^Xoá giai đoạn/ })).toBeNull()
+    expect(within(main).queryByRole("textbox", { name: "Thêm pattern" })).toBeNull()
+
+    await user.click(within(sidebar).getByRole("button", { name: "Sửa lộ trình" }))
+    // One switch for the sidebar and the page
+    expect(within(main).getByRole("button", { name: "Sửa lộ trình" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(within(main).getByRole("button", { name: "Đưa lên: Two Pointers" })).toBeInTheDocument()
+    expect(within(main).getByRole("button", { name: "Xoá giai đoạn Arrays" })).toBeInTheDocument()
+    expect(within(sidebar).getByRole("treeitem", { name: "Two Pointers" })).toHaveAttribute(
+      "draggable",
+      "true"
+    )
+
+    // "New pattern" at the end of the phase, right in the tree
+    await user.click(within(sidebar).getByRole("button", { name: "Pattern mới" }))
+    await user.type(
+      within(sidebar).getByRole("textbox", { name: "Pattern mới trong Arrays" }),
+      "Sliding Window{Enter}"
+    )
+    const added = liveValues(saved().patterns).find((p) => p.name === "Sliding Window")
+    expect(added?.phaseId).toBe(arrays)
+    expect(within(sidebar).getByRole("treeitem", { name: "Sliding Window" })).toBeInTheDocument()
+
+    // Ctrl+B hides the sidebar, a button brings it back
+    await user.click(main)
+    await user.keyboard("{Control>}b{/Control}")
+    expect(screen.queryByRole("complementary", { name: "Lộ trình DSA" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Hiện lộ trình (Ctrl B)" }))
+    await roadmapOf("DSA")
+
+    // Another topic, another roadmap; the problem page is focus mode, with none
+    await go("#/topic/t_java")
+    const java = await roadmapOf("Java Core")
+    expect(within(java).getByRole("treeitem", { name: "HashMap" })).toBeInTheDocument()
+    expect(within(java).queryByRole("treeitem", { name: "Two Pointers" })).toBeNull()
+    const problem = notebookActions.addProblem({
+      url: "https://leetcode.com/problems/3sum/",
+      title: "3Sum",
+      patternIds: [added!.id],
+    })
+    await go(`#/problem/${problem}`)
+    await screen.findByRole("heading", { level: 1, name: /3Sum/ })
+    expect(screen.queryByRole("complementary", { name: /^Lộ trình/ })).toBeNull()
+    // ...yet it belongs to its topic: DSA's tab is the active one
+    expect(
+      within(screen.getByRole("navigation", { name: "Chủ đề" })).getByRole("link", { name: "DSA" })
+    ).toHaveAttribute("aria-current", "true")
   })
 
   it("adds a suggested pattern with its theory, and offers a cleared note again", async () => {
@@ -518,16 +796,21 @@ Opposite Direction: hai đầu đi vào giữa`
     notebookActions.setSection(id, "recognition", "")
     notebookActions.setSection(id, "template", "- mine")
     renderApp()
-    await go(`#/pattern/${id}`)
+    await go(`#/pattern/${id}/notes`)
     await screen.findByRole("heading", { level: 1 })
 
-    // Copy straight from the list
-    await user.click(screen.getByRole("button", { name: "Chép Nhận diện vào ghi chú" }))
+    // On the Notes tab, each section missing its sample offers it: copy it straight in
+    const recognitionSection = screen.getByRole("heading", { level: 2, name: "1. Nhận diện" })
+      .parentElement!.parentElement!
+    await user.click(
+      within(recognitionSection).getByRole("button", { name: "Chép Nhận diện vào ghi chú" })
+    )
     const recognition = saved().patterns[id]?.sections.recognition ?? ""
     expect(recognition).toContain(sample)
+    expect(screen.queryByRole("button", { name: "Chép Nhận diện vào ghi chú" })).toBeNull()
 
     // Read first, then copy from the dialog: it goes below what is already there
-    await user.click(screen.getByRole("button", { name: "Template code" }))
+    await user.click(screen.getByRole("button", { name: "Đọc bản mẫu: Template code" }))
     const dialog = await screen.findByRole("dialog", { name: "Template code · gợi ý" })
     await user.click(within(dialog).getByRole("button", { name: "Chép vào" }))
     expect(saved().patterns[id]?.sections.template).toMatch(/^- mine\n\n```java\n/)
@@ -541,5 +824,69 @@ Opposite Direction: hai đầu đi vào giữa`
     await user.click(await screen.findByRole("radio", { name: "EN" }))
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
     expect(storage.get(KEYS.lang)).toBe("en")
+  })
+
+  it("switches a topic to the fast track, and plans the weeks to an interview date", async () => {
+    const user = userEvent.setup()
+    const dsa = [...content.items.values()].filter((e) => e.module.topicId === "t_dsa")
+    const mustId = dsa.find((e) => e.item.priority === "must")!.item.id
+    const otherId = dsa.find((e) => e.item.priority === "important")!.item.id
+    const ids = [mustId, otherId].map((itemId) =>
+      notebookActions.addSuggestedPattern(content, itemId, "vi")
+    )
+    const [must, other] = ids.map((patternId) => saved().patterns[patternId!]!)
+    if (!must || !other) throw new Error("the suggested patterns were not added")
+    renderApp()
+    await go("#/topic/t_dsa")
+    await screen.findByRole("heading", { level: 1, name: /DSA/ })
+    const main = screen.getByRole("main")
+    const sidebar = await roadmapOf("DSA")
+    // Only the phase being learned starts open: open the other pattern's phase to see it
+    const otherPhase = saved().phases[other.phaseId!]!.name
+    await user.click(within(main).getByRole("button", { name: otherPhase }))
+    expect(within(main).getByRole("link", { name: other.name })).toBeInTheDocument()
+    expect(within(sidebar).getByText(/^0\/2 pattern đã nắm/)).toBeInTheDocument()
+
+    // Fast: only the must-know pattern, on the page and in the sidebar, which follows the switch
+    await user.click(within(main).getByRole("radio", { name: "Cấp tốc" }))
+    expect(within(main).queryByRole("link", { name: other.name })).toBeNull()
+    expect(within(main).getByRole("link", { name: must.name })).toBeInTheDocument()
+    expect(within(sidebar).getByText(/^0\/1 pattern đã nắm/)).toBeInTheDocument()
+    expect(within(sidebar).queryByRole("treeitem", { name: other.name })).toBeNull()
+    expect(within(sidebar).getByRole("treeitem", { name: must.name })).toBeInTheDocument()
+    expect(within(main).getByText("Đang ẩn 1 pattern")).toBeInTheDocument()
+    expect(within(sidebar).getByRole("radio", { name: "Cấp tốc" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    )
+    expect(storage.get(KEYS.trackByTopic)).toEqual({ t_dsa: "fast" })
+
+    // Edit mode shows every pattern, so nothing is reordered around a hidden one
+    await user.click(within(main).getByRole("button", { name: "Sửa lộ trình" }))
+    expect(within(main).getByRole("link", { name: other.name })).toBeInTheDocument()
+    await user.click(within(main).getByRole("button", { name: "Sửa lộ trình" }))
+
+    // No interview date: the plan only invites to set one, and the sidebar says nothing
+    expect(within(sidebar).queryByText(/^Phỏng vấn/)).toBeNull()
+    const date = new Date()
+    date.setDate(date.getDate() + 42)
+    fireEvent.change(within(main).getByLabelText("Ngày phỏng vấn"), {
+      target: { value: dayKey(date.getTime()) },
+    })
+    expect(storage.get(KEYS.interviewDate)).toBe(dayKey(date.getTime()))
+    const panelTitle = within(main).getByRole("heading", { name: "Kế hoạch phỏng vấn" })
+    const panel = panelTitle.parentElement!.parentElement!
+    expect(within(panel).getByText("Phỏng vấn còn 6 tuần")).toBeInTheDocument()
+    expect(within(panel).getByRole("link", { name: must.name })).toBeInTheDocument()
+    expect(within(sidebar).getByText(/^Phỏng vấn còn 6 tuần/)).toBeInTheDocument()
+
+    // Back to the full track from the sidebar: the roadmap and the plan both hold it again
+    await user.click(within(sidebar).getByRole("radio", { name: "Đầy đủ" }))
+    const roadmap = within(main).getByRole("region", { name: "Lộ trình" })
+    // The fast track had dropped that phase, so it starts folded again
+    await user.click(within(roadmap).getByRole("button", { name: otherPhase }))
+    expect(within(roadmap).getByRole("link", { name: other.name })).toBeInTheDocument()
+    expect(within(panel).getByRole("link", { name: other.name })).toBeInTheDocument()
+    expect(within(main).queryByText("Đang ẩn 1 pattern")).toBeNull()
   })
 })

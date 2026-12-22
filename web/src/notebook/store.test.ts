@@ -4,7 +4,7 @@ import { KEYS, storage } from "@/lib/storage"
 import { normalizeUrl, problemIdFor } from "@/notebook/ids"
 import { liveValues, patternsOf, phasesOf, problemsOf } from "@/notebook/logic"
 import { withDefaultTopics } from "@/notebook/migrate"
-import { emptyNotebook } from "@/notebook/schema"
+import { emptyNotebook, parseNotebook } from "@/notebook/schema"
 import { notebookActions, onLocalNotebookChange } from "@/notebook/store"
 
 beforeEach(() => {
@@ -60,6 +60,31 @@ describe("notebookActions", () => {
     expect(doc.problems[own]?.deleted).toBe(true)
     expect(doc.problems[shared]?.deleted).toBeFalsy()
     expect(doc.problems[shared]?.patternIds).toEqual([b])
+  })
+
+  it("puts a problem under a variant per pattern, and back to data/'s with null", () => {
+    const a = notebookActions.addPattern("t_dsa", null, "Sliding Window")
+    const b = notebookActions.addPattern("t_dsa", null, "Hashing")
+    const id = notebookActions.addProblem({
+      url: "https://x.dev/p",
+      title: "P",
+      patternIds: [a, b],
+    })
+    expect(notebookActions.get().problems[id]?.variants).toEqual({})
+
+    notebookActions.setProblemVariant(id, a, "longest")
+    notebookActions.setProblemVariant(id, b, "count")
+    expect(notebookActions.get().problems[id]?.variants).toEqual({ [a]: "longest", [b]: "count" })
+
+    // The same choice again changes nothing: no save, no sync
+    let changes = 0
+    const stop = onLocalNotebookChange(() => changes++)
+    notebookActions.setProblemVariant(id, a, "longest")
+    notebookActions.setProblemVariant(id, a, null)
+    notebookActions.setProblemVariant(id, a, null)
+    stop()
+    expect(changes).toBe(1)
+    expect(notebookActions.get().problems[id]?.variants).toEqual({ [b]: "count" })
   })
 
   it("moves patterns between phases and keeps the order dense", () => {
@@ -168,12 +193,78 @@ describe("notebookActions", () => {
     expect(notebookActions.get().problems[shared]?.deleted).toBeFalsy()
   })
 
+  it("logs a guess, then the first answer to its variant question", () => {
+    const right = notebookActions.logGuess({
+      problemId: "pb_x",
+      answer: "p1-window",
+      guess: "p1-window",
+      variantAnswer: "fixed",
+    })
+    const wrong = notebookActions.logGuess({
+      problemId: "pb_y",
+      answer: "p1-window",
+      guess: "p1-prefix",
+    })
+    notebookActions.setGuessVariant(right, "longest")
+    notebookActions.setGuessVariant(right, "fixed")
+    const { guesses } = notebookActions.get()
+    expect(guesses[right]).toMatchObject({
+      problemId: "pb_x",
+      answer: "p1-window",
+      guess: "p1-window",
+      variantAnswer: "fixed",
+      variantGuess: "longest",
+    })
+    expect(guesses[right]?.at).toBeTruthy()
+    expect(guesses[wrong]).not.toHaveProperty("variantAnswer")
+    // Start over marks guesses deleted, like everything else
+    notebookActions.resetAll()
+    expect(liveValues(notebookActions.get().guesses)).toHaveLength(0)
+  })
+
   it("start over keeps the default topics, empty", () => {
     notebookActions.addPattern("t_dsa", null, "X")
     notebookActions.resetAll()
     const doc = notebookActions.get()
     expect(liveValues(doc.patterns)).toHaveLength(0)
     expect(liveValues(doc.topics)).toHaveLength(6)
+  })
+})
+
+describe("parseNotebook", () => {
+  it("reads a problem's variants leniently: missing or broken is none chosen", () => {
+    const problem = (variants: unknown) => ({
+      id: "pb",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+      url: "https://x.dev/p",
+      title: "P",
+      patternIds: ["pt"],
+      createdAt: "2026-11-01T00:00:00.000Z",
+      ...(variants === undefined ? {} : { variants }),
+    })
+    const parse = (variants: unknown) =>
+      parseNotebook({ ...emptyNotebook(), problems: { pb: problem(variants) } })?.problems.pb
+    expect(parse(undefined)?.variants).toEqual({})
+    expect(parse(["fixed"])?.variants).toEqual({})
+    expect(parse({ pt: "fixed" })?.variants).toEqual({ pt: "fixed" })
+  })
+
+  it("reads guesses, and a notebook saved before them as having none", () => {
+    const older = Object.fromEntries(
+      Object.entries(emptyNotebook()).filter(([key]) => key !== "guesses")
+    )
+    expect(parseNotebook(older)?.guesses).toEqual({})
+    const at = "2026-11-16T00:00:00.000Z"
+    const parsed = parseNotebook({
+      ...emptyNotebook(),
+      guesses: {
+        g1: { id: "g1", updatedAt: at, at, problemId: "pb", answer: "a", guess: "b" },
+        // No answer: dropped, the rest of the notebook still reads
+        g2: { id: "g2", updatedAt: at, at, problemId: "pb", guess: "b" },
+      },
+    })
+    expect(Object.keys(parsed?.guesses ?? {})).toEqual(["g1"])
+    expect(parsed?.guesses.g1?.variantGuess).toBeUndefined()
   })
 })
 

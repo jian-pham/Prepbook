@@ -10,9 +10,11 @@ import type { QuizQuestion } from "@/notebook/lesson"
 /**
  * Recognition practice: one question at a time; picking an option shows at once whether it
  * was right, and why. Nothing is saved: it is practice, not a level.
+ * `title` names it where it is not recognition practice (a ```quiz block in a lesson).
  */
-export function Quiz({ questions }: { questions: QuizQuestion[] }) {
+export function Quiz({ questions, title }: { questions: QuizQuestion[]; title?: string }) {
   const { t } = useTranslation()
+  const label = title ?? t("quiz.title")
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<(number | null)[]>(() => questions.map(() => null))
   const question = questions[index]
@@ -26,9 +28,9 @@ export function Quiz({ questions }: { questions: QuizQuestion[] }) {
   }
 
   return (
-    <section className="rounded-md border bg-background px-3 py-2.5" aria-label={t("quiz.title")}>
+    <section className="rounded-md border bg-background px-3 py-2.5" aria-label={label}>
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3">
-        <h4 className={cn(LABEL, "flex-1")}>{t("quiz.title")}</h4>
+        <h4 className={cn(LABEL, "flex-1")}>{label}</h4>
         <span className="font-mono text-12 text-muted-foreground">
           {t("quiz.progress", { n: index + 1, total: questions.length, right, answered })}
         </span>

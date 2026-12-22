@@ -1,9 +1,11 @@
+import { useEffect } from "react"
 import { ChevronLeftIcon, ChevronRightIcon, FunnelIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useProblemTable } from "@/components/pattern/problem-table"
 import { Button } from "@/components/ui/button"
 import type { Pattern, Problem } from "@/notebook/schema"
 import { href, replace } from "@/state/router"
+import { isTyping } from "@/lib/keyboard"
 
 /**
  * Previous and next problem, in the order of the pattern's problem table, sort and filters
@@ -22,9 +24,25 @@ export function ProblemPager({ problem, pattern }: { problem: Problem; pattern: 
     .filter((row) => shown.has(row.id) || row.id === problem.id)
     .map((row) => row.original.problem)
   const index = problems.findIndex((p) => p.id === problem.id)
+  const prev = index > 0 ? problems[index - 1] : undefined
+  const next = index >= 0 ? problems[index + 1] : undefined
+  const prevId = prev?.id
+  const nextId = next?.id
+
+  // J / K: next / previous problem, outside text fields (listed in the shortcuts dialog)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return
+      const to = e.key === "j" ? nextId : e.key === "k" ? prevId : undefined
+      if (!to) return
+      e.preventDefault()
+      replace(href.problem(to))
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [prevId, nextId])
+
   if (index < 0 || problems.length < 2) return null
-  const prev = problems[index - 1]
-  const next = problems[index + 1]
   const prevLabel = prev ? t("problem.prevNamed", { name: prev.title }) : t("problem.prev")
   const nextLabel = next ? t("problem.nextNamed", { name: next.title }) : t("problem.next")
 

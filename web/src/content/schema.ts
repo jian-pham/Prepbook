@@ -27,11 +27,44 @@ export const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
  */
 const Id = z.string().regex(KEBAB, "must be lowercase kebab-case, e.g. java-collections")
 
+/** A problem's place on its variant's ladder: the worked example, solve alone, the harder one */
+export const PROBLEM_ROLES = ["example", "solo", "challenge"] as const
+
 const Problem = z.strictObject({
   title: Text,
   url: httpUrl,
   level: z.string().optional(),
   guides: z.array(z.strictObject({ title: Text.optional(), url: httpUrl })).optional(),
+  /** Id of the item's variant this problem trains; the loader checks it exists */
+  variant: z.string().optional(),
+  /** Its step on the variant's ladder; without one, the ladder orders by level */
+  role: z.enum(PROBLEM_ROLES).optional(),
+  /**
+   * The statement restated in 1–2 sentences, in our own words (never copied), naming the
+   * signals but not the pattern: what "guess the pattern" shows instead of the title
+   */
+  brief: Text.optional(),
+})
+
+/**
+ * A sub-type of a pattern (Sliding Window: fixed size, longest, shortest...). Its problems
+ * point to it with `variant`; its part of the lesson is the heading with the same id
+ * (`### Shortest window {#shortest}`).
+ */
+const Variant = z.strictObject({
+  /** Unique inside the item */
+  id: Id,
+  title: Text,
+  /** Words in a statement that point to this variant */
+  signal: Text.optional(),
+  /** What changes from the pattern's base template */
+  twist: Text.optional(),
+  /** Counts towards "Got it" (default true); false: extra practice, taught in depth elsewhere */
+  core: z.boolean().optional(),
+  /** The item that teaches this variant in depth */
+  see: Id.optional(),
+  /** Animation scene id (web/src/viz/scenes) */
+  scene: z.string().optional(),
 })
 
 export const RESOURCE_TYPES = [
@@ -59,16 +92,29 @@ export const NOTE_KEYS = [...new Set(Object.values(SECTION_TEMPLATES).flat())] a
 /** Markdown: one string, or one string per line */
 const NoteText = localized(z.union([z.string(), z.array(z.string())]))
 
+/** How much an interview leans on an item: must know, important, or only if time allows */
+export const PRIORITIES = ["must", "important", "optional"] as const
+
 export const ItemSchema = z.strictObject({
   id: Id,
   title: Text,
+  /** Interview priority; drives the star on the roadmap and what Today offers first */
+  priority: z.enum(PRIORITIES).optional(),
+  /** Items to learn first (ids in data/, any module); the loader checks they exist */
+  requires: z.array(Id).optional(),
+  /** Rough minutes to reach "Got it": the lesson plus the practice problems */
+  minutes: z.number().int().positive().optional(),
+  /** Sub-types of the pattern, in teaching order; problems name theirs with `variant` */
+  variants: z.array(Variant).optional(),
   problems: z.array(Problem).optional(),
   resources: z.array(Resource).optional(),
   /**
    * A beginner's explanation, read before the notes: plain words, a worked example traced
    * step by step, why it works. Shown on the pattern page, never copied into the notebook.
+   * Written in data/<module>/lessons/<id>.<lang>.md, never in the JSON: the loader fills this
+   * field from those files (Markdown, one text per language) and rejects an item that sets it.
    */
-  lesson: NoteText.optional(),
+  lesson: Text.optional(),
   /**
    * A clear explanation for each step of the learning path (Recognition, Idea, Template...):
    * tables, side-by-side comparisons, line-by-line code. Shown in that step, never copied.
@@ -117,3 +163,6 @@ export type Problem = z.infer<typeof Problem>
 export type Resource = z.infer<typeof Resource>
 export type NoteText = z.infer<typeof NoteText>
 export type ResourceType = (typeof RESOURCE_TYPES)[number]
+export type Priority = (typeof PRIORITIES)[number]
+export type Variant = z.infer<typeof Variant>
+export type ProblemRole = (typeof PROBLEM_ROLES)[number]

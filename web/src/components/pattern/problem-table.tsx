@@ -19,28 +19,44 @@ import {
   type SortingState,
   type Updater,
 } from "@tanstack/react-table"
-import type { ParseKeys } from "i18next"
+import type { ParseKeys, TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { LevelBadgeForProblemLevel, OutcomeTag } from "@/components/common/badges"
 import { platformKey, sourceOf } from "@/content/problems"
 import { useNow } from "@/lib/clock"
 import { dueText, formatDate, formatShortDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useLang, useNotebook } from "@/notebook/hooks"
-import { attemptsOf, isDue, problemSchedule, problemsOf } from "@/notebook/logic"
+import { useContent } from "@/content/context"
+import { useLang, useNotebook, useSamples } from "@/notebook/hooks"
+import {
+  attemptsOf,
+  getLive,
+  isDue,
+  problemSchedule,
+  problemVariant,
+  problemsOf,
+} from "@/notebook/logic"
 import type { Attempt, Outcome, Problem } from "@/notebook/schema"
+import { patternVariants, type VariantChoice } from "@/notebook/variants"
 import { href } from "@/state/router"
 import { uiActions, useUiStore } from "@/state/ui"
 
-// A pattern's problem table: its columns, how each one sorts, and the platform, level and
-// status filters. The problem page's previous / next arrows read the same table, so "next" is
-// always the row below.
+// A pattern's problem table: its columns, how each one sorts, and the platform, level, status
+// and variant filters. The problem page's previous / next arrows read the same table, so
+// "next" is always the row below. The Variant column shows only on a pattern with variants.
 
 export interface ProblemRow {
   problem: Problem
   attempts: Attempt[]
   last: Attempt | null
   dueAt: string | null
+  /** The variant it sits under in this pattern, with its place in teaching order */
+  variant: (VariantChoice & { order: number }) | undefined
+}
+
+interface TableMeta {
+  /** The pattern's variants in teaching order; [] when it has none */
+  variants: VariantChoice[]
 }
 
 interface ColumnMeta {
@@ -66,6 +82,7 @@ const features = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
   columnMeta: metaHelper<ColumnMeta>(),
+  tableMeta: metaHelper<TableMeta>(),
 })
 
 export type ProblemColumn = Column<typeof features, ProblemRow, unknown>
@@ -103,6 +120,25 @@ export const orderPlatformKeys = (keys: Iterable<string>) => {
     present.includes(k)
   )
 }
+
+const variantsOf = (table: ProblemTable) => table.options.meta?.variants ?? []
+
+/** Filter choices in menu order: the pattern's variants in teaching order, then "none" */
+export const orderVariantKeys = (table: ProblemTable, keys: Iterable<string>) => {
+  const present = new Set(keys)
+  return [...variantsOf(table).map((v) => v.id), "none"].filter((k) => present.has(k))
+}
+
+/** A variant filter choice as the menu shows it */
+export const variantLabel = (table: ProblemTable, key: string, t: TFunction) =>
+  variantsOf(table).find((v) => v.id === key)?.title ?? t("variant.none")
+
+/**
+ * The table's least width: every fixed column plus room for the problem's name; past it, the
+ * table scrolls sideways in its box
+ */
+export const tableMinWidth = (table: ProblemTable) =>
+  variantsOf(table).length ? "min-w-221 max-md:min-w-246" : "min-w-189 max-md:min-w-210"
 
 /**
  * Keeps a row whose key is one of the chosen ones. The key is the column's getUniqueValues,
@@ -165,15 +201,32 @@ function RedoCell({ row }: { row: ProblemRow }) {
 const MONO = "font-mono text-12 text-muted-foreground"
 const helper = createColumnHelper<typeof features, ProblemRow>()
 
+const titleColumn = helper.accessor((r) => r.problem.title, {
+  id: "title",
+  sortFn: byText,
+  enableColumnFilter: false,
+  meta: { label: "problem.colProblem", className: "wrap-break-word" },
+  cell: ({ row }) => <TitleCell problem={row.original.problem} />,
+})
+
+/** Sorts in teaching order; a problem under no variant goes last */
+const variantColumn = helper.accessor((r) => r.variant?.order, {
+  id: "variant",
+  sortFn: byNumber,
+  sortUndefined: "last",
+  getUniqueValues: (r) => [r.variant?.id ?? "none"],
+  filterFn: inKeys,
+  meta: {
+    label: "variant.column",
+    className: "text-13 text-muted-foreground wrap-break-word",
+    width: "w-32 max-md:w-36",
+  },
+  cell: ({ row }) => row.original.variant?.title ?? "—",
+})
+
 // Empty values (no level, never tried) go last in both directions; ties keep the order added
 export const problemColumns = helper.columns([
-  helper.accessor((r) => r.problem.title, {
-    id: "title",
-    sortFn: byText,
-    enableColumnFilter: false,
-    meta: { label: "problem.colProblem", className: "wrap-break-word" },
-    cell: ({ row }) => <TitleCell problem={row.original.problem} />,
-  }),
+  titleColumn,
   helper.accessor((r) => sourceOf(r.problem.url) || undefined, {
     id: "platform",
     sortFn: byText,
@@ -229,8 +282,13 @@ export const problemColumns = helper.columns([
   }),
 ])
 
+/** A pattern with variants: the Variant column comes right after the problem's name */
+const variantColumns = helper.columns([titleColumn, variantColumn, ...problemColumns.slice(1)])
+
 const COLUMN_IDS = new Set(problemColumns.map((c) => c.id))
+const VARIANT_COLUMN_IDS = new Set(variantColumns.map((c) => c.id))
 const rowId = (row: ProblemRow) => row.problem.id
+const NO_VARIANTS: VariantChoice[] = []
 
 function setSorting(updater: Updater<SortingState>) {
   uiActions.setProblemSort(functionalUpdate(updater, useUiStore.getState().problemSort))
@@ -246,31 +304,56 @@ const NO_FILTERS: ColumnFiltersState = []
  * The problem table of a pattern, sorted as the user last chose (one sort for every pattern,
  * remembered on this device). A header click sorts ascending, then descending, then goes back
  * to the order the problems were added in. The filters are shared by every pattern too, but
- * last only until the app is closed. `filtered: false` gives every row, still sorted.
+ * last only until the app is closed; a variant filter applies only to the variants the
+ * pattern has. `filtered: false` gives every row, still sorted.
  */
 export function useProblemTable(patternId: string, { filtered = true } = {}) {
   const nb = useNotebook()
+  const content = useContent()
+  const lang = useLang()
+  const samples = useSamples()
   const savedSort = useUiStore((s) => s.problemSort)
   const savedFilters = useUiStore((s) => s.problemFilters)
-  const sorting = useMemo(() => savedSort.filter((s) => COLUMN_IDS.has(s.id)), [savedSort])
-  const columnFilters = useMemo(
-    () => (filtered ? savedFilters.filter((f) => COLUMN_IDS.has(f.id)) : NO_FILTERS),
-    [filtered, savedFilters]
+  const pattern = getLive(nb.patterns, patternId)
+  const variants = useMemo(
+    () => (pattern ? patternVariants(content, pattern, lang) : NO_VARIANTS),
+    [content, pattern, lang]
   )
+  const columnIds = variants.length ? VARIANT_COLUMN_IDS : COLUMN_IDS
+  const sorting = useMemo(
+    () => savedSort.filter((s) => columnIds.has(s.id)),
+    [savedSort, columnIds]
+  )
+  const columnFilters = useMemo(() => {
+    if (!filtered) return NO_FILTERS
+    const keys = new Set([...variants.map((v) => v.id), "none"])
+    return savedFilters.flatMap((f) => {
+      if (!columnIds.has(f.id)) return []
+      if (f.id !== "variant" || !Array.isArray(f.value)) return [f]
+      // Chosen on another pattern: only the variants this one has
+      const value = (f.value as string[]).filter((k) => keys.has(k))
+      return value.length ? [{ ...f, value }] : []
+    })
+  }, [filtered, savedFilters, columnIds, variants])
   const data = useMemo(
     () =>
       problemsOf(nb, patternId).map((problem): ProblemRow => {
         const attempts = attemptsOf(nb, problem.id)
-        return { problem, attempts, ...problemSchedule(attempts) }
+        const id = pattern && problemVariant(nb, problem.id, pattern, samples)
+        const order = variants.findIndex((v) => v.id === id)
+        const variant = order >= 0 ? { ...variants[order]!, order } : undefined
+        return { problem, attempts, ...problemSchedule(attempts), variant }
       }),
-    [nb, patternId]
+    [nb, patternId, pattern, samples, variants]
   )
+  const meta = useMemo(() => ({ variants }), [variants])
   return useTable({
     features,
-    columns: problemColumns,
+    columns: variants.length ? variantColumns : problemColumns,
     data,
     getRowId: rowId,
     state: { sorting, columnFilters },
+    meta,
     onSortingChange: setSorting,
     onColumnFiltersChange: setFilters,
     sortDescFirst: false,

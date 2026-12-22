@@ -1,21 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { useNow } from "@/lib/clock"
 import ForceGraph2D, { type NodeObject } from "react-force-graph-2d"
 import { useTranslation } from "react-i18next"
 import { TopicDot } from "@/components/common/badges"
+import { SELECT } from "@/components/common/editing"
 import { PageHeader } from "@/components/common/page"
+import { PrereqMap } from "@/components/graph/prereq-map"
+import { Segmented } from "@/components/segmented"
+import { learnTopicId } from "@/components/shell/topic-links"
+import { TrackSwitch } from "@/components/shell/track-switch"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useThemeStore } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { buildGraph, type GraphLink, type GraphNode } from "@/notebook/graph"
 import { useNotebook, useSamples } from "@/notebook/hooks"
-import { topicsOf } from "@/notebook/logic"
+import { getLive, topicsOf } from "@/notebook/logic"
 import { TOPIC_COLORS, type TopicColor } from "@/notebook/schema"
 import { href, navigate } from "@/state/router"
+import { useUiStore } from "@/state/ui"
 
-// Obsidian-style graph of the notebook, drawn on a canvas by react-force-graph-2d (d3-force).
-// The canvas cannot read Tailwind classes, so the colours are read from the theme's CSS
-// variables and read again when the theme changes.
+// Two views of the notebook. The prerequisite map (the default) draws one topic's "learn
+// first" relation as columns, so you can see what learning a pattern unlocks. The link graph
+// is Obsidian-style, every topic at once, drawn on a canvas by react-force-graph-2d
+// (d3-force); the canvas cannot read Tailwind classes, so its colours are read from the
+// theme's CSS variables and read again when the theme changes.
 
 interface Palette {
   background: string
@@ -52,7 +60,7 @@ const LEVEL_ALPHA = [0.35, 0.65, 1, 1] as const
 
 type Node = NodeObject<GraphNode>
 
-export default function GraphPage() {
+function LinkGraph() {
   const { t } = useTranslation()
   const nb = useNotebook()
   const theme = useThemeStore((s) => s.resolved)
@@ -90,9 +98,6 @@ export default function GraphPage() {
 
   return (
     <>
-      <PageHeader title={t("nav.graph")}>
-        <p className="mt-1 text-14 text-muted-foreground">{t("graph.intro")}</p>
-      </PageHeader>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         {topicsOf(nb).map((topic) => {
           const on = !hiddenTopics.includes(topic.id)
@@ -162,6 +167,69 @@ export default function GraphPage() {
         />
       </div>
       <p className="mt-2 text-12 text-faint">{t("graph.legend")}</p>
+    </>
+  )
+}
+
+/** One topic's map: the topic opened last (the topic page's "Map" link), or the one picked */
+function MapView() {
+  const { t } = useTranslation()
+  const nb = useNotebook()
+  const lastTopicId = useUiStore((s) => s.lastTopicId)
+  const [picked, setPicked] = useState<string | null>(null)
+  const selectId = useId()
+  const topicId = getLive(nb.topics, picked)?.id ?? learnTopicId(nb, lastTopicId)
+  if (!topicId) return <p className="text-14 text-muted-foreground">{t("prereqMap.noTopic")}</p>
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2">
+          <label htmlFor={selectId} className="text-13 font-medium">
+            {t("prereqMap.topic")}
+          </label>
+          <select
+            id={selectId}
+            className={cn(SELECT, "max-md:h-11")}
+            value={topicId}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            {topicsOf(nb).map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topic.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <TrackSwitch topicId={topicId} />
+      </div>
+      <PrereqMap key={topicId} topicId={topicId} />
+    </>
+  )
+}
+
+type Mode = "map" | "links"
+
+export default function GraphPage() {
+  const { t } = useTranslation()
+  const [mode, setMode] = useState<Mode>("map")
+  return (
+    <>
+      <PageHeader title={mode === "map" ? t("prereqMap.title") : t("nav.graph")}>
+        <Segmented
+          label={t("prereqMap.mode")}
+          value={mode}
+          onChange={setMode}
+          className="mt-2 max-md:*:h-11"
+          options={[
+            { value: "map", label: t("prereqMap.modeMap") },
+            { value: "links", label: t("prereqMap.modeLinks") },
+          ]}
+        />
+        <p className="mt-2 text-14 text-muted-foreground">
+          {mode === "map" ? t("prereqMap.intro") : t("graph.intro")}
+        </p>
+      </PageHeader>
+      {mode === "map" ? <MapView /> : <LinkGraph />}
     </>
   )
 }

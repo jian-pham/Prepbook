@@ -99,6 +99,7 @@ export function ResourceList({ pattern }: { pattern: Pattern }) {
                 </a>
                 <Button
                   size="icon-xs"
+                  className="max-md:size-11"
                   variant="ghost"
                   aria-label={t("resource.unlink", { name: r.title })}
                   onClick={() => notebookActions.unlinkResource(r.id, pattern.id)}

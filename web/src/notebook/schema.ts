@@ -28,6 +28,7 @@ export const COLLECTIONS = [
   "cards",
   "inbox",
   "conflicts",
+  "guesses",
 ] as const
 
 export type TopicKind = (typeof TOPIC_KINDS)[number]
@@ -93,6 +94,11 @@ export const ProblemSchema = z.looseObject({
   /** A problem can train several patterns */
   patternIds: idList,
   notes: text,
+  /**
+   * Pattern id -> the id of the pattern's variant (data/) the user put this problem under.
+   * Absent: the variant data/ gives the problem, if any. Merged key by key, like sections.
+   */
+  variants: z.record(z.string(), z.string()).catch({}),
   createdAt: z.string(),
 })
 
@@ -154,6 +160,26 @@ export const ConflictSchema = z.looseObject({
   at: z.string(),
 })
 
+/**
+ * One answer in "guess the pattern" (drill.ts): which pattern a problem's brief was taken for.
+ * Never edited after, except the variant guess filled in when the pattern was right. Feeds the
+ * Recognition score only, never the level.
+ */
+export const GuessSchema = z.looseObject({
+  ...base,
+  at: z.string(),
+  /** problemIdFor(url) of the data/ problem whose brief was shown */
+  problemId: z.string(),
+  /** The data/ item the problem belongs to: the right answer */
+  answer: z.string(),
+  /** The item picked */
+  guess: z.string(),
+  /** Asked only when the pattern was right and the problem has a variant: the right variant */
+  variantAnswer: optionalString,
+  /** The variant picked; absent while (or when) that question was not answered */
+  variantGuess: optionalString,
+})
+
 export type Topic = z.infer<typeof TopicSchema>
 export type Phase = z.infer<typeof PhaseSchema>
 export type Pattern = z.infer<typeof PatternSchema>
@@ -164,6 +190,7 @@ export type Card = z.infer<typeof CardSchema>
 export type CardReview = z.infer<typeof ReviewSchema>
 export type InboxItem = z.infer<typeof InboxItemSchema>
 export type Conflict = z.infer<typeof ConflictSchema>
+export type Guess = z.infer<typeof GuessSchema>
 
 export interface EntityMap {
   topics: Topic
@@ -175,6 +202,7 @@ export interface EntityMap {
   cards: Card
   inbox: InboxItem
   conflicts: Conflict
+  guesses: Guess
 }
 
 export type Entity = EntityMap[Collection]
@@ -207,6 +235,8 @@ export const NotebookSchema = z.object({
   cards: collection(CardSchema),
   inbox: collection(InboxItemSchema),
   conflicts: collection(ConflictSchema),
+  /** Missing in a notebook saved before "guess the pattern": none yet */
+  guesses: collection(GuessSchema),
 })
 
 export function parseNotebook(json: unknown): Notebook | null {
@@ -225,4 +255,5 @@ export const emptyNotebook = (): Notebook => ({
   cards: {},
   inbox: {},
   conflicts: {},
+  guesses: {},
 })

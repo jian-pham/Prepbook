@@ -197,6 +197,7 @@ export function migrateProgress(
             level: p.level,
             patternIds: [pattern.id],
             notes: "",
+            variants: {},
             createdAt: EPOCH,
           }
       out.problems[id] = problem

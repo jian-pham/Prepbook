@@ -65,6 +65,11 @@
   --topic-green: #2f7d32;
   --topic-pink: #be185d;
   --topic-gray: #616161;
+
+  /* Reading comfort of lessons and notes (the Markdown container): text size and the longest
+     line. Settings changes them on this device (lib/reading.ts); these are the defaults. */
+  --lesson-text: 14px;
+  --lesson-width: 76ch;
 }
 
 .dark {
@@ -199,6 +204,8 @@
   --text-13: 13px;
   --text-14: 14px;
   --text-15: 15px;
+  --text-16: 16px;
+  --text-18: 18px;
   --text-19: 19px;
   --text-24: 24px;
 

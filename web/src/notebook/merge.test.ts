@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { mergeNotebooks } from "@/notebook/merge"
-import { emptyNotebook, type Notebook, type Pattern, type Problem } from "@/notebook/schema"
+import {
+  emptyNotebook,
+  type Guess,
+  type Notebook,
+  type Pattern,
+  type Problem,
+} from "@/notebook/schema"
 
 const T0 = "2026-10-01T00:00:00.000Z"
 const T1 = "2026-10-02T00:00:00.000Z"
@@ -33,6 +39,7 @@ const problem = (notes: string, updatedAt = T0, extra: Partial<Problem> = {}): P
   level: "easy",
   patternIds: ["p"],
   notes,
+  variants: {},
   createdAt: T0,
   ...extra,
 })
@@ -67,6 +74,27 @@ describe("mergeNotebooks", () => {
     })
     expect(merged.patterns.p?.updatedAt).toBe(T2)
     expect(Object.keys(merged.conflicts)).toHaveLength(0)
+  })
+
+  it("merges a problem's variants pattern by pattern, a reset included", () => {
+    const base = nb((d) => (d.problems.pb = problem("", T0, { variants: { p: "fixed", q: "a" } })))
+    // The PC resets q to data/'s variant; the phone picks one for p and for a new pattern r
+    const local = nb((d) => (d.problems.pb = problem("", T2, { variants: { p: "fixed" } })))
+    const remote = nb(
+      (d) => (d.problems.pb = problem("", T1, { variants: { p: "longest", q: "a", r: "b" } }))
+    )
+    const merged = mergeNotebooks(base, local, remote)
+    expect(merged.problems.pb?.variants).toEqual({ p: "longest", r: "b" })
+    expect(Object.keys(merged.conflicts)).toHaveLength(0)
+
+    // Both changed the same pattern's variant: the newer edit wins, with no conflict kept
+    const both = mergeNotebooks(
+      base,
+      nb((d) => (d.problems.pb = problem("", T2, { variants: { p: "shortest", q: "a" } }))),
+      remote
+    )
+    expect(both.problems.pb?.variants).toEqual({ p: "shortest", q: "a", r: "b" })
+    expect(Object.keys(both.conflicts)).toHaveLength(0)
   })
 
   it("on a real conflict the newer edit wins and the other text is kept as a conflict", () => {
@@ -112,6 +140,33 @@ describe("mergeNotebooks", () => {
     const merged = mergeNotebooks(null, local, remote)
     expect(merged.problems.pb?.notes).toBe("mine")
     expect(Object.values(merged.conflicts).map((c) => c.text)).toEqual(["theirs"])
+  })
+
+  it("keeps the guesses of both devices, and a variant answered on one of them", () => {
+    const guess = (id: string, updatedAt: string, extra: Partial<Guess> = {}): Guess => ({
+      id,
+      updatedAt,
+      at: T0,
+      problemId: "pb",
+      answer: "p1-window",
+      guess: "p1-window",
+      variantAnswer: "fixed",
+      ...extra,
+    })
+    const base = nb((d) => (d.guesses.g0 = guess("g0", T0)))
+    const local = nb((d) => {
+      d.guesses.g0 = guess("g0", T1, { variantGuess: "fixed" })
+      d.guesses.pc = guess("pc", T1, { guess: "p1-prefix", variantAnswer: undefined })
+    })
+    const remote = nb((d) => {
+      d.guesses.g0 = guess("g0", T0)
+      d.guesses.phone = guess("phone", T2)
+    })
+    const merged = mergeNotebooks(base, local, remote)
+    expect(Object.keys(merged.guesses).sort()).toEqual(["g0", "pc", "phone"])
+    expect(merged.guesses.g0?.variantGuess).toBe("fixed")
+    expect(merged.guesses.pc?.guess).toBe("p1-prefix")
+    expect(Object.keys(merged.conflicts)).toHaveLength(0)
   })
 
   it("does not change its inputs", () => {

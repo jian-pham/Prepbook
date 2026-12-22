@@ -3,24 +3,58 @@ import { useSyncExternalStore } from "react"
 // Screens are addressed by the URL hash (#/pattern/pt_x): works from a static server, from
 // the local server and inside the Android app, keeps the back button, and needs no library.
 
+/** The tabs of a pattern page (#/pattern/pt_x/notes); "more" holds cards and material */
+export const PATTERN_TABS = ["learn", "problems", "notes", "more"] as const
+export type PatternTab = (typeof PATTERN_TABS)[number]
+
 export type Route =
   | { name: "today" }
   | { name: "inbox" }
   | { name: "review" }
   | { name: "topics" }
   | { name: "topic"; id: string }
-  | { name: "pattern"; id: string }
+  /** No tab (an older link, or an unknown tab): the page picks its default */
+  | { name: "pattern"; id: string; tab?: PatternTab }
   | { name: "problem"; id: string }
   | { name: "graph" }
   | { name: "search" }
   | { name: "settings" }
+  /** Guess the pattern from a problem's brief, mixing patterns already learned */
+  | { name: "drill" }
+  /** Every mistake tag logged on attempts, grouped */
+  | { name: "mistakes" }
+  /** A timed mock interview on a random problem */
+  | { name: "mock" }
+  /** Today's tasks run one after another with a timer */
+  | { name: "session" }
+  /** One page per topic to skim before an interview: recognition and templates */
+  | { name: "cheatsheet"; id: string }
+  /** Two patterns that are easy to confuse, side by side (id from data/) */
+  | { name: "compare"; id: string }
 
-const SIMPLE = ["inbox", "review", "topics", "graph", "search", "settings"] as const
-const WITH_ID = ["topic", "pattern", "problem"] as const
+const SIMPLE = [
+  "inbox",
+  "review",
+  "topics",
+  "graph",
+  "search",
+  "settings",
+  "drill",
+  "mistakes",
+  "mock",
+  "session",
+] as const
+const WITH_ID = ["topic", "pattern", "problem", "cheatsheet", "compare"] as const
+
+const isPatternTab = (value: string | undefined): value is PatternTab =>
+  (PATTERN_TABS as readonly string[]).includes(value ?? "")
 
 export function parseHash(hash: string): Route {
-  const [name, rawId] = hash.replace(/^#\/?/, "").split("/")
+  const [name, rawId, rawTab] = hash.replace(/^#\/?/, "").split("/")
   const id = rawId ? decodeURIComponent(rawId) : ""
+  if (name === "pattern" && id) {
+    return isPatternTab(rawTab) ? { name, id, tab: rawTab } : { name, id }
+  }
   if ((WITH_ID as readonly string[]).includes(name ?? "") && id) {
     return { name: name as (typeof WITH_ID)[number], id }
   }
@@ -38,8 +72,15 @@ export const href = {
   graph: "#/graph",
   search: "#/search",
   settings: "#/settings",
+  drill: "#/drill",
+  mistakes: "#/mistakes",
+  mock: "#/mock",
+  session: "#/session",
+  cheatsheet: (topicId: string) => `#/cheatsheet/${encodeURIComponent(topicId)}`,
+  compare: (id: string) => `#/compare/${encodeURIComponent(id)}`,
   topic: (id: string) => `#/topic/${encodeURIComponent(id)}`,
-  pattern: (id: string) => `#/pattern/${encodeURIComponent(id)}`,
+  pattern: (id: string, tab?: PatternTab) =>
+    `#/pattern/${encodeURIComponent(id)}${tab ? `/${tab}` : ""}`,
   problem: (id: string) => `#/problem/${encodeURIComponent(id)}`,
 }
 

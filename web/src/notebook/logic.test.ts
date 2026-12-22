@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest"
-import { addDays } from "@/lib/dates"
+import { DAY_MS, addDays } from "@/lib/dates"
 import {
   cardDueAt,
+  dueCards,
   NO_SAMPLES,
+  withCardSchedule,
   fold,
   patternStatus,
   problemSchedule,
+  problemVariant,
   search,
   streakDays,
-  todayTasks,
+  variantProblems,
   type SampleTexts,
 } from "@/notebook/logic"
+import type { VariantRef } from "@/notebook/variants"
 import {
   emptyNotebook,
   type Attempt,
+  type Card,
+  type Grade,
   type Notebook,
   type Outcome,
   type Pattern,
@@ -79,12 +85,23 @@ function notebook(
       level: "medium",
       patternIds: ["p"],
       notes: "",
+      variants: {},
       createdAt: daysAgo(90),
     }
     for (const a of attempts) nb.attempts[a.id] = a
   }
   return nb
 }
+
+/** Lookups for a pattern whose item has these variants and lists these problems (id -> variant) */
+const withVariants = (
+  variants: VariantRef[],
+  dataProblems: Record<string, string | undefined> = {}
+): SampleTexts => ({
+  ...NO_SAMPLES,
+  variants: () => variants,
+  dataProblems: () => new Map(Object.entries(dataProblems)),
+})
 
 describe("problemSchedule", () => {
   it("redoes after 1 day when the solution was read, 3 when a hint was needed", () => {
@@ -118,7 +135,10 @@ describe("patternStatus", () => {
 
   it("is not started by what came in with a suggestion: sample theory, untried problems", () => {
     const sample = "Grow right, shrink left"
-    const samples: SampleTexts = (_, key) => (key === "idea" ? [sample] : [])
+    const samples: SampleTexts = {
+      ...NO_SAMPLES,
+      texts: (_, key) => (key === "idea" ? [sample] : []),
+    }
     const nb = notebook({ a: [], b: [] }, { sections: { idea: sample } })
     nb.resources.r = {
       id: "r",
@@ -183,6 +203,107 @@ describe("patternStatus", () => {
     expect(status.level).toBe(1)
   })
 
+  describe("with variants", () => {
+    // Core: fixed, longest, shortest (no problem anywhere); extra practice: other
+    const samples = withVariants(
+      [
+        { id: "fixed", core: true },
+        { id: "longest", core: true },
+        { id: "shortest", core: true },
+        { id: "other", core: false },
+      ],
+      { a: "fixed", b: "fixed", c: "longest", x: "other", y: undefined }
+    )
+
+    it("needs 3 solved alone and every core variant that has a problem covered", () => {
+      const nb = notebook({
+        a: [attempt("a", daysAgo(2), "alone")],
+        b: [attempt("b", daysAgo(2), "alone")],
+        c: [attempt("c", daysAgo(2), "hint")],
+        d: [attempt("d", daysAgo(2), "alone")], // the user's own, under no variant
+      })
+      const status = patternStatus(nb, nb.patterns.p!, NOW, samples)
+      expect(status.aloneSolved).toBe(3)
+      expect(status.level).toBe(1)
+      expect(status.variants).toEqual([
+        { id: "fixed", core: true, problems: 2, covered: true, missing: false },
+        { id: "longest", core: true, problems: 1, covered: false, missing: true },
+        // No problem to cover it with: it does not hold the pattern back
+        { id: "shortest", core: true, problems: 0, covered: false, missing: false },
+        // Not core: extra practice, never holds it back
+        { id: "other", core: false, problems: 1, covered: false, missing: false },
+      ])
+
+      // The user puts their own problem under the missing variant: Got it
+      const tagged = {
+        ...nb,
+        problems: { ...nb.problems, d: { ...nb.problems.d!, variants: { p: "longest" } } },
+      }
+      const after = patternStatus(tagged, tagged.patterns.p!, NOW, samples)
+      expect(after.level).toBe(2)
+      expect(after.variants[1]).toMatchObject({ id: "longest", problems: 2, covered: true })
+    })
+
+    it("counts a problem data/ lists for the variant even when it is not in the pattern", () => {
+      const nb = notebook({
+        a: [attempt("a", daysAgo(2), "alone")],
+        b: [attempt("b", daysAgo(2), "alone")],
+        d: [attempt("d", daysAgo(2), "alone")],
+      })
+      // "c" (longest) is not in the notebook: the variant still has a problem, so it blocks
+      expect(patternStatus(nb, nb.patterns.p!, NOW, samples).level).toBe(1)
+      // Solved alone through another pattern, it covers the variant here too
+      const solved = {
+        ...nb,
+        attempts: { ...nb.attempts, z: attempt("c", daysAgo(1), "alone", { id: "z" }) },
+      }
+      expect(patternStatus(solved, solved.patterns.p!, NOW, samples).level).toBe(2)
+    })
+
+    it("is not mastered while a core variant is missing, however many were redone", () => {
+      const redone = (id: string) => [
+        attempt(id, daysAgo(12), "hint"),
+        attempt(id, daysAgo(4), "alone"),
+      ]
+      const nb = notebook({ a: redone("a"), b: redone("b"), d: redone("d"), c: [] })
+      const status = patternStatus(nb, nb.patterns.p!, NOW, samples)
+      expect(status.reviewedAlone).toBe(3)
+      expect(status.level).toBe(1)
+    })
+
+    it("takes the user's choice of variant while the pattern still has it, else data/'s", () => {
+      const nb = notebook({ a: [], d: [] })
+      const p = nb.patterns.p!
+      expect(problemVariant(nb, "a", p, samples)).toBe("fixed")
+      expect(problemVariant(nb, "d", p, samples)).toBeUndefined()
+      const chosen = {
+        ...nb,
+        problems: {
+          ...nb.problems,
+          a: { ...nb.problems.a!, variants: { p: "longest" } },
+          d: { ...nb.problems.d!, variants: { p: "gone", other: "fixed" } },
+        },
+      }
+      expect(problemVariant(chosen, "a", p, samples)).toBe("longest")
+      // A variant data/ dropped, or one chosen in another pattern, does not count here
+      expect(problemVariant(chosen, "d", p, samples)).toBeUndefined()
+      // A pattern without variants: none, whatever was chosen
+      expect(problemVariant(chosen, "a", p, NO_SAMPLES)).toBeUndefined()
+    })
+
+    it("lists each variant's problems: data/'s in data/'s order, then the user's as added", () => {
+      const nb = notebook({ e: [], d: [], b: [] })
+      nb.problems.d = { ...nb.problems.d!, variants: { p: "fixed" }, createdAt: daysAgo(80) }
+      nb.problems.e = { ...nb.problems.e!, variants: { p: "fixed" }, createdAt: daysAgo(85) }
+      expect(Object.fromEntries(variantProblems(nb, nb.patterns.p!, samples))).toEqual({
+        fixed: ["a", "b", "e", "d"],
+        longest: ["c"],
+        shortest: [],
+        other: ["x"],
+      })
+    })
+  })
+
   it("theory: ticked done is 'got it', every card solid is mastered", () => {
     const nb = notebook({}, { theory: true, done: true })
     expect(patternStatus(nb, nb.patterns.p!, NOW, NO_SAMPLES).level).toBe(2)
@@ -201,38 +322,92 @@ describe("patternStatus", () => {
 })
 
 describe("cards", () => {
-  it("a new card is due the next day; grades push it back", () => {
-    const card = {
-      id: "c",
-      updatedAt: daysAgo(0),
-      patternId: "p",
-      question: "q",
-      answer: "a",
-      reviews: [],
-      createdAt: daysAgo(0),
-    }
-    expect(cardDueAt(card)).toBe(addDays(daysAgo(0), 1))
-    expect(cardDueAt({ ...card, reviews: [{ at: daysAgo(0), grade: "fuzzy" as const }] })).toBe(
+  const newCard = (createdAt: string, reviews: Card["reviews"] = []): Card => ({
+    id: "c",
+    updatedAt: createdAt,
+    patternId: "p",
+    question: "q",
+    answer: "a",
+    reviews,
+    createdAt,
+  })
+  const review = (at: string, grade: Grade) => ({ at, grade })
+  const daysFrom = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS
+
+  it("fixed: a new card is due the next day; grades push it back", () => {
+    const card = newCard(daysAgo(0))
+    expect(cardDueAt(card, "fixed")).toBe(addDays(daysAgo(0), 1))
+    expect(cardDueAt({ ...card, reviews: [review(daysAgo(0), "fuzzy")] }, "fixed")).toBe(
       addDays(daysAgo(0), 3)
     )
+    expect(cardDueAt({ ...card, reviews: [review(daysAgo(0), "forgot")] }, "fixed")).toBe(
+      addDays(daysAgo(0), 1)
+    )
+  })
+
+  it("fixed: solid again and again waits 7, 14, 30 days", () => {
+    const solid = [review(daysAgo(60), "solid"), review(daysAgo(50), "solid")]
+    const card = newCard(daysAgo(61), solid)
+    expect(cardDueAt(newCard(daysAgo(61), solid.slice(0, 1)), "fixed")).toBe(
+      addDays(daysAgo(60), 7)
+    )
+    expect(cardDueAt(card, "fixed")).toBe(addDays(daysAgo(50), 14))
+    const third = { ...card, reviews: [...solid, review(daysAgo(30), "solid")] }
+    expect(cardDueAt(third, "fixed")).toBe(addDays(daysAgo(30), 30))
+  })
+
+  it("fsrs: a new card is due the next day too", () => {
+    expect(cardDueAt(newCard(daysAgo(0)), "fsrs")).toBe(addDays(daysAgo(0), 1))
+  })
+
+  it("fsrs: replaying the same reviews always gives the same date, in any stored order", () => {
+    const reviews = [
+      review(daysAgo(40), "solid"),
+      review(daysAgo(35), "fuzzy"),
+      review(daysAgo(30), "forgot"),
+      review(daysAgo(28), "solid"),
+    ]
+    const due = cardDueAt(newCard(daysAgo(41), reviews), "fsrs")
+    expect(cardDueAt(newCard(daysAgo(41), [...reviews]), "fsrs")).toBe(due)
+    expect(cardDueAt(newCard(daysAgo(41), [...reviews].reverse()), "fsrs")).toBe(due)
+    // A whole number of days after the last review: no same-day learning steps
+    expect(Number.isInteger(daysFrom(daysAgo(28), due))).toBe(true)
+  })
+
+  it("fsrs: the gap grows with each Solid on time, and Forgot brings the card back sooner", () => {
+    let card = newCard(daysAgo(400))
+    let at = addDays(card.createdAt, 1)
+    const gaps: number[] = []
+    for (let i = 0; i < 5; i++) {
+      card = { ...card, reviews: [...card.reviews, review(at, "solid")] }
+      const due = cardDueAt(card, "fsrs")
+      gaps.push(daysFrom(at, due))
+      at = due
+    }
+    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]!)
+
+    const last = card.reviews.at(-1)!.at
+    const solidGap = gaps.at(-1)!
+    const forgot = { ...card, reviews: [...card.reviews.slice(0, -1), review(last, "forgot")] }
+    expect(daysFrom(last, cardDueAt(forgot, "fsrs"))).toBeLessThan(solidGap)
+  })
+
+  it("the schedule reaches what is due and the level through the samples", () => {
+    const nb = notebook({})
+    nb.cards.c = newCard(daysAgo(10), [review(daysAgo(4), "solid")])
+    // Fixed: 7 days after the first Solid. FSRS starts shorter for a new card.
+    expect(dueCards(nb, NOW, "fixed")).toHaveLength(0)
+    expect(dueCards(nb, NOW, "fsrs")).toHaveLength(1)
+    const fsrsSamples = withCardSchedule(NO_SAMPLES, "fsrs")
+    expect(patternStatus(nb, nb.patterns.p!, NOW, NO_SAMPLES).due).toBe(0)
+    expect(patternStatus(nb, nb.patterns.p!, NOW, fsrsSamples).due).toBe(1)
+    // One object per pair, so it can sit in memo deps
+    expect(withCardSchedule(NO_SAMPLES, "fsrs")).toBe(fsrsSamples)
+    expect(withCardSchedule(NO_SAMPLES, "fixed")).toBe(NO_SAMPLES)
   })
 })
 
-describe("todayTasks and streak", () => {
-  it("lists due problems first, most late first, then the pattern being learned", () => {
-    const nb = notebook({
-      late: [attempt("late", daysAgo(5), "solution")],
-      due: [attempt("due", daysAgo(3), "hint")],
-      fresh: [attempt("fresh", daysAgo(0), "alone")],
-    })
-    const tasks = todayTasks(nb, NOW, NO_SAMPLES)
-    expect(tasks.map((t) => (t.kind === "problem" ? t.problem.id : t.kind))).toEqual([
-      "late",
-      "due",
-      "continue",
-    ])
-  })
-
+describe("streak", () => {
   it("counts days in a row, starting yesterday before today's first activity", () => {
     const activity = new Map(
       [dayKey(daysAgo(1)), dayKey(daysAgo(2)), dayKey(daysAgo(4))].map((k) => [k, 1])

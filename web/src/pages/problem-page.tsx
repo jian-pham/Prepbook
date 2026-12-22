@@ -14,11 +14,13 @@ import { ConflictList } from "@/components/common/conflicts"
 import { EditableText, FIELD, NoteEditor, SELECT, insertTab } from "@/components/common/editing"
 import { BackButton, PageHeader, Panel } from "@/components/common/page"
 import { PatternPicker } from "@/components/common/pattern-picker"
-import { AttemptForm } from "@/components/problem/attempt-form"
 import { ProblemHelp } from "@/components/problem/problem-help"
 import { practiceLabel } from "@/components/pattern/pattern-lesson"
 import { ProblemPager } from "@/components/problem/problem-pager"
+import { SolvePanel } from "@/components/problem/solve-panel"
 import { SolveSteps } from "@/components/problem/solve-steps"
+import { VariantSelect } from "@/components/problem/variant-select"
+import { SessionBar } from "@/components/session/session-bar"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -26,12 +28,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatTime, dueText } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { useContent } from "@/content/context"
-import { THINK_MINUTES } from "@/content/problems"
+import { useLocalize } from "@/content/localize"
+import { THINK_MINUTES, sourceOf } from "@/content/problems"
 import { useLang, useNotebook } from "@/notebook/hooks"
 import { patternLesson } from "@/notebook/lesson"
 import { attemptsOf, getLive, isDue, problemSchedule } from "@/notebook/logic"
 import type { Attempt, Conflict, Problem } from "@/notebook/schema"
 import { notebookActions } from "@/notebook/store"
+import { findSuggestedProblem } from "@/notebook/suggestions"
 import { PROBLEM_LEVELS } from "@/pages/inbox-page"
 import { href, navigate } from "@/state/router"
 import { useUiStore } from "@/state/ui"
@@ -186,10 +190,42 @@ function ProblemPatterns({ problem }: { problem: Problem }) {
   )
 }
 
+/** The statement: data/'s brief when it has one, and the link to the original */
+function ProblemStatement({ problem, className }: { problem: Problem; className?: string }) {
+  const { t } = useTranslation()
+  const content = useContent()
+  const localize = useLocalize()
+  const brief = localize(findSuggestedProblem(content, problem.url)?.problem.brief)
+  const site = sourceOf(problem.url)
+  return (
+    <Panel title={t("problem.statement")} className={className}>
+      {brief && <p className="mb-3 text-14">{brief}</p>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button asChild variant="outline" className="max-md:h-11">
+          <a
+            href={problem.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="no-underline hover:no-underline"
+          >
+            {t("problem.open")}
+            <ExternalLinkIcon />
+          </a>
+        </Button>
+        {site && <span className="font-mono text-12 text-muted-foreground">{site}</span>}
+      </div>
+    </Panel>
+  )
+}
+
+const HELP_ID = "problem-help"
+
 export function ProblemPage({ id }: { id: string }) {
   const { t } = useTranslation()
   const nb = useNotebook()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // "Stuck?" opened or closed by hand; until then a guided example starts it open
+  const [helpChosen, setHelpChosen] = useState<boolean>()
   const now = useNow()
   const levelId = useId()
   const content = useContent()
@@ -214,7 +250,8 @@ export function ProblemPage({ id }: { id: string }) {
   const pattern = patterns.find((p) => p.id === lastPatternId) ?? patterns[0]
   const topic = getLive(nb.topics, pattern?.topicId)
   const patternNames = patterns.map((p) => p.name).join(", ")
-  // Its part in that pattern's lesson: the guided example, or one to solve alone
+  // Its part in that pattern's lesson: the guided example, or one to solve alone; on a
+  // pattern with variants, its step on its variant's ladder ("Fixed size · Solve alone")
   const practice =
     pattern && topic?.kind === "dsa" && !pattern.theory
       ? patternLesson(content, nb, pattern, lang).practice
@@ -225,15 +262,27 @@ export function ProblemPage({ id }: { id: string }) {
     c.entityId === problem.id
       ? t("problem.notes")
       : t(`conflict.field.${c.field}` as "conflict.field.note")
+  const helpOpen = helpChosen ?? guided
+
+  /** The timer's nudge: open "Stuck?" and bring it into view */
+  function openHelp() {
+    setHelpChosen(true)
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(HELP_ID)
+      panel?.scrollIntoView({ block: "start", behavior: "smooth" })
+      panel?.querySelector("button")?.focus({ preventScroll: true })
+    })
+  }
 
   return (
     <>
+      <SessionBar problemId={problem.id} />
       <PageHeader
         crumbs={[
           ...(topic ? [{ label: topic.name, href: href.topic(topic.id) }] : []),
           ...(pattern ? [{ label: pattern.name, href: href.pattern(pattern.id) }] : []),
         ]}
-        back={<BackButton fallback={pattern ? href.pattern(pattern.id) : href.today} />}
+        back={<BackButton fallback={pattern ? href.pattern(pattern.id, "problems") : href.today} />}
         pager={pattern && <ProblemPager problem={problem} pattern={pattern} />}
         docTitle={problem.title}
         title={
@@ -244,23 +293,14 @@ export function ProblemPage({ id }: { id: string }) {
           />
         }
         actions={
-          <>
-            <Button asChild variant="outline">
-              <a
-                href={problem.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="no-underline hover:no-underline"
-              >
-                {t("problem.open")}
-                <ExternalLinkIcon />
-              </a>
-            </Button>
-            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
-              <Trash2Icon />
-              {t("problem.delete")}
-            </Button>
-          </>
+          <Button
+            variant="destructive"
+            className="max-md:h-11"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2Icon />
+            {t("problem.delete")}
+          </Button>
         }
       >
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -296,6 +336,7 @@ export function ProblemPage({ id }: { id: string }) {
             </select>
             <LevelBadgeForProblemLevel level={problem.level} />
           </span>
+          {pattern && <VariantSelect problem={problem} pattern={pattern} />}
         </div>
         <div className="mt-3">
           <ProblemPatterns problem={problem} />
@@ -328,42 +369,22 @@ export function ProblemPage({ id }: { id: string }) {
         fieldLabel={conflictLabel}
       />
 
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-5">
-          <SolveSteps />
-          <Panel title={t("attempt.title")}>
-            <AttemptForm key={problem.id} problemId={problem.id} />
-          </Panel>
-          <Panel title={t("attempt.history", { count: attempts.length })}>
-            {attempts.length ? (
-              <ul className="-my-1">
-                {[...attempts].reverse().map((a) => (
-                  <AttemptItem key={a.id} attempt={a} />
-                ))}
-              </ul>
-            ) : (
-              <p className="text-14 text-faint">{t("attempt.none")}</p>
-            )}
-          </Panel>
-        </div>
-        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-5">
-          <Panel title={t("problem.notes")}>
-            <NoteEditor
-              value={problem.notes}
-              label={t("problem.notes")}
-              placeholder={t("problem.notesPlaceholder")}
-              emptyText={t("problem.notesEmpty")}
-              onChange={(notes) => notebookActions.updateProblem(problem.id, { notes })}
-            />
-          </Panel>
+      {/* Wide: the problem and the help on the left, the work (timer, Done, history) on the
+          right. Narrower: one column, the columns' wrappers dissolve (`contents`) and `order`
+          puts the timer and Done right under the statement, above the long help */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)] lg:gap-6">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <ProblemStatement problem={problem} className="order-1 min-w-0" />
+          <SolveSteps problemId={problem.id} className="order-3 min-w-0" />
           {/* A guided example opens on the step-by-step explanation */}
           <Collapsible
-            key={`${problem.id}-${guided}`}
-            defaultOpen={guided}
-            className="rounded-md border bg-card"
+            id={HELP_ID}
+            open={helpOpen}
+            onOpenChange={setHelpChosen}
+            className="order-4 min-w-0 scroll-mt-16 rounded-md border bg-card"
           >
-            <CollapsibleTrigger className="group/h flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left text-14 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]/h:rotate-90" />
+            <CollapsibleTrigger className="group/h flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left text-14 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11">
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/h:rotate-90" />
               {t("help.toggle")}
             </CollapsibleTrigger>
             <CollapsibleContent className="border-t px-4 py-3">
@@ -374,6 +395,34 @@ export function ProblemPage({ id }: { id: string }) {
               />
             </CollapsibleContent>
           </Collapsible>
+        </div>
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <div className="order-2 flex min-w-0 flex-col gap-5">
+            <SolvePanel problemId={problem.id} onStuck={openHelp} />
+          </div>
+          <Panel
+            title={t("attempt.history", { count: attempts.length })}
+            className="order-5 min-w-0"
+          >
+            {attempts.length ? (
+              <ul className="-my-1">
+                {[...attempts].reverse().map((a) => (
+                  <AttemptItem key={a.id} attempt={a} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-14 text-faint">{t("attempt.none")}</p>
+            )}
+          </Panel>
+          <Panel title={t("problem.notes")} className="order-6 min-w-0">
+            <NoteEditor
+              value={problem.notes}
+              label={t("problem.notes")}
+              placeholder={t("problem.notesPlaceholder")}
+              emptyText={t("problem.notesEmpty")}
+              onChange={(notes) => notebookActions.updateProblem(problem.id, { notes })}
+            />
+          </Panel>
         </div>
       </div>
     </>

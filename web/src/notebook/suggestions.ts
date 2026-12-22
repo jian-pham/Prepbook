@@ -9,6 +9,7 @@ import { getLive, problemsOf, resourcesOf, type SampleTexts } from "@/notebook/l
 import { sampleHash } from "@/notebook/sample-hash"
 import type { Notebook, Pattern, ResourceKind, TopicKind } from "@/notebook/schema"
 import { SECTION_TEMPLATES } from "@/notebook/templates"
+import { variantLookups } from "@/notebook/variants"
 
 // The modules in data/ are not the user's content: they only suggest. Phases and items become
 // phases and patterns when the user adds them, and the problems and links of an item are
@@ -120,21 +121,27 @@ const samplesCache = new WeakMap<Content, SampleTexts>()
 
 /**
  * The sample notes a pattern's sections may hold, from the item it was made from: the
- * current ones, and older wordings still found in the section (copied before data/ changed)
+ * current ones, and older wordings still found in the section (copied before data/ changed).
+ * Also carries the item's variants (variants.ts), which the level needs as well.
  */
 export function samplesFrom(content: Content): SampleTexts {
   const cached = samplesCache.get(content)
   if (cached) return cached
   const byKey = new Map<string, string[]>()
-  const samples: SampleTexts = (pattern, key) => {
-    const entry = pattern.sourceId ? content.items.get(pattern.sourceId) : undefined
-    if (!entry) return []
-    const id = `${entry.item.id}\n${key}`
-    let texts = byKey.get(id)
-    if (!texts) byKey.set(id, (texts = suggestedNoteTexts(entry.item, key)))
-    const old = LEGACY_SAMPLES[entry.item.id]?.[key]
-    const section = pattern.sections[key]
-    return old && section ? [...texts, ...oldSamplesIn(section, old)] : texts
+  const samples: SampleTexts = {
+    texts(pattern, key) {
+      const entry = pattern.sourceId ? content.items.get(pattern.sourceId) : undefined
+      if (!entry) return []
+      const id = `${entry.item.id}\n${key}`
+      let texts = byKey.get(id)
+      if (!texts) byKey.set(id, (texts = suggestedNoteTexts(entry.item, key)))
+      const old = LEGACY_SAMPLES[entry.item.id]?.[key]
+      const section = pattern.sections[key]
+      return old && section ? [...texts, ...oldSamplesIn(section, old)] : texts
+    },
+    ...variantLookups(content),
+    // The device's setting goes on top in useSamples (withCardSchedule)
+    cardSchedule: "fixed",
   }
   samplesCache.set(content, samples)
   return samples

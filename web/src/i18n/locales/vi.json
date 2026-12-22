@@ -22,13 +22,37 @@
     "topics": "Chủ đề",
     "graph": "Graph",
     "search": "Tìm",
-    "settings": "Cài đặt"
+    "settings": "Cài đặt",
+    "learn": "Học",
+    "drill": "Đoán pattern",
+    "mistakes": "Sổ lỗi",
+    "mock": "Phỏng vấn thử",
+    "session": "Buổi học",
+    "cheatsheet": "Sổ tay một trang",
+    "compare": "So sánh pattern"
+  },
+  "shell": {
+    "roadmapOf": "Lộ trình {{name}}",
+    "hideSidebar": "Ẩn lộ trình (Ctrl B)",
+    "showSidebar": "Hiện lộ trình (Ctrl B)",
+    "patternsGot": "{{done}}/{{total}} pattern đã nắm",
+    "solvedAlone_other": "{{count}} bài tự làm",
+    "switchTopic": "Đổi chủ đề, đang ở {{name}}",
+    "pickTopic": "Chọn chủ đề",
+    "allTopics": "Tất cả chủ đề"
   },
   "tree": {
     "deletePattern": "Xoá bài học",
+    "deletePatternNamed": "Xoá pattern {{name}}",
     "patterns_other": "{{count}} pattern",
-    "title": "Chủ đề và pattern",
-    "label": "Chủ đề, giai đoạn và pattern. Kéo thả để sắp xếp lộ trình.",
+    "label": "Lộ trình: giai đoạn và pattern",
+    "labelEditing": "Lộ trình: giai đoạn và pattern. Kéo thả để sắp xếp.",
+    "editHint": "Kéo một dòng để sắp lại, hoặc chuyển pattern sang giai đoạn khác.",
+    "newPattern": "Pattern mới",
+    "newPatternIn": "Pattern mới trong {{name}}",
+    "newPhase": "Giai đoạn mới",
+    "phaseDone": "Đã nắm cả giai đoạn",
+    "empty": "Chưa có pattern nào. Bật “Sửa lộ trình” để thêm.",
     "due_other": "{{count}} mục đến hạn ôn"
   },
   "level": {
@@ -204,7 +228,9 @@
     "save": "Lưu",
     "markdownHint": "Markdown: - danh sách, **đậm**, `code`, ```java cho khối code. Tự lưu khi gõ.",
     "moveUp": "Đưa lên: {{name}}",
-    "moveDown": "Đưa xuống: {{name}}"
+    "moveDown": "Đưa xuống: {{name}}",
+    "roadmap": "Sửa lộ trình",
+    "cancel": "Huỷ"
   },
   "picker": {
     "filter": "Lọc pattern…",
@@ -212,8 +238,35 @@
   },
   "today": {
     "title_other": "Hôm nay: {{count}} việc, khoảng {{time}}",
-    "titleEmpty": "Hôm nay chưa có gì đến hạn",
-    "start": "Bắt đầu ôn",
+    "titleEmpty": "Hôm nay không có việc gì",
+    "titleNew": "Chưa có gì để học",
+    "ofBudget": "trong {{time}} bạn dành mỗi ngày",
+    "budget": "Thời gian mỗi ngày",
+    "learnNext": "Học tiếp theo",
+    "priority": {
+      "must": "phải biết",
+      "important": "quan trọng"
+    },
+    "stepOf": "Bước {{k}}/{{n}}",
+    "step": {
+      "explain": "Hiểu pattern: đọc bài giảng, tự dry run lại ví dụ",
+      "checkpoint": "Viết lại “{{section}}” bằng lời của bạn",
+      "practice": "{{role}}: {{title}}",
+      "more": "Làm thêm bài: tự làm được {{n}} bài là lên mức “{{level}}”",
+      "study": "Học và ghi chú lại bằng lời của bạn",
+      "theory": "Học, ghi chú bằng lời của bạn, rồi đánh dấu “{{done}}”"
+    },
+    "continue": "Học tiếp",
+    "startLearning": "Bắt đầu học",
+    "learnWaits": "Phần ôn đã dùng hết thời gian hôm nay: bài mới chờ ôn xong, hoặc tăng thời gian mỗi ngày.",
+    "nothingToLearn": "Không còn pattern mới để học. Thêm pattern từ khung Gợi ý của một chủ đề.",
+    "reviews_other": "Ôn lại · {{count}}",
+    "noReviews": "Không có gì đến hạn ôn.",
+    "overflow_other": "Quá thời gian hôm nay · {{count}} việc, khoảng {{time}}",
+    "overflowHint": "Vẫn đến hạn: còn thời gian thì làm, hoặc tăng thời gian mỗi ngày.",
+    "stats": "Số liệu",
+    "newNotebook": "Chưa có pattern nào. Chọn pattern từ khung Gợi ý của DSA: trang Hôm nay sẽ xếp việc học mới và lịch ôn cho bạn.",
+    "openSuggestions": "Mở gợi ý DSA",
     "streak": "Chuỗi ngày học",
     "streakUnit": "ngày liên tiếp",
     "due": "Cần ôn hôm nay",
@@ -222,10 +275,7 @@
     "solvedAloneUnit": "bài",
     "week": "7 ngày qua",
     "weekUnit": "lần làm bài và ôn thẻ",
-    "tasks": "Việc hôm nay",
-    "empty": "Không có gì đến hạn. Thêm bài vào một pattern, hoặc dán link vừa tìm được vào Hộp thu.",
     "cardsTask_other": "Ôn {{count}} thẻ hỏi đáp",
-    "continueTask": "Học tiếp: {{name}}",
     "inbox_other": "Hộp thu · {{count}}",
     "openInbox": "Mở hộp thu",
     "activity": "Hoạt động",
@@ -234,7 +284,8 @@
     "topics": "Chủ đề"
   },
   "topics": {
-    "intro": "Chủ đề, giai đoạn và pattern. Kéo thả một dòng để sắp lại lộ trình."
+    "intro": "Mỗi chủ đề là một không gian riêng, có lộ trình của nó. Thứ tự ở đây là thứ tự các tab.",
+    "got": "{{done}}/{{total}} đã nắm"
   },
   "topic": {
     "name": "Tên chủ đề",
@@ -253,7 +304,49 @@
     "counts": "{{done}}/{{total}} pattern đã nắm · {{solved}} bài tự làm được",
     "next": "Tiếp: {{name}}",
     "allGotIt": "Đã nắm mọi pattern",
-    "noPatterns": "Chưa có pattern"
+    "noPatterns": "Chưa có pattern",
+    "legend": "Ưu tiên phỏng vấn:",
+    "legendMust": "Must know",
+    "legendImportant": "Important",
+    "pathNext": "Tiếp theo",
+    "pathCurrent": "Hiện tại",
+    "waitsFor": "Nên học trước: {{names}}"
+  },
+  "track": {
+    "label": "Lộ trình",
+    "fast": "Cấp tốc",
+    "full": "Đầy đủ",
+    "fastTitle": "Chỉ các pattern Must know",
+    "fullTitle": "Mọi pattern của chủ đề",
+    "hidden_other": "Đang ẩn {{count}} pattern",
+    "editShowsAll": "Đang sửa lộ trình: hiện mọi pattern"
+  },
+  "plan": {
+    "title": "Kế hoạch phỏng vấn",
+    "invite": "Đặt ngày phỏng vấn: app chia các pattern còn lại theo tuần (Must know trước) và cho biết bạn có kịp không.",
+    "date": "Ngày phỏng vấn",
+    "hours": "Thời gian mỗi tuần",
+    "clear": "Bỏ ngày",
+    "isToday": "hôm nay",
+    "daysLeft_other": "còn {{count}} ngày",
+    "weeksLeft_other": "còn {{count}} tuần",
+    "summary": "Phỏng vấn {{time}}",
+    "left_other": "{{count}} pattern chưa nắm, khoảng {{time}}",
+    "finish": "dự kiến nắm hết vào {{date}}",
+    "state": {
+      "done": "Đã nắm hết",
+      "past": "Ngày phỏng vấn đã qua",
+      "onTrack": "Kịp tiến độ",
+      "behind_other": "Chậm {{count}} pattern",
+      "ahead_other": "Dư {{count}} tuần"
+    },
+    "behindHint": "Để kịp, tăng thời gian mỗi tuần.",
+    "behindHintFast": "Để kịp, tăng thời gian mỗi tuần hoặc chuyển sang lộ trình Cấp tốc.",
+    "pastHint": "Đặt ngày mới để lập lại kế hoạch.",
+    "thisWeek": "Tuần này",
+    "nextWeek": "Tuần sau",
+    "thisWeekLine": "tuần này: {{names}}",
+    "note": "Mỗi pattern tính theo thời gian ước lượng trong gợi ý (không có thì {{time}}). Pattern đang học vẫn tính đủ."
   },
   "phase": {
     "name": "Tên giai đoạn",
@@ -288,14 +381,38 @@
     "requires": "Học trước",
     "requiresEmpty": "Không cần học pattern nào trước.",
     "related": "Pattern liên quan",
-    "relatedEmpty": "Chưa nối với pattern nào."
+    "relatedEmpty": "Chưa nối với pattern nào.",
+    "requiresFromData": "theo lộ trình gợi ý",
+    "links": "Học trước và pattern liên quan",
+    "theoryNoProblems": "Pattern lý thuyết thuần không có bài tập. Bỏ chọn “Lý thuyết thuần” ở trên để ghi bài.",
+    "tabs": "Các phần của pattern",
+    "tab": {
+      "learn": "Học",
+      "problems": "Bài",
+      "notes": "Ghi chú",
+      "more": "Thẻ & tài liệu"
+    }
   },
   "lesson": {
     "title": "Lộ trình học",
-    "progress": "Lý thuyết {{theory}}/{{theoryTotal}} · Bài {{solved}}/{{total}}",
+    "parts": "Hai phần của bài học",
+    "part": {
+      "theory": "Phần 1 · Lý thuyết",
+      "practice": "Phần 2 · Thực hành"
+    },
+    "partProgress": {
+      "theory": "Đã ghi lại {{done}}/{{total}} mục",
+      "variants": "Xong {{done}}/{{total}} dạng",
+      "problems": "Xong {{done}}/{{total}} bài"
+    },
+    "readTitle": "Bài giảng",
+    "practiceHint": "Theo dõi trọn một bài giải mẫu, rồi tự lắp lại template trước khi sang bài tập.",
+    "ownWordsTitle": "Ghi lại bằng lời của bạn",
+    "exercises": "Bài tập",
+    "exercisesByVariant": "Bài tập theo dạng",
+    "variantsIntro": "Mỗi dạng một bậc thang ngắn: bài mẫu, bài tự làm, bài khó hơn. Lên “{{level}}” cần tự làm được ít nhất một bài của mỗi dạng, tổng cộng {{n}} bài.",
     "next": "Tiếp theo",
     "done": "Đã nắm",
-    "theoryTitle": "Lý thuyết trước",
     "theoryIntro": "Mở từng mục, viết lại bằng lời của bạn: sửa bản mẫu hoặc viết thêm. Để nguyên bản mẫu thì chưa tính.",
     "checkpoint": {
       "recognition": "Viết 2–3 dấu hiệu trong đề cho biết nên dùng pattern này.",
@@ -303,7 +420,6 @@
       "template": "Đọc template mẫu, rồi che nó đi và tự gõ lại không nhìn. Gõ xong mới so với bản mẫu."
     },
     "readTheory": "Đọc lý thuyết mẫu",
-    "practiceTitle": "Làm bài",
     "theoryFirst": "nên làm sau phần lý thuyết",
     "noProblems": "Chưa có bài nào: thêm 3 bài ở mục {{section}}, bài dễ nhất sẽ là bài mẫu.",
     "role": {
@@ -416,7 +532,8 @@
     "nextNamed": "Bài sau: {{name}}",
     "colPlatform": "Nền tảng",
     "filterPlatform": "Lọc theo nền tảng",
-    "platformNone": "Không rõ"
+    "platformNone": "Không rõ",
+    "statement": "Đề bài"
   },
   "attempt": {
     "title": "Ghi lần làm này",
@@ -447,7 +564,9 @@
     "delete": "Xoá lần làm này",
     "deleteTitle": "Xoá lần làm này?",
     "deleteText": "Lịch ôn và mức của pattern sẽ tính lại không có lần này.",
-    "deleteAction": "Xoá"
+    "deleteAction": "Xoá",
+    "done": "Xong, ghi lần làm",
+    "close": "Đóng"
   },
   "resource": {
     "url": "Link tài liệu",
@@ -512,6 +631,44 @@
     "nextIn_other": "ôn lại sau {{count}} ngày",
     "rules": "Bài: xem lời giải thì làm lại sau 1 ngày, cần gợi ý sau 3 ngày, tự làm được thì giãn dần. Quá hạn hơn 7 ngày làm pattern tụt 1 mức."
   },
+  "mistakes": {
+    "intro": "Lỗi bạn đánh dấu ở mỗi lần làm bài, gom theo loại: lỗi nào hay lặp lại, ở bài nào, trong pattern nào.",
+    "topic": "Chủ đề",
+    "allTopics": "Mọi chủ đề",
+    "recent_other": "{{count}} lần trong {{days}} ngày qua",
+    "total_other": "tổng {{count}} lần",
+    "week": "{{days}} ngày qua: {{now}} lần · {{days}} ngày trước đó: {{before}} lần",
+    "trend": {
+      "up": "tăng",
+      "down": "giảm",
+      "same": "không đổi"
+    },
+    "patterns": "Hay gặp ở pattern",
+    "times_other": "{{count}} lần",
+    "morePatterns_other": "và {{count}} pattern khác",
+    "attempts_other": "Các lần làm · {{count}}",
+    "showAll_other": "Xem cả {{count}} lần",
+    "showFewer": "Thu gọn",
+    "noPattern": "Không thuộc pattern nào",
+    "empty": "Chưa ghi lỗi nào.",
+    "emptyTopic": "Chưa ghi lỗi nào ở chủ đề {{name}}.",
+    "howTo": "Khi ghi một lần làm bài, chọn lỗi đã mắc ở mục “{{field}}”. Các lỗi đó được gom lại ở đây.",
+    "openLog": "Sổ lỗi: những lỗi hay lặp lại"
+  },
+  "cheatsheet": {
+    "title": "{{name}} · Sổ tay một trang",
+    "intro": "Phần cốt lõi của từng pattern theo thứ tự lộ trình, để đọc lướt trước buổi phỏng vấn. Ưu tiên lời bạn tự viết; chỗ chưa viết thì lấy ghi chú mẫu, có đánh dấu “mẫu”.",
+    "startedOnly": "Chỉ pattern đã bắt đầu",
+    "shown": "Đang hiện {{shown}}/{{total}} pattern",
+    "sample": "mẫu",
+    "copy": "Copy dạng Markdown",
+    "copied": "Đã copy sổ tay dạng Markdown.",
+    "copyFailed": "Không copy được: trình duyệt chặn clipboard. Hãy bôi đen chữ trên trang rồi copy tay.",
+    "noPatterns": "Chủ đề này chưa có pattern nào.",
+    "noneStarted": "Chưa bắt đầu pattern nào. Bỏ chọn “{{filter}}” để xem cả ghi chú mẫu.",
+    "showAll": "Hiện cả pattern chưa bắt đầu",
+    "openRoadmap": "Mở lộ trình"
+  },
   "due": {
     "none": "chưa lên lịch",
     "today": "hôm nay",
@@ -533,7 +690,6 @@
     },
     "title": "Gợi ý: {{name}}",
     "roadmapIntro": "Chỉ là gợi ý: bấm Thêm thì mục đó thành pattern của bạn, có sẵn lý thuyết mẫu, bài và tài liệu.",
-    "patternIntro": "Thứ gì chưa có trong pattern (chưa thêm hoặc đã xoá) thì thêm lại ở đây.",
     "left_other": "{{count}} chưa thêm",
     "add": "Thêm",
     "addAll_other": "Thêm tất cả ({{count}})",
@@ -543,8 +699,6 @@
     "undo": "Hoàn tác",
     "addNamed": "Thêm {{name}}",
     "added": "Đã thêm",
-    "notesTitle": "Lý thuyết",
-    "itemsTitle": "Bài và tài liệu",
     "pitfallsLabel": "Bẫy hay gặp",
     "copy": "Chép vào",
     "copyNamed": "Chép {{name}} vào ghi chú",
@@ -558,13 +712,112 @@
     "sort": "Sắp xếp",
     "sortOrder": "Theo thứ tự gợi ý",
     "sortLevel": "Theo mức",
-    "sortPlatform": "Theo nền tảng"
+    "sortPlatform": "Theo nền tảng",
+    "problemsTitle": "Bài gợi ý",
+    "problemsIntro": "Từ {{name}}: bài chưa có trong pattern. Thêm thì bài vào bảng ở trên.",
+    "resourcesTitle": "Tài liệu gợi ý",
+    "resourcesIntro": "Từ {{name}}: link chưa có trong pattern.",
+    "sampleLeft": "Có bản mẫu cho mục này, chưa chép vào ghi chú.",
+    "read": "Đọc",
+    "readNamed": "Đọc bản mẫu: {{name}}",
+    "notesLeft_other": "{{count}} mục lý thuyết mẫu từ {{name}} chưa có trong ghi chú.",
+    "copyAll_other": "Chép tất cả vào ({{count}})"
   },
   "graph": {
     "intro": "Mỗi chấm là một chủ đề, pattern hoặc bài. Pattern càng đậm càng nắm chắc; mũi tên là “học trước”. Bấm một chấm để mở.",
     "showProblems": "Hiện bài tập",
     "label": "Graph của {{patterns}} pattern",
     "legend": "Cuộn để phóng to, kéo để di chuyển. Dạng danh sách có ở trang Chủ đề."
+  },
+  "prereqMap": {
+    "title": "Bản đồ học trước",
+    "open": "Bản đồ",
+    "openTitle": "Bản đồ học trước: học pattern nào thì mở ra pattern nào",
+    "mode": "Kiểu xem",
+    "modeMap": "Bản đồ học trước",
+    "modeLinks": "Graph liên kết",
+    "intro": "Mỗi ô là một pattern của chủ đề. Mũi tên đi từ pattern cần học trước sang pattern nó mở ra, nên cột càng xa bên phải càng cần nhiều nền. Trỏ vào một ô để thấy nó cần gì và mở ra gì; bấm để mở.",
+    "topic": "Chủ đề",
+    "label": "Bản đồ học trước của {{name}}",
+    "learnFirst": "Học trước: {{names}}.",
+    "unlocks": "Mở ra: {{names}}.",
+    "empty": "Chủ đề này chưa có pattern nào. Thêm từ gợi ý ở trang chủ đề.",
+    "noTopic": "Chưa có chủ đề nào.",
+    "noLinks": "Chưa pattern nào ở đây có quan hệ học trước, nên tất cả nằm ở cột đầu.",
+    "legendArrow": "Mũi tên: học trước → mở ra",
+    "legendLoop": "Nét đứt: vòng lặp học trước (A cần B, B lại cần A)"
+  },
+  "palette": {
+    "title": "Bảng lệnh",
+    "label": "Tìm hoặc gõ lệnh",
+    "placeholder": "Tìm pattern, bài, bài giảng, hoặc gõ lệnh…",
+    "results": "Kết quả",
+    "open": "Tìm và chạy lệnh (Ctrl K)",
+    "keysHint": "↑ ↓ để chọn · Enter để mở · Esc để đóng",
+    "notAdded": "chưa thêm",
+    "notAddedHint": "Pattern này chưa có trong lộ trình của bạn: mở trang chủ đề để thêm từ gợi ý.",
+    "group": {
+      "actions": "Lệnh",
+      "notes": "Chủ đề, pattern, bài, tài liệu",
+      "lessons": "Bài giảng"
+    },
+    "kind": {
+      "lesson": "bài giảng",
+      "heading": "mục"
+    },
+    "action": {
+      "session": "Bắt đầu buổi học",
+      "drill": "Đoán pattern",
+      "mock": "Phỏng vấn thử",
+      "mistakes": "Mở sổ lỗi",
+      "cheatsheet": "Sổ tay một trang: {{name}}",
+      "switchTopic": "Chuyển sang {{name}}",
+      "hideSidebar": "Ẩn lộ trình bên trái",
+      "showSidebar": "Hiện lộ trình bên trái",
+      "settings": "Mở cài đặt",
+      "themeDark": "Chuyển sang giao diện tối",
+      "themeLight": "Chuyển sang giao diện sáng",
+      "today": "Về Hôm nay",
+      "review": "Mở hàng ôn lại",
+      "inbox": "Mở hộp thu",
+      "map": "Bản đồ học trước",
+      "shortcuts": "Xem phím tắt"
+    }
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "intro": "Phím một ký tự (/, ?, số, mũi tên) chỉ chạy khi không gõ trong ô nhập.",
+    "group": {
+      "global": "Mọi màn hình",
+      "palette": "Bảng lệnh",
+      "player": "Animation trong bài giảng",
+      "drill": "Đoán pattern",
+      "problem": "Trang bài",
+      "lesson": "Bài giảng",
+      "tree": "Lộ trình bên trái",
+      "editing": "Khi sửa"
+    },
+    "keys": {
+      "palette": "Mở bảng lệnh: tìm và chạy lệnh",
+      "slash": "Mở bảng lệnh",
+      "sidebar": "Ẩn hoặc hiện lộ trình bên trái",
+      "help": "Mở danh sách phím tắt này",
+      "close": "Đóng hộp thoại hoặc menu",
+      "paletteMove": "Chọn dòng trước hoặc sau",
+      "paletteRun": "Mở dòng đang chọn",
+      "playerStep": "Bước trước hoặc bước sau",
+      "playerPlay": "Chạy hoặc dừng",
+      "drillPick": "Chọn đáp án theo số",
+      "drillNext": "Sang câu sau, khi đã chọn",
+      "problemStep": "Bài sau hoặc bài trước trong bảng bài của pattern",
+      "lessonParts": "Chuyển giữa Phần 1 và Phần 2, khi đang ở thanh hai phần",
+      "treeMove": "Lên hoặc xuống một dòng",
+      "treeFold": "Gập hoặc mở giai đoạn",
+      "treeOpen": "Mở pattern, hoặc gập/mở giai đoạn",
+      "codeTab": "Thụt vào 4 dấu cách trong ô code (Shift Tab để rời ô)",
+      "editSave": "Lưu tên, hoặc thêm dòng vừa gõ",
+      "editCancel": "Huỷ khi đang sửa tên"
+    }
   },
   "search": {
     "label": "Tìm trong ghi chú",
@@ -603,7 +856,38 @@
     "dataHint": "Xuất ra file JSON để sao lưu. Nhập được file đã xuất, file trên Drive, và file “Xuất tiến độ” của bản cũ.",
     "export": "Xuất dữ liệu",
     "import": "Nhập dữ liệu",
-    "reset": "Làm lại từ đầu"
+    "reset": "Làm lại từ đầu",
+    "plan": "Kế hoạch mỗi ngày",
+    "planHint": "Trang Hôm nay xếp phần ôn đến hạn trước, còn thời gian thì thêm một bước học mới.",
+    "cards": "Lịch ôn thẻ hỏi đáp",
+    "reminder": "Nhắc học",
+    "reading": "Đọc bài"
+  },
+  "fsrs": {
+    "label": "Lịch ôn thẻ",
+    "fixed": "Cố định",
+    "fsrs": "FSRS",
+    "hint": "Cố định (mặc định): Quên thì ôn lại sau 1 ngày, Nhớ mập mờ sau 3 ngày, Nhớ chắc sau 7, 14, 30… ngày. FSRS tự chỉnh khoảng cách của từng thẻ theo các lần ôn của nó; đáng dùng khi bạn có hàng trăm thẻ. Chọn giống nhau trên mọi thiết bị để ngày ôn khớp nhau."
+  },
+  "reminder": {
+    "on": "Nhắc tôi mỗi ngày",
+    "time": "Lúc",
+    "hint": "Một thông báo vào giờ này cho biết kế hoạch hôm nay, ví dụ “3 việc, khoảng 40 phút”.",
+    "denied": "Android đang chặn thông báo của app. Cho phép trong Cài đặt Android › Ứng dụng › DSA Roadmap › Thông báo, rồi bật lại nhắc học.",
+    "title": "Đến giờ học rồi",
+    "body_other": "Hôm nay: {{count}} việc, khoảng {{time}}",
+    "bodyEmpty": "Hôm nay không có gì đến hạn. Mở app để học thêm bài mới."
+  },
+  "reading": {
+    "text": "Cỡ chữ",
+    "small": "Nhỏ",
+    "medium": "Vừa",
+    "large": "Lớn",
+    "width": "Độ rộng dòng",
+    "narrow": "Hẹp",
+    "normal": "Vừa",
+    "wide": "Rộng",
+    "hint": "Cho bài học và ghi chú, trên thiết bị này. Bảng và code giữ cỡ chữ, cuộn ngang trong khung."
   },
   "sync": {
     "off": "Dữ liệu chỉ lưu trong trình duyệt này. Mở app bằng start.sh (hoặc app Android) để đồng bộ qua Google Drive.",
@@ -663,6 +947,129 @@
     "yesterday": "hôm qua",
     "daysAgo_other": "{{count}} ngày trước"
   },
+  "compare": {
+    "crumb": "So sánh",
+    "versus": "vs",
+    "patterns": "Các pattern được so sánh",
+    "add": "Thêm",
+    "addNamed": "Thêm {{name}} vào notebook",
+    "with": "So sánh với",
+    "confusable": "Pattern dễ nhầm",
+    "confusableHint": "Đọc khi chưa chắc một bài nên dùng pattern nào."
+  },
+  "timer": {
+    "title": "Đồng hồ",
+    "start": "Bắt đầu",
+    "resume": "Chạy tiếp",
+    "pause": "Tạm dừng",
+    "reset": "Đặt lại",
+    "idle": "Đọc xong đề thì bấm Bắt đầu. Bấm Xong là số phút được điền sẵn.",
+    "nudge": "Đã {{minutes}} phút: bí thì xem gợi ý được rồi.",
+    "openHelp": "Mở “{{help}}”"
+  },
+  "session": {
+    "start": "Bắt đầu buổi học",
+    "resume": "Tiếp tục buổi học",
+    "bar": "Buổi học đang chạy",
+    "taskOf": "Việc {{k}}/{{n}}",
+    "next": "Việc tiếp",
+    "finish": "Xong buổi học",
+    "openTask": "Mở việc {{k}}",
+    "finishedBar": "Đã xong buổi học",
+    "seeSummary": "Xem tổng kết",
+    "none": "Không có buổi học nào đang chạy. Bắt đầu từ trang Hôm nay: buổi học đi qua lần lượt các việc đã xếp cho hôm nay.",
+    "backToday": "Về trang Hôm nay",
+    "elapsed": "Đã học",
+    "estimate": "khoảng {{time}}",
+    "open": "Mở",
+    "doneNext": "Xong, việc tiếp",
+    "skip": "Bỏ qua",
+    "logHint": "Ghi lần làm trên trang bài là buổi học tự sang việc tiếp.",
+    "stop": "Dừng buổi học",
+    "stopTitle": "Dừng buổi học?",
+    "stopText": "Việc chưa làm vẫn còn trên trang Hôm nay. Những gì đã ghi vẫn được giữ.",
+    "stopAction": "Dừng",
+    "tasks": "Các việc",
+    "status": {
+      "done": "Xong",
+      "skipped": "Bỏ qua",
+      "current": "Đang làm",
+      "pending": "Chưa làm"
+    },
+    "kind": {
+      "review": "Ôn lại bài",
+      "cards": "Ôn thẻ",
+      "learn": "Học mới",
+      "drill": "Đoán pattern",
+      "other": "Việc khác"
+    },
+    "doneTitle": "Xong buổi học",
+    "statDone": "Việc xong",
+    "statTime": "Thời gian",
+    "skipped_other": "Bỏ qua {{count}} việc: vẫn còn trên trang Hôm nay.",
+    "nextDue": "Lần ôn tới",
+    "noNextDue": "Buổi này chưa có bài hay thẻ nào được lên lịch ôn."
+  },
+  "mock": {
+    "intro": "Một bài ngẫu nhiên từ các pattern bạn đã nắm, chưa làm trong {{days}} ngày qua. Pattern được giấu tới cuối: tự nhận ra là một phần của bài thi. Có {{minutes}} phút, vừa làm vừa nói to như đang phỏng vấn.",
+    "start": "Bắt đầu",
+    "pool_other": "{{count}} bài có thể ra",
+    "poolLearning": "Chưa có pattern nào ở mức “{{level}}”: bài được lấy từ các pattern đang học.",
+    "noProblem": "Chưa có bài nào để phỏng vấn thử: cần một pattern đang học hoặc đã nắm, có bài chưa làm trong {{days}} ngày qua.",
+    "hidden": "Pattern được giấu tới cuối.",
+    "noBrief": "Bài này chưa có tóm tắt đề: đọc đề ở link.",
+    "timeLeft": "Còn lại",
+    "overtime": "Hết giờ",
+    "checklist": "Nói to từng bước",
+    "check": {
+      "clarify": "Làm rõ đề",
+      "examples": "Ví dụ",
+      "brute": "Brute force",
+      "optimise": "Tối ưu",
+      "complexity": "Complexity",
+      "code": "Code",
+      "test": "Test"
+    },
+    "checkHint": {
+      "clarify": "Hỏi lại input, output, constraints",
+      "examples": "Tự lấy ví dụ nhỏ, cả edge case",
+      "brute": "Nói cách đơn giản nhất trước, kèm complexity",
+      "optimise": "Chỉ ra phần làm lặp lại, đổi sang cách tốt hơn",
+      "complexity": "Nói time / space complexity của cách cuối",
+      "code": "Viết code, vừa viết vừa nói",
+      "test": "Dry run với một ví dụ, sửa bug"
+    },
+    "stop": "Dừng và tự chấm",
+    "abandon": "Bỏ buổi này",
+    "abandonTitle": "Bỏ buổi phỏng vấn thử?",
+    "abandonText": "Không ghi lần làm nào. Bài này vẫn có thể ra ở lần sau.",
+    "abandonAction": "Bỏ",
+    "assess": "Tự chấm",
+    "elapsed": "Đã làm {{time}}",
+    "scale": "1: chưa làm được · 2: cần nhiều gợi ý · 3: ổn · 4: như phỏng vấn thật",
+    "rubric": {
+      "communication": "Giao tiếp",
+      "solving": "Giải quyết vấn đề",
+      "code": "Code",
+      "testing": "Test"
+    },
+    "rubricHint": {
+      "communication": "Nói ra suy nghĩ, hỏi lại khi chưa rõ",
+      "solving": "Từ brute force tới cách tối ưu, tự tìm ra",
+      "code": "Đúng, gọn, đặt tên rõ",
+      "testing": "Tự dry run, bắt được bug và edge case"
+    },
+    "backToClock": "Quay lại làm tiếp",
+    "log": "Ghi lại và xem pattern",
+    "pickAll": "Chấm đủ 4 mục và chọn lần này làm thế nào trước đã.",
+    "noteTitle": "Phỏng vấn thử: {{minutes}}/{{limit}} phút",
+    "noteChecks": "Đã nói: {{list}}",
+    "noteNoChecks": "Chưa tick bước nào.",
+    "reveal": "Pattern của bài",
+    "variant": "Dạng: {{variant}}",
+    "openProblem": "Mở trang bài",
+    "again": "Phỏng vấn bài khác"
+  },
   "notFound": {
     "title": "Không tìm thấy trang này",
     "back": "Về trang Hôm nay"
@@ -687,6 +1094,52 @@
     "contentTitle": "Dữ liệu trong thư mục data có lỗi",
     "contentHint": "Sửa file JSON theo thông báo bên dưới. Đang chạy npm run dev thì lưu file là trang tự tải lại; chạy bằng start.sh thì chạy lại start.sh."
   },
+  "drill": {
+    "intro": "Đọc đề tóm tắt của một bài rồi chọn pattern giải nó. Câu hỏi trộn các pattern bạn đang học. Kết quả thành điểm Nhận diện riêng, không làm thay đổi mức của pattern.",
+    "progress": "Câu {{n}}/{{total}}",
+    "score": "đúng {{right}}/{{answered}}",
+    "brief": "Đề tóm tắt",
+    "whichPattern": "Pattern nào?",
+    "whichVariant": "Đúng rồi. Dạng nào?",
+    "right": "Đúng.",
+    "wrong": "Chưa đúng: đây là {{name}}.",
+    "variantRight": "Đúng dạng.",
+    "variantWrong": "Sai dạng: đây là {{name}}.",
+    "problem": "Bài",
+    "signals": "Dấu hiệu nhận ra {{name}}",
+    "openPattern": "Mở {{name}}",
+    "compare": "So sánh {{a}} và {{b}}",
+    "keys": "Phím 1–{{n}} để chọn, Enter để sang câu sau",
+    "next": "Câu sau",
+    "finish": "Xem kết quả",
+    "start": "Bắt đầu",
+    "today_other": "{{count}} câu · ~{{time}} · trộn các pattern bạn đang học",
+    "metric": "Nhận diện: {{right}}/{{total}} đúng · {{days}} ngày",
+    "end": {
+      "title": "Hết vòng",
+      "score": "Đúng {{right}}/{{total}}",
+      "variants": "Dạng: đúng {{right}}/{{total}}",
+      "confusions": "Nhầm trong vòng này",
+      "pair": "{{a}} ↔ {{b}}",
+      "times": "×{{n}}",
+      "compare": "So sánh",
+      "none": "Không nhầm cặp nào.",
+      "again": "Vòng mới · {{n}} câu",
+      "today": "Về Hôm nay"
+    },
+    "stats": {
+      "title": "Nhận diện · {{days}} ngày",
+      "hint": "Tỉ lệ câu hỏi về mỗi pattern bạn chọn đúng, yếu nhất lên đầu. Không tính vào mức.",
+      "row": "đúng {{right}}/{{total}}",
+      "none": "Chưa có câu trả lời nào trong {{days}} ngày qua."
+    },
+    "empty": {
+      "body": "Đoán pattern mở khi bạn đang học ít nhất {{need}} pattern có bài kèm đề tóm tắt. Một pattern tính là đang học khi có ghi chú bằng lời của bạn hoặc đã thử một bài.",
+      "count": "Hiện có: {{n}}/{{need}}",
+      "start": "Bắt đầu một vòng",
+      "open": "Mở lộ trình DSA"
+    }
+  },
   "quiz": {
     "title": "Luyện nhận diện",
     "progress": "Câu {{n}}/{{total}} · đúng {{right}}/{{answered}}",
@@ -694,6 +1147,151 @@
     "wrong": "Chưa đúng.",
     "prev": "Câu trước",
     "next": "Câu sau",
-    "again": "Làm lại"
+    "again": "Làm lại",
+    "blockTitle": "Tự kiểm tra",
+    "invalid": "Khối quiz viết sai",
+    "error": {
+      "empty": "Khối trống. Mỗi câu bắt đầu bằng dòng “q: câu hỏi”.",
+      "beforeQuestion": "Dòng {{line}}: chưa có câu hỏi. Viết dòng “q: câu hỏi” trước các lựa chọn.",
+      "unknownLine": "Dòng {{line}}: mỗi dòng phải bắt đầu bằng “q:”, “- ” (một lựa chọn) hoặc “why:”.",
+      "emptyText": "Dòng {{line}}: thiếu chữ sau dấu đầu dòng.",
+      "twoWhy": "Dòng {{line}}: câu này đã có “why:”.",
+      "fewOptions": "Câu ở dòng {{line}} cần ít nhất 2 lựa chọn.",
+      "noAnswer": "Câu ở dòng {{line}} chưa có đáp án đúng: thêm “ *” vào cuối lựa chọn đúng.",
+      "manyAnswers": "Câu ở dòng {{line}} đánh dấu “ *” ở nhiều lựa chọn: chỉ đánh dấu một.",
+      "noWhy": "Câu ở dòng {{line}} thiếu dòng “why:” giải thích vì sao đáp án đúng."
+    }
+  },
+  "parsons": {
+    "label": "Luyện template",
+    "level": "Nấc",
+    "levels": {
+      "order": "1 · Sắp xếp",
+      "fill": "2 · Điền dòng",
+      "write": "3 · Tự viết"
+    },
+    "hint": {
+      "order": "Dùng các mũi tên để sắp lại các dòng cho đúng thứ tự. Thụt lề được giữ nguyên để gợi ý.",
+      "fill": "Viết lại các dòng then chốt bị che. Khoảng trắng và comment không tính.",
+      "write": "Tự viết cả đoạn theo trí nhớ, rồi so với bản gốc."
+    },
+    "lines": "Các dòng",
+    "moveUp": "Đưa dòng {{n}} lên",
+    "moveDown": "Đưa dòng {{n}} xuống",
+    "moved": "Đã chuyển tới dòng {{n}}/{{total}}.",
+    "check": "Kiểm tra",
+    "showAnswer": "Xem đáp án",
+    "again": "Làm lại",
+    "rightPlace": "đúng chỗ",
+    "wrongPlace": "sai chỗ",
+    "orderRight": "Đúng hết thứ tự.",
+    "orderWrong_other": "{{count}}/{{total}} dòng sai chỗ.",
+    "orderShown": "Các dòng đã được xếp đúng thứ tự.",
+    "lineInput": "Dòng {{n}}",
+    "right": "đúng",
+    "wrong": "sai",
+    "answer": "Đáp án:",
+    "fillRight": "Đúng hết các dòng.",
+    "fillResult_other": "Đúng {{count}}/{{total}} dòng.",
+    "fillShown": "Đáp án nằm dưới mỗi dòng.",
+    "yourCode": "Code của bạn",
+    "original": "Bản gốc",
+    "compare": "So sánh",
+    "diffLabel": "Code của bạn so với bản gốc",
+    "diffSummary": "{{same}} dòng khớp · thiếu {{missing}} (−) · thừa {{extra}} (+)",
+    "diffAllSame_other": "Khớp cả {{count}} dòng với bản gốc.",
+    "diff": {
+      "same": "khớp:",
+      "missing": "thiếu:",
+      "extra": "thừa:"
+    },
+    "selfGrade": "Tự chấm: khoảng trắng và comment không tính, không có gì được lưu.",
+    "invalid": "Khối parsons viết sai",
+    "error": {
+      "noRule": "Thiếu dòng “---”. Viết “title: …”, rồi dòng “---”, rồi code.",
+      "noCode": "Không có code sau dòng “---”.",
+      "noKey": "Chưa dòng nào có “// @key” ở cuối: đánh dấu 2–4 dòng then chốt.",
+      "badLine": "Dòng {{line}}: trước “---” mỗi dòng phải có dạng “tên: giá trị”.",
+      "unknownKey": "Dòng {{line}}: không có thông số “{{key}}”. Chỉ đọc “title”."
+    }
+  },
+  "reader": {
+    "steps": "Các bước",
+    "stepOf": "Bước {{n}}/{{total}}",
+    "prev": "Bước trước",
+    "next": "Bước sau",
+    "onePage": "Đọc liền một trang",
+    "visited": "đã đọc",
+    "blockLoading": "Đang tải…",
+    "blockFailed": "Không hiện được khối {{lang}} này."
+  },
+  "variant": {
+    "label": "{{variant}} · {{role}}",
+    "role": {
+      "guided": "Bài mẫu",
+      "solo": "Tự làm",
+      "challenge": "Thử thách"
+    },
+    "column": "Dạng",
+    "filter": "Lọc theo dạng",
+    "none": "Không thuộc dạng nào",
+    "select": "Dạng",
+    "default": "{{variant}} (mặc định)",
+    "extra": "Luyện thêm",
+    "extraHint": "Luyện thêm, không cần để lên “{{level}}”.",
+    "seeIn": "Học kỹ ở",
+    "covered": "đã làm được",
+    "notCovered": "chưa làm được",
+    "count": "Xong {{done}}/{{total}} bài",
+    "readLesson": "Đọc phần này trong bài giảng",
+    "noProblems": "Dạng này chưa có bài nào: thêm một bài ở mục {{section}}, rồi chọn dạng này ở trang bài."
+  },
+  "viz": {
+    "player": "Animation: {{title}}",
+    "stage": "Hình minh hoạ từng bước. Phím ← → để đi từng bước, Space để chạy hoặc dừng",
+    "code": "Code Java, các dòng vừa chạy được tô sáng",
+    "input": "Input",
+    "inputHint": "Dạng: {{hint}}",
+    "run": "Chạy lại",
+    "guess": "Đoán trước",
+    "guessHint": "Dừng ở các bước quan trọng và hỏi bạn đoán bước tiếp theo",
+    "score": "Đoán đúng {{right}}/{{total}}",
+    "right": "Đúng.",
+    "wrong": "Chưa đúng.",
+    "skip": "Bỏ qua",
+    "continue": "Chạy tiếp",
+    "reset": "Về bước đầu",
+    "prev": "Bước trước",
+    "play": "Chạy",
+    "pause": "Dừng",
+    "next": "Bước sau",
+    "step": "Bước",
+    "speed": "Tốc độ",
+    "empty": "(rỗng)",
+    "stackTop": "top",
+    "stackBottom": "bottom",
+    "queueFront": "đầu",
+    "queueBack": "cuối",
+    "graphNodes": "Node: {{list}}",
+    "graphEdges": "Edge: {{list}}",
+    "graphCurrent": "đang xét",
+    "graphUnvisited": "chưa thăm",
+    "tableCurrent": "ô đang tính",
+    "tableReads": "ô được đọc",
+    "tablePath": "trên đường truy vết",
+    "tableBlank": "chưa điền",
+    "treeCurrent": "đang xét: {{node}}",
+    "treeEnd": "{{node}} (kết thúc từ)",
+    "error": {
+      "title": "Không vẽ được animation",
+      "noScene": "Khối viz thiếu dòng `scene:`.",
+      "unknownScene": "Không có scene nào tên `{{id}}`.",
+      "badLine": "Dòng {{line}} không có dạng `key: value`: `{{text}}`",
+      "badPredict": "`predict` chỉ nhận `true` hoặc `false`, không nhận `{{value}}`.",
+      "unknownKey": "Scene `{{scene}}` không có tham số `{{key}}`.",
+      "badParam": "`{{name}}` phải là số nguyên từ {{min}} đến {{max}}.",
+      "badInput": "Không đọc được input `{{text}}`. Dạng đúng: {{hint}}",
+      "traceFailed": "Animation dừng giữa chừng với input này: {{message}}"
+    }
   }
 }

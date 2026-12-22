@@ -15,6 +15,7 @@ import {
   type Entity,
   type EntityMap,
   type Grade,
+  type Guess,
   type Notebook,
   type Outcome,
   type Pattern,
@@ -156,6 +157,7 @@ function addProblemIn(
       level: input.level ?? "",
       patternIds: input.patternIds,
       notes: input.notes ?? "",
+      variants: {},
       createdAt: tx.now,
     })
   }
@@ -496,6 +498,23 @@ export const notebookActions = {
     transact((tx) => tx.patch("problems", id, changes))
   },
 
+  /**
+   * Puts a problem under one of a pattern's variants; null goes back to the variant data/
+   * gives it (or none)
+   */
+  setProblemVariant(id: string, patternId: string, variantId: string | null) {
+    transact((tx) => {
+      const problem = tx.get("problems", id)
+      if (!problem || (problem.variants[patternId] ?? null) === variantId) return
+      const others = Object.fromEntries(
+        Object.entries(problem.variants).filter(([key]) => key !== patternId)
+      )
+      tx.patch("problems", id, {
+        variants: variantId === null ? others : { ...others, [patternId]: variantId },
+      })
+    })
+  },
+
   linkProblem(id: string, patternId: string) {
     transact((tx) => {
       const problem = tx.get("problems", id)
@@ -619,6 +638,36 @@ export const notebookActions = {
 
   deleteCard(id: string) {
     transact((tx) => tx.patch("cards", id, { deleted: true }))
+  },
+
+  // Guess the pattern ------------------------------------------------------------------------
+
+  /**
+   * One answer in "guess the pattern", saved as soon as the pattern is picked. `variantAnswer`
+   * is set when a variant question follows; its answer comes with `setGuessVariant`.
+   */
+  logGuess(input: Pick<Guess, "problemId" | "answer" | "guess" | "variantAnswer">): string {
+    return transact((tx) => {
+      const id = newId("gs")
+      tx.put("guesses", {
+        id,
+        updatedAt: tx.now,
+        at: tx.now,
+        problemId: input.problemId,
+        answer: input.answer,
+        guess: input.guess,
+        ...(input.variantAnswer === undefined ? {} : { variantAnswer: input.variantAnswer }),
+      })
+      return id
+    })
+  },
+
+  /** The answer to the variant question that followed a right guess; the first one counts */
+  setGuessVariant(id: string, variantGuess: string) {
+    transact((tx) => {
+      const guess = tx.get("guesses", id)
+      if (guess && guess.variantGuess === undefined) tx.patch("guesses", id, { variantGuess })
+    })
   },
 
   // Inbox ------------------------------------------------------------------------------------

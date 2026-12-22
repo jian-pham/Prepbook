@@ -7,12 +7,14 @@ import { ContentErrorScreen } from "@/components/layout/content-error"
 import { ContentProvider } from "@/content/context"
 import { loadContent } from "@/content/load"
 import { startClock, tick } from "@/lib/clock"
+import { initReading } from "@/lib/reading"
 import { initTheme } from "@/lib/theme"
 import { loadSavedNotebook } from "@/notebook/load"
 import { notebookActions, onLocalNotebookChange } from "@/notebook/store"
 import { startDriveSync } from "@/sync"
 
 initTheme()
+initReading()
 
 const root = createRoot(document.getElementById("root")!)
 // The modules in data/: suggestions, and (dsa) the source the old progress is carried over from

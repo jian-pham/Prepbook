@@ -18,7 +18,7 @@ import {
 //
 // Without a base (first sync with a file) every difference counts as "both changed".
 // A pattern's sections are merged one by one: notes edited on the phone and the template
-// edited on the PC both survive.
+// edited on the PC both survive. So are a problem's variants, one per pattern.
 
 /** Fields holding text the user wrote at length: never dropped silently */
 const TEXT_FIELDS: Partial<Record<Collection, ReadonlySet<string>>> = {
@@ -27,6 +27,15 @@ const TEXT_FIELDS: Partial<Record<Collection, ReadonlySet<string>>> = {
   resources: new Set(["takeaway"]),
   cards: new Set(["question", "answer"]),
   inbox: new Set(["note"]),
+}
+
+/**
+ * Records merged key by key. True: their values are long texts, kept as a Conflict
+ * ("<field>.<key>") when they lose
+ */
+const RECORD_FIELDS: Partial<Record<Collection, Readonly<Record<string, boolean>>>> = {
+  patterns: { sections: true },
+  problems: { variants: false },
 }
 
 type Fields = Record<string, unknown>
@@ -90,17 +99,19 @@ function mergeEntity(
   const l = local as unknown as Fields
   const r = remote as unknown as Fields
   const textFields = TEXT_FIELDS[collection]
+  const recordFields = RECORD_FIELDS[collection]
   const out: Fields = {}
 
   for (const key of new Set([...Object.keys(l), ...Object.keys(r)])) {
     if (key === "updatedAt") continue
-    if (collection === "patterns" && key === "sections") {
+    const recordText = recordFields?.[key]
+    if (recordText !== undefined) {
       out[key] = mergeRecord(
         (b?.[key] as Fields | undefined) ?? (b ? {} : undefined),
         (l[key] as Fields | undefined) ?? {},
         (r[key] as Fields | undefined) ?? {},
         localWins,
-        (section, text) => onLoss(`sections.${section}`, text)
+        recordText ? (entry, text) => onLoss(`${key}.${entry}`, text) : undefined
       )
       continue
     }

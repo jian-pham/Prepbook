@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { dueText } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useNotebook } from "@/notebook/hooks"
+import { useCardSchedule, useNotebook } from "@/notebook/hooks"
 import { cardDueAt, cardsOf } from "@/notebook/logic"
 import type { Card, Pattern } from "@/notebook/schema"
 import { notebookActions } from "@/notebook/store"
@@ -70,6 +70,7 @@ function CardForm({
 
 function CardRow({ card, now }: { card: Card; now: number }) {
   const { t } = useTranslation()
+  const schedule = useCardSchedule()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   if (editing) {
@@ -93,6 +94,7 @@ function CardRow({ card, now }: { card: Card; now: number }) {
         <p className="min-w-0 flex-1 font-medium whitespace-pre-line">{card.question}</p>
         <Button
           size="icon-xs"
+          className="max-md:size-11"
           variant="ghost"
           aria-expanded={open}
           aria-label={open ? t("card.hide") : t("card.show")}
@@ -102,6 +104,7 @@ function CardRow({ card, now }: { card: Card; now: number }) {
         </Button>
         <Button
           size="icon-xs"
+          className="max-md:size-11"
           variant="ghost"
           aria-label={t("card.edit")}
           onClick={() => setEditing(true)}
@@ -110,6 +113,7 @@ function CardRow({ card, now }: { card: Card; now: number }) {
         </Button>
         <Button
           size="icon-xs"
+          className="max-md:size-11"
           variant="ghost"
           aria-label={t("card.delete")}
           onClick={() => notebookActions.deleteCard(card.id)}
@@ -127,7 +131,7 @@ function CardRow({ card, now }: { card: Card; now: number }) {
         </div>
       )}
       <p className="mt-1 font-mono text-11 text-faint">
-        {t("card.nextReview", { when: dueText(cardDueAt(card), t, now) })}
+        {t("card.nextReview", { when: dueText(cardDueAt(card, schedule), t, now) })}
         {card.reviews.length > 0 && ` · ${t("card.reviewed", { count: card.reviews.length })}`}
       </p>
     </li>

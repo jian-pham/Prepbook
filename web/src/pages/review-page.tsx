@@ -1,15 +1,16 @@
 import { useState } from "react"
 import { useNow } from "@/lib/clock"
-import { EyeIcon } from "lucide-react"
+import { EyeIcon, ListXIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { OutcomeTag, TopicDot } from "@/components/common/badges"
 import { Markdown } from "@/components/common/markdown"
 import { PageHeader, Panel } from "@/components/common/page"
 import { Button } from "@/components/ui/button"
+import { DAY_MS } from "@/lib/dates"
 import { dueText } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useNotebook } from "@/notebook/hooks"
-import { cardDueAt, dueCards, dueProblems, getLive } from "@/notebook/logic"
+import { useCardSchedule, useNotebook } from "@/notebook/hooks"
+import { cardDueAt, dueCards, dueProblems, getLive, type CardSchedule } from "@/notebook/logic"
 import { GRADES, type Card, type Grade } from "@/notebook/schema"
 import { notebookActions } from "@/notebook/store"
 import { href } from "@/state/router"
@@ -20,17 +21,19 @@ const GRADE_STYLE: Record<Grade, string> = {
   solid: "border-ok-fill/60 hover:bg-ok-bg",
 }
 
-/** Days until the card comes back if graded this way now */
-function nextInDays(card: Card, grade: Grade): number {
-  const now = new Date().toISOString()
-  const next = cardDueAt({ ...card, reviews: [...card.reviews, { at: now, grade }] })
-  return Math.round((Date.parse(next) - Date.parse(now)) / 86_400_000)
+/** Days until the card comes back if graded this way now, by the schedule every screen uses */
+function nextInDays(card: Card, grade: Grade, now: number, schedule: CardSchedule): number {
+  const at = new Date(now).toISOString()
+  const next = cardDueAt({ ...card, reviews: [...card.reviews, { at, grade }] }, schedule)
+  return Math.round((Date.parse(next) - now) / DAY_MS)
 }
 
 /** One card at a time: recall the answer aloud, then reveal what I wrote and grade myself */
 function CardDrill({ cards }: { cards: Card[] }) {
   const { t } = useTranslation()
   const nb = useNotebook()
+  const now = useNow()
+  const schedule = useCardSchedule()
   const [revealed, setRevealed] = useState(false)
   const [done, setDone] = useState(0)
   const card = cards[0]
@@ -81,7 +84,7 @@ function CardDrill({ cards }: { cards: Card[] }) {
               >
                 <span className="font-medium">{t(`grade.${g}`)}</span>
                 <span className="font-mono text-11 text-muted-foreground">
-                  {t("review.nextIn", { count: nextInDays(card, g) })}
+                  {t("review.nextIn", { count: nextInDays(card, g, now, schedule) })}
                 </span>
               </button>
             ))}
@@ -101,12 +104,23 @@ export function ReviewPage() {
   const { t } = useTranslation()
   const nb = useNotebook()
   const now = useNow()
+  const schedule = useCardSchedule()
   const problems = dueProblems(nb, now)
-  const cards = dueCards(nb, now).map((d) => d.card)
+  const cards = dueCards(nb, now, schedule).map((d) => d.card)
 
   return (
     <>
-      <PageHeader title={t("nav.review")}>
+      <PageHeader
+        title={t("nav.review")}
+        actions={
+          <Button asChild variant="outline" className="max-md:h-11">
+            <a href={href.mistakes} className="no-underline hover:no-underline">
+              <ListXIcon />
+              {t("nav.mistakes")}
+            </a>
+          </Button>
+        }
+      >
         <p className="mt-1 text-14 text-muted-foreground">{t("review.intro")}</p>
       </PageHeader>
       <div className="flex flex-wrap items-start gap-4">

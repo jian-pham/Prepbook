@@ -1,4 +1,6 @@
+import { Rating, createEmptyCard, fsrs, type Grade as FsrsGrade } from "ts-fsrs"
 import { addDays, dayKey, daysBetween, startOfDay } from "@/lib/dates"
+import { NO_VARIANTS, type VariantLookups } from "@/notebook/variants"
 import type {
   Attempt,
   Card,
@@ -13,10 +15,14 @@ import type {
 } from "@/notebook/schema"
 
 // Everything derived from the notebook: lists in display order, when a problem or card is due
-// again, a pattern's level, today's tasks, the streak. Nothing here is stored: progress is
-// worked out from what the user did, never ticked by hand (except theory patterns).
+// again, a pattern's level, what is due, the streak (today's plan is in today.ts). Nothing here
+// is stored: progress is worked out from what the user did, never ticked by hand (except
+// theory patterns).
 
-/** "Got it": this many problems solved on my own */
+/**
+ * "Got it": this many problems solved on my own, and on a pattern with variants, one of them
+ * in each core variant (see patternStatus)
+ */
 export const GOT_IT_PROBLEMS = 3
 /** A redo counts as a review when it is at least this many days after the first try */
 export const REVIEW_GAP_DAYS = 7
@@ -151,10 +157,46 @@ export function problemSchedule(attempts: Attempt[]): Schedule {
   return { dueAt: addDays(last.at, growingStep(streak)), last }
 }
 
+/**
+ * How Q&A cards are spaced, a setting of the device (Settings):
+ * - "fixed" (the default): the gaps above, CARD_AFTER and then GROWING_STEPS
+ * - "fsrs": the FSRS algorithm (ts-fsrs) fits the gap to how each card went; worth it once
+ *   there are hundreds of cards
+ * Both are worked out from the card's reviews alone; nothing else is stored, so two devices on
+ * the same setting agree. Every screen reads it through `samples.cardSchedule` (levels, Today)
+ * or passes it to cardDueAt / dueCards.
+ */
+export const CARD_SCHEDULES = ["fixed", "fsrs"] as const
+export type CardSchedule = (typeof CARD_SCHEDULES)[number]
+
+const FSRS_RATING: Record<Grade, FsrsGrade> = {
+  forgot: Rating.Again,
+  fuzzy: Rating.Hard,
+  solid: Rating.Good,
+}
+// No fuzz and no same-day learning steps: the same reviews always give the same due date, a
+// whole number of days after the last review
+const fsrsScheduler = fsrs({ enable_fuzz: false, enable_short_term: false })
+const fsrsDueCache = new WeakMap<Card, string>()
+
+/** Replays the card's reviews, oldest first, through FSRS from an empty card made when written */
+function fsrsDueAt(card: Card): string {
+  const cached = fsrsDueCache.get(card)
+  if (cached) return cached
+  let state = createEmptyCard(card.createdAt)
+  for (const review of [...card.reviews].sort((a, b) => a.at.localeCompare(b.at))) {
+    state = fsrsScheduler.next(state, review.at, FSRS_RATING[review.grade]).card
+  }
+  const dueAt = state.due.toISOString()
+  fsrsDueCache.set(card, dueAt)
+  return dueAt
+}
+
 /** A new card is due the day after it was written: recall it tomorrow, not right away */
-export function cardDueAt(card: Card): string {
+export function cardDueAt(card: Card, schedule: CardSchedule): string {
   const last = card.reviews.at(-1)
   if (!last) return addDays(card.createdAt, 1)
+  if (schedule === "fsrs") return fsrsDueAt(card)
   if (last.grade !== "solid") return addDays(last.at, CARD_AFTER[last.grade])
   let streak = 0
   for (let i = card.reviews.length - 1; i >= 0 && card.reviews[i]?.grade === "solid"; i--) streak++
@@ -170,8 +212,26 @@ export const overdueDays = (dueAt: string | null, now: number) =>
 // ---------------------------------------------------------------------------------------------
 // A pattern's level
 
+/** How far a variant of the pattern is practised */
+export interface VariantCoverage {
+  id: string
+  /** Counts towards "Got it" */
+  core: boolean
+  /** Its problems: data/'s and the user's put under it */
+  problems: number
+  /** One of its problems solved on my own */
+  covered: boolean
+  /** Holds "Got it" back: core, not covered, and it has a problem to cover it with */
+  missing: boolean
+}
+
 export interface PatternStatus {
   level: Level
+  /**
+   * The pattern's variants in teaching order ([] for a pattern without any). "Got it" needs
+   * every one marked `missing` covered too.
+   */
+  variants: VariantCoverage[]
   /** Problems solved on my own at least once */
   aloneSolved: number
   /** Problems solved on my own again, at least REVIEW_GAP_DAYS after the first try */
@@ -186,22 +246,103 @@ export interface PatternStatus {
 }
 
 /**
- * The sample texts from data/ a section may hold without the user having written a word:
- * adding a suggested pattern copies them in. Built from the content by `samplesFrom`
- * (suggestions.ts); NO_SAMPLES where there is no content.
+ * What data/ tells the level about a pattern, built from the content by `samplesFrom`
+ * (suggestions.ts); NO_SAMPLES where there is no content. Named for its first job:
+ * - `texts`: the sample texts a section may hold without the user having written a word
+ *   (adding a suggested pattern copies them in)
+ * - the variant lookups (variants.ts): which variants the pattern has and which variant data/
+ *   gives each of its problems, for "Got it"
+ * - `cardSchedule`: how Q&A cards are scheduled (a setting, not data/): when a card is due
+ *   feeds the level. "fixed" from samplesFrom; useSamples() puts the device's setting in.
  */
-export type SampleTexts = (pattern: Pattern, key: string) => readonly string[]
-export const NO_SAMPLES: SampleTexts = () => []
+export interface SampleTexts extends VariantLookups {
+  texts(pattern: Pattern, key: string): readonly string[]
+  cardSchedule: CardSchedule
+}
+export const NO_SAMPLES: SampleTexts = { texts: () => [], ...NO_VARIANTS, cardSchedule: "fixed" }
+
+const rescheduled = new WeakMap<SampleTexts, SampleTexts>()
+
+/** The same samples with cards scheduled by `cardSchedule`: one object per pair, for memo deps */
+export function withCardSchedule(samples: SampleTexts, cardSchedule: CardSchedule): SampleTexts {
+  if (samples.cardSchedule === cardSchedule) return samples
+  let other = rescheduled.get(samples)
+  if (!other) rescheduled.set(samples, (other = { ...samples, cardSchedule }))
+  return other
+}
 
 /** What the user wrote in a section: its text without the samples copied in */
 export const ownText = (pattern: Pattern, key: string, samples: SampleTexts) =>
-  samples(pattern, key)
+  samples
+    .texts(pattern, key)
     .filter(Boolean)
     .reduce((rest, sample) => rest.replaceAll(sample, ""), pattern.sections[key] ?? "")
     .trim()
 
 const hasOwnNotes = (pattern: Pattern, samples: SampleTexts) =>
   Object.keys(pattern.sections).some((key) => ownText(pattern, key, samples))
+
+// ---------------------------------------------------------------------------------------------
+// Variants
+
+/**
+ * The variant a problem sits under in a pattern: the one the user chose, while the pattern
+ * still has it, else the one data/ gives the same problem, else none
+ */
+export function problemVariant(
+  nb: Notebook,
+  problemId: string,
+  pattern: Pattern,
+  samples: SampleTexts
+): string | undefined {
+  const variants = samples.variants(pattern)
+  if (!variants.length) return undefined
+  const chosen = getLive(nb.problems, problemId)?.variants[pattern.id]
+  if (chosen && variants.some((v) => v.id === chosen)) return chosen
+  return samples.dataProblems(pattern).get(problemId)
+}
+
+/**
+ * Variant id -> the ids of its problems, in teaching order: data/'s problems in data/'s order,
+ * then the pattern's other problems in the order added. Empty for a pattern without variants.
+ */
+export function variantProblems(
+  nb: Notebook,
+  pattern: Pattern,
+  samples: SampleTexts
+): Map<string, string[]> {
+  const variants = samples.variants(pattern)
+  const out = new Map(variants.map((v) => [v.id, [] as string[]]))
+  if (!variants.length) return out
+  const data = samples.dataProblems(pattern)
+  const own = problemsOf(nb, pattern.id)
+    .map((p) => p.id)
+    .filter((id) => !data.has(id))
+  for (const id of [...data.keys(), ...own]) {
+    const variant = problemVariant(nb, id, pattern, samples)
+    if (variant) out.get(variant)?.push(id)
+  }
+  return out
+}
+
+/**
+ * Each variant of the pattern, in teaching order: covered once one of its problems is solved
+ * alone. A core variant with no problem at all cannot be covered, so it holds nothing back.
+ */
+export function variantCoverage(
+  nb: Notebook,
+  pattern: Pattern,
+  samples: SampleTexts
+): VariantCoverage[] {
+  const byVariant = variantProblems(nb, pattern, samples)
+  return samples.variants(pattern).map(({ id, core }) => {
+    const ids = byVariant.get(id) ?? []
+    const covered = ids.some((problemId) =>
+      attemptsOf(nb, problemId).some((a) => a.outcome === "alone")
+    )
+    return { id, core, problems: ids.length, covered, missing: core && !covered && ids.length > 0 }
+  })
+}
 
 export function patternStatus(
   nb: Notebook,
@@ -233,7 +374,7 @@ export function patternStatus(
     overdue = Math.max(overdue, overdueDays(dueAt, now))
   }
   for (const card of cards) {
-    const dueAt = cardDueAt(card)
+    const dueAt = cardDueAt(card, samples.cardSchedule)
     if (isDue(dueAt, now)) due++
     overdue = Math.max(overdue, overdueDays(dueAt, now))
   }
@@ -247,14 +388,18 @@ export function patternStatus(
     resourcesOf(nb, pattern.id).some((r) => r.takeaway.trim()) ||
     Boolean(pattern.done)
 
+  // Every core variant needs a problem solved alone; one with no problem at all cannot be
+  // covered, so it does not hold the pattern back
+  const variants = variantCoverage(nb, pattern, samples)
+
   let level: Level
   if (pattern.theory) {
     const allSolid =
       cards.length > 0 && cards.every((c) => c.reviews.some((r) => r.grade === "solid"))
     level = pattern.done ? (allSolid ? 3 : 2) : started ? 1 : 0
   } else {
-    level =
-      reviewedAlone >= GOT_IT_PROBLEMS ? 3 : aloneSolved >= GOT_IT_PROBLEMS ? 2 : started ? 1 : 0
+    const gotIt = aloneSolved >= GOT_IT_PROBLEMS && !variants.some((v) => v.missing)
+    level = gotIt ? (reviewedAlone >= GOT_IT_PROBLEMS ? 3 : 2) : started ? 1 : 0
   }
   // Mastered means nothing is late; late for long drops a level
   if (overdue > DROP_AFTER_DAYS && level >= 2) level = (level - 1) as Level
@@ -262,6 +407,7 @@ export function patternStatus(
 
   return {
     level,
+    variants,
     aloneSolved,
     reviewedAlone,
     outcomes,
@@ -286,8 +432,15 @@ export function levelCounts(statuses: PatternStatus[]): LevelCounts {
   return { total, byLevel, pct }
 }
 
-export function topicStatus(nb: Notebook, topicId: string, now: number, samples: SampleTexts) {
-  const patterns = patternsOfTopic(nb, topicId)
+/** A topic's progress; `include` keeps some patterns only (the fast track, plan.ts) */
+export function topicStatus(
+  nb: Notebook,
+  topicId: string,
+  now: number,
+  samples: SampleTexts,
+  include: (pattern: Pattern) => boolean = () => true
+) {
+  const patterns = patternsOfTopic(nb, topicId).filter(include)
   const statuses = patterns.map((p) => patternStatus(nb, p, now, samples))
   const counts = levelCounts(statuses)
   const next = patterns.find((_, i) => statuses[i]!.level < 2)
@@ -299,12 +452,9 @@ export function topicStatus(nb: Notebook, topicId: string, now: number, samples:
 }
 
 // ---------------------------------------------------------------------------------------------
-// Today
+// Due
 
-export type Task =
-  | { kind: "problem"; problem: Problem; dueAt: string; overdue: number; minutes: number }
-  | { kind: "cards"; pattern: Pattern; cards: Card[]; overdue: number; minutes: number }
-  | { kind: "continue"; pattern: Pattern; minutes: number }
+// What is due; today.ts plans the day from it
 
 export interface DueCard {
   card: Card
@@ -324,46 +474,15 @@ export function dueProblems(nb: Notebook, now: number) {
     .sort((a, b) => b.overdue - a.overdue || a.dueAt.localeCompare(b.dueAt))
 }
 
-export function dueCards(nb: Notebook, now: number): DueCard[] {
+export function dueCards(nb: Notebook, now: number, schedule: CardSchedule): DueCard[] {
   return liveValues(nb.cards)
     .filter((card) => getLive(nb.patterns, card.patternId))
     .map((card) => {
-      const dueAt = cardDueAt(card)
+      const dueAt = cardDueAt(card, schedule)
       return { card, dueAt, overdue: overdueDays(dueAt, now) }
     })
     .filter((x) => isDue(x.dueAt, now))
     .sort((a, b) => b.overdue - a.overdue || a.dueAt.localeCompare(b.dueAt))
-}
-
-export function todayTasks(nb: Notebook, now: number, samples: SampleTexts): Task[] {
-  const tasks: Task[] = dueProblems(nb, now).map(({ problem, dueAt, last, overdue }) => ({
-    kind: "problem",
-    problem,
-    dueAt,
-    overdue,
-    minutes: last?.minutes ?? DEFAULT_PROBLEM_MINUTES,
-  }))
-
-  const cardsByPattern = new Map<string, DueCard[]>()
-  for (const due of dueCards(nb, now)) push(cardsByPattern, due.card.patternId, due)
-  for (const [patternId, list] of cardsByPattern) {
-    const pattern = getLive(nb.patterns, patternId)
-    if (!pattern) continue
-    tasks.push({
-      kind: "cards",
-      pattern,
-      cards: list.map((d) => d.card),
-      overdue: Math.max(...list.map((d) => d.overdue)),
-      minutes: list.length * MINUTES_PER_CARD,
-    })
-  }
-
-  // Keep going on the pattern touched last, while it is still being learned
-  const learning = liveValues(nb.patterns)
-    .filter((p) => !cardsByPattern.has(p.id) && patternStatus(nb, p, now, samples).level === 1)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-  if (learning) tasks.push({ kind: "continue", pattern: learning, minutes: 30 })
-  return tasks
 }
 
 // ---------------------------------------------------------------------------------------------

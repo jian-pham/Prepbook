@@ -56,8 +56,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rolldownOptions: {
       output: {
-        // The suggestions in data/ (theory notes included) are about a third of the code:
-        // their own chunk keeps the app chunk under the limit
+        // The suggestions in data/ (theory notes and the lessons' Markdown, imported as
+        // "<file>.md?raw") are about a third of the code: their own chunk keeps the app chunk
+        // under the limit
         codeSplitting: {
           groups: [{ name: "content", test: (id) => id.replace(/\\/g, "/").startsWith(DATA_DIR) }],
         },

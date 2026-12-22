@@ -1,12 +1,14 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { CodeBlock } from "@/components/code-block"
+import { FencedBlock, isFencedBlock } from "@/components/common/markdown-blocks"
 import { INLINE_CODE } from "@/components/inline-text"
 import { cn } from "@/lib/utils"
 
 // The little Markdown the notes need, rendered without a library (the app must stay small and
-// work offline): paragraphs, "-" and "1." lists, "#" headings, | tables |, fenced code
-// (highlighted like VS Code), `code`, **bold**, [links](https://...) and bare https:// links.
-// Anything else shows as typed.
+// work offline): paragraphs, "-" and "1." lists, "#" headings (with an optional {#id}),
+// | tables |, fenced code (highlighted like VS Code), `code`, **bold**, [links](https://...)
+// and bare https:// links. A fenced block whose language is a registered block type (```viz,
+// ```quiz, see markdown-blocks.tsx) renders that component instead. Anything else shows as typed.
 
 const LANG_ALIAS: Record<string, string> = {
   py: "python",
@@ -63,16 +65,106 @@ export function MarkdownInline({ text }: { text: string }) {
   return <>{parts}</>
 }
 
+/** "Title {#some-id}": the id names a part of a lesson (a variant uses its own id) */
+const HEADING_ID = /^(.*?)\s*\{#([a-z0-9]+(?:-[a-z0-9]+)*)\}\s*$/
+
+/** A heading's text and its {#id}, if it has one */
+export function headingParts(text: string): { text: string; id?: string } {
+  const match = text.match(HEADING_ID)
+  return match ? { text: match[1] ?? "", id: match[2] } : { text }
+}
+
+/**
+ * The DOM id of a heading written with {#id}. Prefixed so it cannot clash with the app's own
+ * ids. Jump to it with scrollIntoView, never href="#...": the app routes on the URL hash.
+ */
+export const headingDomId = (id: string) => `lesson-${id}`
+
+/**
+ * A Markdown heading: "#" and "##" open a part of a longer text, "###" and deeper a smaller
+ * part inside it
+ */
+export function MarkdownHeading({
+  level,
+  text,
+  id,
+  ref,
+  tabIndex,
+  className,
+}: {
+  level: number
+  text: string
+  id?: string
+  ref?: Ref<HTMLHeadingElement>
+  tabIndex?: number
+  className?: string
+}) {
+  const props = { ref, tabIndex, id: id ? headingDomId(id) : undefined }
+  // Three steps the eye can tell apart from body text by size, weight and space above:
+  // "#"/"##" open a part (19px, ruled), "###" a section inside it (16px, a link-coloured
+  // square before it), "####" a small uppercase label. Space above is larger than below, so a
+  // heading binds to what follows. scroll-mt keeps it clear of the sticky header.
+  if (level <= 2)
+    return (
+      <h3
+        {...props}
+        className={cn(
+          "mt-10 scroll-mt-16 border-b pb-2 text-19 leading-snug font-semibold tracking-tight outline-none first:mt-0",
+          className
+        )}
+      >
+        <MarkdownInline text={text} />
+      </h3>
+    )
+  if (level === 3)
+    return (
+      <h4
+        {...props}
+        className={cn(
+          "mt-8 flex scroll-mt-16 items-baseline gap-2 text-16 leading-snug font-semibold outline-none first:mt-0",
+          "before:size-2 before:shrink-0 before:-translate-y-0.5 before:rounded-xs before:bg-link",
+          className
+        )}
+      >
+        <span className="min-w-0">
+          <MarkdownInline text={text} />
+        </span>
+      </h4>
+    )
+  return (
+    <h4
+      {...props}
+      className={cn(
+        "mt-6 scroll-mt-16 text-12 font-semibold tracking-wider text-muted-foreground uppercase outline-none first:mt-0",
+        className
+      )}
+    >
+      <MarkdownInline text={text} />
+    </h4>
+  )
+}
+
+/**
+ * A paragraph that opens with a short bold label ("**Ví dụ.** ...", "**Dấu hiệu:** ..."):
+ * the label, without its final "." or ":", and the rest of the first line. Long labels
+ * ("**Bài (Longest Substring...):**") stay inline: they read as part of the sentence.
+ */
+const LEAD_LABEL = /^\*\*([^*]{1,32}?)[.:]\*\*\s*(.*)$/
+export function leadLabel(line: string): { label: string; rest: string } | undefined {
+  const match = line.match(LEAD_LABEL)
+  return match ? { label: match[1] ?? "", rest: match[2] ?? "" } : undefined
+}
+
 type Block =
   | { kind: "p"; lines: string[] }
-  | { kind: "h"; text: string }
+  | { kind: "h"; level: number; text: string; id?: string }
   | { kind: "ul" | "ol"; items: string[] }
   | { kind: "code"; lang: string; code: string }
   | { kind: "table"; head: string[]; rows: string[][] }
 
 const BULLET = /^\s*[-*]\s+(.*)$/
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/
-const HEADING = /^#{1,6}\s+(.*)$/
+const HEADING = /^(#{1,6})\s+(.*)$/
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const TABLE_RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
 const cellsOf = (row: string) =>
@@ -104,7 +196,7 @@ export function parseBlocks(text: string): Block[] {
     }
     const heading = line.match(HEADING)
     if (heading) {
-      blocks.push({ kind: "h", text: heading[1] ?? "" })
+      blocks.push({ kind: "h", level: heading[1]?.length ?? 1, ...headingParts(heading[2] ?? "") })
       i++
       continue
     }
@@ -149,22 +241,27 @@ export function parseBlocks(text: string): Block[] {
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const blocks = parseBlocks(text)
   return (
-    <div className={cn("max-w-[76ch] space-y-3 text-14 leading-7 break-words", className)}>
+    // Size and width come from the reading settings (lib/reading.ts). Lines at 1.75× the
+    // size, paragraphs 16px apart: the gap between paragraphs is wider than the one between
+    // lines, so blocks read as blocks. Tables and code keep their size and scroll in their box.
+    <div
+      className={cn(
+        "max-w-(--lesson-width) min-w-0 space-y-4 text-(length:--lesson-text) leading-[calc(var(--lesson-text)*1.75)] break-words",
+        className
+      )}
+    >
       {blocks.map((block, i) => {
         switch (block.kind) {
           case "code":
+            if (isFencedBlock(block.lang))
+              return <FencedBlock key={i} lang={block.lang} source={block.code} />
             return (
               <div key={i} className="overflow-hidden rounded-md border">
                 <CodeBlock code={block.code} lang={block.lang} />
               </div>
             )
           case "h":
-            // A heading opens a part of a longer text (a lesson): space above sets it apart
-            return (
-              <h3 key={i} className="mt-2 border-b pb-1.5 pt-3 text-16 font-semibold first:mt-0 first:pt-0">
-                <MarkdownInline text={block.text} />
-              </h3>
-            )
+            return <MarkdownHeading key={i} level={block.level} text={block.text} id={block.id} />
           case "table":
             return (
               <div key={i} className="overflow-x-auto rounded-md border">
@@ -200,19 +297,17 @@ export function Markdown({ text, className }: { text: string; className?: string
                 key={i}
                 className={cn(
                   "space-y-1.5",
-                  block.kind === "ol"
-                    ? "list-none [counter-reset:lesson]"
-                    : "list-none"
+                  block.kind === "ol" ? "list-none [counter-reset:lesson]" : "list-none"
                 )}
               >
                 {block.items.map((item, j) => (
                   <li
                     key={j}
                     className={cn(
-                      "relative rounded-md border bg-background py-2 pl-9 pr-3 text-14 leading-6",
+                      "relative rounded-md border bg-background py-2 pr-3 pl-9 leading-6",
                       block.kind === "ol"
-                        ? "[counter-increment:lesson] before:absolute before:left-3 before:top-2 before:font-mono before:text-12 before:font-semibold before:text-link before:content-[counter(lesson)'.']"
-                        : "before:absolute before:left-3 before:top-2 before:size-2 before:rounded-full before:bg-primary"
+                        ? "[counter-increment:lesson] before:absolute before:top-2 before:left-3 before:font-mono before:text-12 before:font-semibold before:text-link before:content-[counter(lesson)'.']"
+                        : "before:absolute before:top-2 before:left-3 before:size-2 before:rounded-full before:bg-primary"
                     )}
                   >
                     <MarkdownInline text={item} />
@@ -221,10 +316,18 @@ export function Markdown({ text, className }: { text: string; className?: string
               </List>
             )
           }
-          case "p":
+          case "p": {
+            // "**Ví dụ.** text": the label stands above the text as a small caption
+            const lead = leadLabel(block.lines[0] ?? "")
+            const lines = lead ? [lead.rest, ...block.lines.slice(1)] : block.lines
             return (
               <p key={i}>
-                {block.lines.map((line, j) => (
+                {lead && (
+                  <span className="mb-0.5 block text-12 leading-5 font-semibold tracking-wider text-muted-foreground uppercase">
+                    <MarkdownInline text={lead.label} />
+                  </span>
+                )}
+                {lines.map((line, j) => (
                   <span key={j}>
                     {j > 0 && <br />}
                     <MarkdownInline text={line} />
@@ -232,6 +335,7 @@ export function Markdown({ text, className }: { text: string; className?: string
                 ))}
               </p>
             )
+          }
         }
       })}
     </div>

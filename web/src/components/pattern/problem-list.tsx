@@ -16,7 +16,10 @@ import {
   STATUS_KEYS,
   orderLevelKeys,
   orderPlatformKeys,
+  orderVariantKeys,
+  tableMinWidth,
   useProblemTable,
+  variantLabel,
   type ProblemColumn,
   type ProblemTable,
 } from "@/components/pattern/problem-table"
@@ -147,6 +150,7 @@ const FILTER_NAME = {
   platform: "problem.filterPlatform",
   level: "problem.filterLevel",
   status: "problem.filterStatus",
+  variant: "variant.filter",
 } as const
 
 /** A funnel in a column title: a menu of the column's values to keep, with their counts */
@@ -164,7 +168,9 @@ function HeaderFilter({ column, table }: { column: ProblemColumn; table: Problem
       ? STATUS_KEYS.filter((k) => present.includes(k))
       : column.id === "platform"
         ? orderPlatformKeys(present)
-        : orderLevelKeys(present)
+        : column.id === "variant"
+          ? orderVariantKeys(table, present)
+          : orderLevelKeys(present)
   const options = keys.map((key) => ({
     key,
     label:
@@ -172,7 +178,9 @@ function HeaderFilter({ column, table }: { column: ProblemColumn; table: Problem
         ? t(`outcome.${key as (typeof STATUS_KEYS)[number]}`)
         : column.id === "platform"
           ? platformLabel(key, t)
-          : levelLabel(key, t),
+          : column.id === "variant"
+            ? variantLabel(table, key, t)
+            : levelLabel(key, t),
     count: counts.get(key) ?? 0,
   }))
   const name = t(FILTER_NAME[column.id as keyof typeof FILTER_NAME] ?? "problem.filterLevel")
@@ -274,7 +282,7 @@ export function ProblemList({ pattern, now }: { pattern: Pattern; now: number })
       {/* relative: the sr-only header cell is absolutely placed and must stay in the scroll box */}
       {table.getCoreRowModel().rows.length > 0 ? (
         <div className="relative overflow-x-auto rounded-md border">
-          <table className="w-full min-w-189 table-fixed text-left text-14 max-md:min-w-210">
+          <table className={cn("w-full table-fixed text-left text-14", tableMinWidth(table))}>
             <colgroup>
               {table.getAllLeafColumns().map((column) => (
                 <col key={column.id} className={column.columnDef.meta?.width} />

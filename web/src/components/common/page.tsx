@@ -134,7 +134,7 @@ export function DocSection({
   id?: string
 }) {
   return (
-    <section id={id} className="scroll-mt-4 border-t pt-4">
+    <section id={id} className="scroll-mt-18 border-t pt-4 md:scroll-mt-15">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-15 font-semibold">{title}</h2>
         {/* Phone: the title and actions share the first line, the hint gets its own.

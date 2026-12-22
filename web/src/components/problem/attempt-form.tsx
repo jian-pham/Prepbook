@@ -49,11 +49,35 @@ function writeDraft(problemId: string, draft: Draft | null) {
   }
 }
 
+/** A half-written attempt is kept for this problem: more than the minutes filled in */
+export function hasDraft(problemId: string) {
+  const d = readDraft(problemId)
+  return Boolean(d.outcome || d.mistakes.length || d.note || d.code)
+}
+
 /** Log how solving the problem went: the history every review date and level comes from */
-export function AttemptForm({ problemId }: { problemId: string }) {
+export function AttemptForm({
+  problemId,
+  minutes,
+  autoFocus,
+  onSaved,
+  onClose,
+}: {
+  problemId: string
+  /** Minutes to start from (the timer's); the user can still change them */
+  minutes?: number | null
+  /** Focus the first choice: the form was just opened */
+  autoFocus?: boolean
+  onSaved?: () => void
+  /** Shows a Close button; what was typed is kept as a draft */
+  onClose?: () => void
+}) {
   const { t } = useTranslation()
   const codeLang = useUiStore((s) => s.codeLang)
-  const [draft, setDraft] = useState<Draft>(() => readDraft(problemId))
+  const [draft, setDraft] = useState<Draft>(() => {
+    const saved = readDraft(problemId)
+    return minutes ? { ...saved, minutes: String(minutes) } : saved
+  })
   const minutesId = useId()
   const langId = useId()
   const noteId = useId()
@@ -80,7 +104,10 @@ export function AttemptForm({ problemId }: { problemId: string }) {
     })
     const { dueAt } = problemSchedule(attemptsOf(notebookActions.get(), problemId))
     toast.success(t("attempt.saved", { when: dueText(dueAt, t) }))
+    // Now, not in the effect: onSaved may close the form before the effect runs
+    writeDraft(problemId, null)
     setDraft(EMPTY)
+    onSaved?.()
   }
 
   return (
@@ -94,7 +121,7 @@ export function AttemptForm({ problemId }: { problemId: string }) {
       <fieldset>
         <legend className="mb-2 text-14 font-medium">{t("attempt.outcomeQuestion")}</legend>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
-          {OUTCOMES.map((o) => (
+          {OUTCOMES.map((o, i) => (
             <label
               key={o}
               className={cn(
@@ -107,6 +134,7 @@ export function AttemptForm({ problemId }: { problemId: string }) {
                 name={`outcome-${problemId}`}
                 className="sr-only"
                 checked={draft.outcome === o}
+                autoFocus={autoFocus && (draft.outcome ? draft.outcome === o : i === 0)}
                 onChange={() => update({ outcome: o })}
               />
               <span className="text-14 font-medium">{t(`outcome.${o}`)}</span>
@@ -201,9 +229,14 @@ export function AttemptForm({ problemId }: { problemId: string }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={!draft.outcome}>
+        <Button type="submit" className="max-md:h-11" disabled={!draft.outcome}>
           {t("attempt.save")}
         </Button>
+        {onClose && (
+          <Button type="button" variant="ghost" className="max-md:h-11" onClick={onClose}>
+            {t("attempt.close")}
+          </Button>
+        )}
         {!draft.outcome && <span className="text-12 text-faint">{t("attempt.pickOutcome")}</span>}
       </div>
     </form>
