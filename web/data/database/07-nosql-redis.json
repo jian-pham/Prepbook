@@ -1,0 +1,272 @@
+{
+  "id": "database-nosql",
+  "name": { "vi": "Giai đoạn 7 · NoSQL và Redis", "en": "Phase 7 · NoSQL and Redis" },
+  "items": [
+    {
+      "id": "database-redis-data-structures",
+      "title": { "vi": "Redis: data structure và use case", "en": "Redis data structures and use cases" },
+      "priority": "important",
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Redis · Data types", "url": "https://redis.io/docs/latest/develop/data-types/" },
+        { "type": "docs", "title": "Redis · Sorted sets", "url": "https://redis.io/docs/latest/develop/data-types/sorted-sets/" },
+        { "type": "docs", "title": "Redis · Transactions (MULTI, EXEC, WATCH)", "url": "https://redis.io/docs/latest/develop/interact/transactions/" },
+        { "type": "docs", "title": "Redis · Distributed locks", "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Redis là key-value store in-memory; command được thực thi trên một thread chính nên mỗi command là **atomic**; độ trễ dưới một mili giây.",
+            "- **String** (giá trị cache, counter `INCR`, `SET key val NX PX 30000` cho lock hay idempotency key), **Hash** (object nhiều field), **List** (queue đơn giản `LPUSH`/`BRPOP`), **Set** (membership, tag), **Sorted set** (theo score: leaderboard, rate limit sliding window, delay queue), **Stream** (log append-only có consumer group), **Bitmap/HyperLogLog** (đếm unique xấp xỉ).",
+            "- TTL trên từng key (`EXPIRE`); không query theo value, không join: thiết kế key theo cách truy cập (`tenant:42:shipment:1001`).",
+            "- Nhiều bước atomic: `MULTI`/`EXEC` (không có rollback), `WATCH` (optimistic), Lua script/function chạy atomic trên server."
+          ],
+          "en": [
+            "- Redis is an in-memory key-value store; commands execute on one main thread, so each command is **atomic**; latency is sub-millisecond.",
+            "- **String** (cached values, `INCR` counters, `SET key val NX PX 30000` for locks or idempotency keys), **Hash** (multi-field objects), **List** (simple queues `LPUSH`/`BRPOP`), **Set** (membership, tags), **Sorted set** (by score: leaderboards, sliding-window rate limits, delay queues), **Stream** (an append-only log with consumer groups), **Bitmap/HyperLogLog** (approximate unique counts).",
+            "- Per-key TTL (`EXPIRE`); no queries by value and no joins: design keys around access paths (`tenant:42:shipment:1001`).",
+            "- Atomic multi-step work: `MULTI`/`EXEC` (no rollback), `WATCH` (optimistic), Lua scripts/functions run atomically on the server."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```text",
+            "SET invoice:lock:1001 <token> NX PX 30000     # acquire only if absent, 30 s TTL",
+            "GET fx:USD:VND                               # cache-aside read",
+            "INCR rate:user:7:202611181005                # fixed-window counter",
+            "EXPIRE rate:user:7:202611181005 60",
+            "ZADD delayed_jobs 1794970800 job:42          # score = run-at epoch seconds",
+            "ZRANGEBYSCORE delayed_jobs -inf 1794970800 LIMIT 0 10",
+            "XADD tracking * shipment 1001 status SAILED  # stream entry",
+            "```",
+            "- Cache-aside: đọc cache → miss thì đọc DB → ghi cache kèm TTL; khi ghi DB thì **xóa** key cache thay vì update.",
+            "- Nhả lock an toàn: chỉ xóa khi token khớp (Lua script), vì lock có thể đã hết hạn và đã bị người khác lấy."
+          ],
+          "en": [
+            "```text",
+            "SET invoice:lock:1001 <token> NX PX 30000     # acquire only if absent, 30 s TTL",
+            "GET fx:USD:VND                               # cache-aside read",
+            "INCR rate:user:7:202611181005                # fixed-window counter",
+            "EXPIRE rate:user:7:202611181005 60",
+            "ZADD delayed_jobs 1794970800 job:42          # score = run-at epoch seconds",
+            "ZRANGEBYSCORE delayed_jobs -inf 1794970800 LIMIT 0 10",
+            "XADD tracking * shipment 1001 status SAILED  # stream entry",
+            "```",
+            "- Cache-aside: read the cache → on a miss read the database → write the cache with a TTL; on database writes **delete** the cache key rather than updating it.",
+            "- Release a lock safely: delete only when the token matches (a Lua script), since the lock may have expired and been taken by someone else."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cache cho dữ liệu đọc nhiều (danh mục, tỷ giá, session), counter/rate limit, lock ngắn hạn, idempotency key, leaderboard, delay queue nhỏ.",
+            "- Không dùng Redis làm nguồn sự thật cho dữ liệu nghiệp vụ quan trọng (invoice) trừ khi đã thiết kế persistence và replication phù hợp.",
+            "- Message queue bền, nhiều consumer, replay lâu dài → Kafka/RabbitMQ; Redis Stream hợp ở mức vừa phải."
+          ],
+          "en": [
+            "- Caching read-heavy data (reference data, exchange rates, sessions), counters and rate limits, short-lived locks, idempotency keys, leaderboards, small delay queues.",
+            "- Not the source of truth for critical business data (invoices) unless persistence and replication were designed for it.",
+            "- Durable queues with many consumers and long replay → Kafka/RabbitMQ; Redis Streams fit moderate needs."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- **Big key** (hash/list hàng triệu phần tử) và lệnh O(N) (`KEYS *`, `HGETALL` lớn, `SMEMBERS`) block cả server vì chỉ có một thread thực thi; dùng `SCAN`, `UNLINK`.",
+            "- **Hot key**: một key nhận phần lớn traffic, dồn tải vào một node của cluster.",
+            "- Cache stampede: key nóng hết hạn, hàng nghìn request cùng đọc DB; dùng TTL có jitter, lock khi rebuild, hoặc refresh sớm.",
+            "- Distributed lock bằng Redis gặp GC pause hay lệch đồng hồ: lock hết hạn trong khi tiến trình vẫn tưởng mình giữ; cần fencing token ở nơi ghi nếu đòi hỏi đúng tuyệt đối.",
+            "- Cache không có TTL → memory đầy, eviction xóa nhầm key quan trọng."
+          ],
+          "en": [
+            "- **Big keys** (hashes/lists with millions of elements) and O(N) commands (`KEYS *`, large `HGETALL`, `SMEMBERS`) block the whole server because one thread executes commands; use `SCAN`, `UNLINK`.",
+            "- **Hot keys**: one key takes most of the traffic and overloads one cluster node.",
+            "- Cache stampedes: a hot key expires and thousands of requests hit the database; use TTL jitter, a rebuild lock, or early refresh.",
+            "- Redis locks under GC pauses or clock drift: the lock expires while the process still believes it holds it; use fencing tokens at the write target when correctness is critical.",
+            "- Cache entries without TTLs → memory fills and eviction removes important keys."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-redis-operations",
+      "title": { "vi": "Redis: persistence, eviction, replication và Cluster", "en": "Redis persistence, eviction, replication and Cluster" },
+      "priority": "important",
+      "requires": ["database-redis-data-structures"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Redis · Persistence (RDB and AOF)", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/" },
+        { "type": "docs", "title": "Redis · Key eviction", "url": "https://redis.io/docs/latest/develop/reference/eviction/" },
+        { "type": "docs", "title": "Redis · Scale with Redis Cluster", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/" },
+        { "type": "docs", "title": "Redis · Cluster specification", "url": "https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **RDB**: snapshot định kỳ (fork + copy-on-write), file gọn, restart nhanh, mất dữ liệu kể từ snapshot cuối. **AOF**: log mọi lệnh ghi, `appendfsync everysec` (mất tối đa khoảng 1 s) / `always` / `no`, có rewrite để thu gọn. Bật được cả hai.",
+            "- **Eviction** khi chạm `maxmemory`: `noeviction` (mặc định: lỗi khi ghi), `allkeys-lru` / `allkeys-lfu` (cache thuần), `volatile-lru` / `volatile-lfu` / `volatile-ttl` (chỉ key có TTL), `allkeys-random`.",
+            "- **Replication**: async từ primary sang replica; **Sentinel** theo dõi và failover cho mô hình một primary.",
+            "- **Redis Cluster**: 16 384 **hash slot**, `slot = CRC16(key) mod 16384`; mỗi primary giữ một dải slot và có replica; client nhận `MOVED`/`ASK` để route lại. **Hash tag** `{...}` ép các key về cùng slot.",
+            "- Lệnh nhiều key (`MGET`, `MULTI`, Lua) trong Cluster chỉ chạy khi mọi key cùng một slot."
+          ],
+          "en": [
+            "- **RDB**: periodic snapshots (fork + copy-on-write), compact files, fast restarts, loses data since the last snapshot. **AOF**: logs every write, `appendfsync everysec` (lose at most about 1 s) / `always` / `no`, with rewrites to compact. Both can be on.",
+            "- **Eviction** at `maxmemory`: `noeviction` (the default: writes fail), `allkeys-lru` / `allkeys-lfu` (pure caches), `volatile-lru` / `volatile-lfu` / `volatile-ttl` (only keys with a TTL), `allkeys-random`.",
+            "- **Replication** is asynchronous from primary to replicas; **Sentinel** monitors and fails over a single-primary setup.",
+            "- **Redis Cluster**: 16,384 **hash slots**, `slot = CRC16(key) mod 16384`; each primary owns a slot range and has replicas; clients follow `MOVED`/`ASK` redirects. A **hash tag** `{...}` forces keys into the same slot.",
+            "- Multi-key operations (`MGET`, `MULTI`, Lua) in a cluster work only when all keys share one slot."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```text",
+            "# redis.conf for a cache",
+            "maxmemory 4gb",
+            "maxmemory-policy allkeys-lfu",
+            "# for data that must survive restarts",
+            "appendonly yes",
+            "appendfsync everysec",
+            "```",
+            "- Key cùng slot: `cart:{user42}:items` và `cart:{user42}:total` → `MULTI` hoặc Lua trên cả hai chạy được.",
+            "- Theo dõi: `INFO memory` (fragmentation, `used_memory`), `INFO stats` (`evicted_keys`, `keyspace_hits` / `keyspace_misses`), `SLOWLOG GET`, `redis-cli --bigkeys` và `--hotkeys`.",
+            "- Client Java (Lettuce/Jedis qua Spring Data Redis): cấu hình cluster mode, timeout và topology refresh để theo kịp failover."
+          ],
+          "en": [
+            "```text",
+            "# redis.conf for a cache",
+            "maxmemory 4gb",
+            "maxmemory-policy allkeys-lfu",
+            "# for data that must survive restarts",
+            "appendonly yes",
+            "appendfsync everysec",
+            "```",
+            "- Same-slot keys: `cart:{user42}:items` and `cart:{user42}:total` → `MULTI` or Lua across both works.",
+            "- Monitoring: `INFO memory` (fragmentation, `used_memory`), `INFO stats` (`evicted_keys`, `keyspace_hits` / `keyspace_misses`), `SLOWLOG GET`, `redis-cli --bigkeys` and `--hotkeys`.",
+            "- Java clients (Lettuce/Jedis via Spring Data Redis): configure cluster mode, timeouts and topology refresh so failovers are picked up."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Redis thuần cache: `allkeys-lfu` hoặc `allkeys-lru`, có thể tắt persistence.",
+            "- Redis giữ dữ liệu cần sống qua restart (session, rate limit, queue): AOF `everysec` + replica; chấp nhận mất khoảng 1 s khi crash và mất ghi async khi failover.",
+            "- Cluster khi dữ liệu hoặc throughput vượt một node; Sentinel khi chỉ cần HA cho một node."
+          ],
+          "en": [
+            "- A pure cache: `allkeys-lfu` or `allkeys-lru`, persistence possibly off.",
+            "- Data that must survive restarts (sessions, rate limits, queues): AOF `everysec` plus replicas; accept losing about 1 s on a crash and async writes on failover.",
+            "- Cluster when data or throughput outgrows one node; Sentinel when you only need HA for one node."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Để `noeviction` (mặc định) cho cache: hết memory thì mọi lệnh ghi lỗi.",
+            "- Fork cho RDB/AOF rewrite trên instance lớn: memory có thể gần gấp đôi khi ghi nhiều (copy-on-write) và latency tăng vọt; đặt `maxmemory` chừa chỗ.",
+            "- Tin Redis là strongly consistent: replication async, failover có thể mất các lần ghi đã báo thành công.",
+            "- Lệnh nhiều key trên Cluster không có hash tag → lỗi `CROSSSLOT`.",
+            "- Hash tag quá rộng (`{tenant}` cho mọi key) → dồn toàn bộ dữ liệu của tenant vào một slot, một node."
+          ],
+          "en": [
+            "- Keeping `noeviction` (the default) for a cache: once memory is full, every write fails.",
+            "- Forking for RDB/AOF rewrites on a large instance: memory can nearly double under heavy writes (copy-on-write) and latency spikes; leave headroom below `maxmemory`.",
+            "- Assuming Redis is strongly consistent: replication is async, so a failover can lose acknowledged writes.",
+            "- Multi-key commands in a cluster without hash tags → `CROSSSLOT` errors.",
+            "- Over-broad hash tags (`{tenant}` on every key) → a tenant's whole dataset lands in one slot on one node."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-nosql-models",
+      "title": { "vi": "NoSQL: document, wide-column và khi nào nên chọn", "en": "NoSQL models: document, wide-column and when to choose them" },
+      "priority": "important",
+      "requires": ["database-normalization", "database-sharding"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "MongoDB · Data modeling", "url": "https://www.mongodb.com/docs/manual/data-modeling/" },
+        { "type": "docs", "title": "Cassandra · Data modeling", "url": "https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/intro.html" },
+        { "type": "docs", "title": "DynamoDB · NoSQL design best practices", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html" },
+        { "type": "article", "title": "Martin Kleppmann · Please stop calling databases CP or AP", "url": "https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Key-value** (Redis, DynamoDB ở mức đơn giản): truy cập theo key, rất nhanh, không query theo value.",
+            "- **Document** (MongoDB): lưu JSON/BSON lồng nhau; dữ liệu đọc cùng nhau thì **embed**, dữ liệu dùng chung hoặc lớn dần thì **reference**; schema linh hoạt nhưng vẫn nên có schema validation. MongoDB có multi-document transaction, nhưng mô hình chuẩn là thao tác atomic trên một document.",
+            "- **Wide-column** (Cassandra, ScyllaDB, HBase): partition key + clustering key, ghi rất nhanh (LSM tree), scale ngang gần tuyến tính; **thiết kế table theo từng query** (query-first), denormalize mạnh, không join.",
+            "- Khác: **graph** (Neo4j) cho quan hệ nhiều tầng; **time-series** (TimescaleDB, InfluxDB) cho metric và tracking; **search** (Elasticsearch).",
+            "- **CAP**: khi có network partition phải chọn consistency hay availability; **PACELC**: khi không có partition vẫn phải đánh đổi latency và consistency. Đi sâu ở System Design."
+          ],
+          "en": [
+            "- **Key-value** (Redis, DynamoDB at its simplest): access by key, very fast, no queries by value.",
+            "- **Document** (MongoDB): nested JSON/BSON; **embed** what is read together, **reference** what is shared or grows; flexible schema, but schema validation is still advisable. MongoDB has multi-document transactions, yet the intended model is atomic single-document operations.",
+            "- **Wide-column** (Cassandra, ScyllaDB, HBase): partition key + clustering key, very fast writes (LSM trees), near-linear horizontal scaling; **one table per query** (query-first), heavy denormalization, no joins.",
+            "- Others: **graph** (Neo4j) for multi-hop relationships; **time-series** (TimescaleDB, InfluxDB) for metrics and tracking; **search** (Elasticsearch).",
+            "- **CAP**: during a network partition choose consistency or availability; **PACELC**: without a partition you still trade latency against consistency. Covered in depth in System Design."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Bắt đầu từ access pattern: liệt kê các query (theo key nào, sort ra sao, khối lượng bao nhiêu) rồi thiết kế key/partition sao cho mỗi query chỉ đọc **một partition**.",
+            "```sql",
+            "-- Cassandra CQL: one partition per shipment, newest event first",
+            "CREATE TABLE tracking_by_shipment (",
+            "  shipment_id bigint,",
+            "  event_at    timestamp,",
+            "  status      text,",
+            "  location    text,",
+            "  PRIMARY KEY ((shipment_id), event_at)",
+            ") WITH CLUSTERING ORDER BY (event_at DESC);",
+            "```",
+            "- Đánh giá: consistency level (Cassandra `QUORUM`; MongoDB write concern/read concern), cách scale, có transaction hay không, đội đã quen vận hành công cụ nào.",
+            "- PostgreSQL `jsonb` + GIN thường đủ cho 'một phần dữ liệu linh hoạt' mà không phải thêm một DB."
+          ],
+          "en": [
+            "- Start from access patterns: list the queries (by which key, sorted how, at what volume), then design keys/partitions so each query reads **one partition**.",
+            "```sql",
+            "-- Cassandra CQL: one partition per shipment, newest event first",
+            "CREATE TABLE tracking_by_shipment (",
+            "  shipment_id bigint,",
+            "  event_at    timestamp,",
+            "  status      text,",
+            "  location    text,",
+            "  PRIMARY KEY ((shipment_id), event_at)",
+            ") WITH CLUSTERING ORDER BY (event_at DESC);",
+            "```",
+            "- Evaluate consistency levels (Cassandra `QUORUM`; MongoDB write/read concern), scaling, transaction support, and what the team already knows how to operate.",
+            "- PostgreSQL `jsonb` with GIN is often enough for 'a flexible part of the data' without adding another database."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Relational (mặc định cho nghiệp vụ như shipment, invoice): quan hệ phức tạp, transaction nhiều table, báo cáo ad-hoc, ràng buộc toàn vẹn.",
+            "- Document: aggregate tự đóng gói, đọc/ghi cả cụm (catalog, cấu hình, payload EDI đa dạng).",
+            "- Wide-column: ghi cực lớn, truy vấn biết trước theo key (event, IoT, tracking, log), multi-region.",
+            "- Key-value: cache, session, counter (xem các mục Redis).",
+            "- Phỏng vấn: 'vì sao chọn NoSQL' phải trả lời bằng access pattern và scale, không phải 'vì schema linh hoạt'."
+          ],
+          "en": [
+            "- Relational (the default for domains like shipments and invoices): rich relationships, multi-table transactions, ad-hoc reporting, integrity constraints.",
+            "- Document: self-contained aggregates read and written as a whole (catalogs, configuration, varied EDI payloads).",
+            "- Wide-column: massive writes, queries known in advance by key (events, IoT, tracking, logs), multi-region.",
+            "- Key-value: caches, sessions, counters (see the Redis items).",
+            "- Interviews: answer 'why NoSQL' with access patterns and scale, not 'because the schema is flexible'."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Chọn MongoDB 'vì không cần schema' rồi tự viết join, transaction và ràng buộc ở app.",
+            "- Mô hình hóa Cassandra như relational (normalize, cần join, query theo column không thuộc key → `ALLOW FILTERING`).",
+            "- Partition không giới hạn (một partition chứa mọi event của một khách lớn qua nhiều năm) → partition khổng lồ; thêm bucket thời gian vào partition key.",
+            "- Embed mảng tăng không giới hạn trong một document (giới hạn 16 MB của MongoDB).",
+            "- Bỏ qua consistency mặc định (eventual) rồi ngạc nhiên khi đọc không thấy dữ liệu vừa ghi."
+          ],
+          "en": [
+            "- Choosing MongoDB 'because no schema is needed', then hand-writing joins, transactions and constraints in the app.",
+            "- Modelling Cassandra relationally (normalized, needing joins, filtering on non-key columns → `ALLOW FILTERING`).",
+            "- Unbounded partitions (one partition holding years of events for a big customer) → giant partitions; add a time bucket to the partition key.",
+            "- Embedding arrays that grow without bound in one document (MongoDB's 16 MB limit).",
+            "- Ignoring the default (eventual) consistency, then being surprised that a read misses a fresh write."
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,370 @@
+{
+  "id": "system-design-operations",
+  "name": { "vi": "Giai đoạn 6 · Vận hành ở quy mô lớn", "en": "Phase 6 · Operating at scale" },
+  "items": [
+    {
+      "id": "system-design-observability",
+      "title": { "vi": "Observability: logs, metrics, traces, SLO và error budget", "en": "Observability: logs, metrics, traces, SLOs and error budgets" },
+      "priority": "important",
+      "requires": ["system-design-estimation"],
+      "minutes": 90,
+      "resources": [
+        { "type": "book", "title": "Google SRE Book: Monitoring Distributed Systems (four golden signals)", "url": "https://sre.google/sre-book/monitoring-distributed-systems/" },
+        { "type": "book", "title": "Google SRE Book: Service Level Objectives", "url": "https://sre.google/sre-book/service-level-objectives/" },
+        { "type": "book", "title": "Google SRE Workbook: Alerting on SLOs", "url": "https://sre.google/workbook/alerting-on-slos/" },
+        { "type": "docs", "title": "OpenTelemetry: Traces", "url": "https://opentelemetry.io/docs/concepts/signals/traces/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Observability là trả lời được “hệ thống đang làm gì và vì sao” từ dữ liệu nó phát ra, kể cả với sự cố chưa từng gặp. Ba tín hiệu:",
+            "- **Logs**: sự kiện chi tiết, có ngữ cảnh.",
+            "- **Metrics**: con số tổng hợp theo thời gian; rẻ, dùng để alert và vẽ dashboard.",
+            "- **Traces**: đường đi của một request qua nhiều service, thời gian ở từng chặng.",
+            "",
+            "**SLI / SLO** biến “hệ thống ổn” thành con số đo được, và quyết định khi nào ưu tiên reliability hơn tính năng mới."
+          ],
+          "en": [
+            "Observability means answering “what is the system doing and why” from the data it emits, including for failures never seen before. Three signals:",
+            "- **Logs**: detailed events with context.",
+            "- **Metrics**: numbers aggregated over time; cheap, used for alerts and dashboards.",
+            "- **Traces**: one request's path through many services, with time spent in each hop.",
+            "",
+            "**SLIs / SLOs** turn “the system is fine” into measurable numbers and decide when reliability takes priority over new features."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- **Error budget** = 1 − SLO. 99.9% trong 30 ngày → 43 phút downtime (hay 0.1% request lỗi); 99.99% → 4.3 phút.",
+            "- **Cardinality**: metric có label `user_id` với 1M user là 1M time series → Prometheus quá tải. Label chỉ giữ tập giá trị nhỏ (endpoint, status, region).",
+            "- **Trace sampling**: giữ 100% trace ở 10k req/s là quá nhiều; head sampling 1–10%, hoặc tail sampling giữ mọi trace lỗi hay chậm."
+          ],
+          "en": [
+            "- **Error budget** = 1 − SLO. 99.9% over 30 days → 43 minutes of downtime (or 0.1% failed requests); 99.99% → 4.3 minutes.",
+            "- **Cardinality**: a metric labelled with `user_id` over 1M users is 1M time series → Prometheus falls over. Labels carry only small value sets (endpoint, status, region).",
+            "- **Trace sampling**: keeping 100% of traces at 10k req/s is too much; head sampling at 1–10%, or tail sampling that keeps every failed or slow trace."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **RED** cho mỗi service: **R**ate, **E**rrors, **D**uration (histogram, p50 / p95 / p99). **USE** cho tài nguyên: **U**tilization, **S**aturation, **E**rrors (CPU, disk, connection pool, queue). Google SRE gọi là four golden signals: latency, traffic, errors, saturation.",
+            "- **SLI**: tỷ lệ sự kiện tốt, ví dụ `request không lỗi 5xx và nhanh hơn 300 ms ÷ tổng request`. **SLO**: mục tiêu cho SLI (99.9% trong 30 ngày). **SLA**: cam kết hợp đồng, lỏng hơn SLO.",
+            "- **Alert theo burn rate** của error budget (đốt nhanh → page người trực; đốt chậm → ticket), không alert theo CPU cao.",
+            "- **Correlation**: mọi log có `trace_id`; đi từ alert → trace chậm → log của đúng request đó. W3C Trace Context (`traceparent`) và OpenTelemetry là chuẩn chung."
+          ],
+          "en": [
+            "- **RED** per service: **R**ate, **E**rrors, **D**uration (histograms, p50 / p95 / p99). **USE** per resource: **U**tilization, **S**aturation, **E**rrors (CPU, disk, connection pools, queues). Google SRE calls them the four golden signals: latency, traffic, errors, saturation.",
+            "- **SLI**: the ratio of good events, e.g. `requests without a 5xx and faster than 300 ms ÷ all requests`. **SLO**: the target for an SLI (99.9% over 30 days). **SLA**: the contractual promise, looser than the SLO.",
+            "- **Alert on error-budget burn rate** (fast burn → page on-call; slow burn → ticket), not on high CPU.",
+            "- **Correlation**: every log line carries a `trace_id`; go from alert → slow trace → that request's logs. W3C Trace Context (`traceparent`) and OpenTelemetry are the common standards."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Trung bình che giấu tail**: dùng histogram và percentile. Không lấy trung bình của các p99 (không cộng được); tính percentile từ histogram đã gộp.",
+            "- **Trace bị đứt** qua Kafka hay thread pool: phải truyền context trong message header và qua executor.",
+            "- **Log quá nhiều** tốn tiền và chậm tìm: log có cấu trúc (JSON), mức độ đúng, không log payload lớn, **không log PII hay secret**.",
+            "- **Monitoring chung hạ tầng** với hệ thống: cụm sập thì mất luôn dashboard. Cần ít nhất một kiểm tra từ bên ngoài (blackbox, synthetic).",
+            "- **Metric cho hệ thống bất đồng bộ**: consumer lag, tuổi message cũ nhất, số message trong DLT, độ trễ từ outbox tới lúc xử lý."
+          ],
+          "en": [
+            "- **Averages hide the tail**: use histograms and percentiles. Never average p99s (they do not add up); compute percentiles from merged histograms.",
+            "- **Broken traces** across Kafka or thread pools: propagate context in message headers and through executors.",
+            "- **Too many logs** cost money and slow searches: structured logs (JSON), correct levels, no large payloads, **never PII or secrets**.",
+            "- **Monitoring on the same infrastructure** as the system: when the cluster dies, so do the dashboards. Have at least one external check (blackbox, synthetic).",
+            "- **Metrics for asynchronous systems**: consumer lag, oldest message age, DLT message count, delay from outbox to processing."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- SLO 100% là sai: không đạt được và chặn mọi thay đổi. Chọn theo mức user cảm nhận được và chi phí.",
+            "- Logs giàu chi tiết nhưng đắt khi lưu và tìm; metrics rẻ nhưng mất chi tiết; traces ở giữa nhưng cần sampling. Kết hợp, không chọn một.",
+            "- **Kể từ kinh nghiệm:** chuẩn bị kể một sự cố tìm ra nhờ trace hay correlation id: alert nào, dashboard nào, trace chỉ ra chỗ nào."
+          ],
+          "en": [
+            "- A 100% SLO is wrong: unreachable, and it blocks every change. Choose the level users can actually perceive, weighed against cost.",
+            "- Logs are rich but expensive to store and search; metrics are cheap but lose detail; traces sit in between but need sampling. Combine them, do not pick one.",
+            "- **Tell it from experience:** prepare an incident found through a trace or correlation id: which alert, which dashboard, what the trace pointed to."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-deployment",
+      "title": { "vi": "Deploy an toàn và Kubernetes cơ bản", "en": "Safe deployments and Kubernetes basics" },
+      "priority": "important",
+      "requires": ["system-design-load-balancing"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Martin Fowler: BlueGreenDeployment", "url": "https://martinfowler.com/bliki/BlueGreenDeployment.html" },
+        { "type": "book", "title": "Google SRE Workbook: Canarying Releases", "url": "https://sre.google/workbook/canarying-releases/" },
+        { "type": "docs", "title": "Kubernetes: Liveness, Readiness and Startup Probes", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" },
+        { "type": "docs", "title": "Kubernetes: Deployments", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Deploy là nguồn sự cố lớn nhất. Mục tiêu: đổi phiên bản không downtime, phát hiện lỗi khi mới ảnh hưởng ít user, rollback nhanh.",
+            "",
+            "Kubernetes là nền hay gặp: interviewer kỳ vọng bạn biết pod, Service, Deployment, HPA, probe và chúng ảnh hưởng thiết kế thế nào."
+          ],
+          "en": [
+            "Deployments are the biggest source of incidents. Goals: change versions with no downtime, catch errors while few users are affected, roll back fast.",
+            "",
+            "Kubernetes is the usual platform: interviewers expect you to know pods, Services, Deployments, HPA, probes, and how they shape a design."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- **Canary**: 1% → 10% → 50% → 100%; mỗi bước chờ đủ để có số liệu (ví dụ 10–30 phút hoặc đủ N request) và so error rate, latency với bản cũ.",
+            "- **Rolling update**: `maxSurge` và `maxUnavailable` quyết định tốc độ và capacity dư. 20 pod, `maxUnavailable: 25%` → tối đa 5 pod ngừng phục vụ cùng lúc.",
+            "- **HPA**: `desired = ceil(current × currentMetric / targetMetric)`. 10 pod, CPU 90%, target 60% → 15 pod."
+          ],
+          "en": [
+            "- **Canary**: 1% → 10% → 50% → 100%; each step waits long enough for data (e.g. 10–30 minutes or N requests) and compares error rate and latency with the old version.",
+            "- **Rolling update**: `maxSurge` and `maxUnavailable` set speed and spare capacity. 20 pods with `maxUnavailable: 25%` → at most 5 pods out of service at once.",
+            "- **HPA**: `desired = ceil(current × currentMetric / targetMetric)`. 10 pods, 90% CPU, 60% target → 15 pods."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| Chiến lược | Cách làm | Khi nào |",
+            "| --- | --- | --- |",
+            "| Rolling | thay dần pod cũ bằng pod mới | mặc định, rẻ |",
+            "| Blue/green | dựng nguyên bộ mới, chuyển traffic một lần, giữ bộ cũ để rollback | cần rollback tức thì, đủ tài nguyên gấp đôi |",
+            "| Canary | một phần nhỏ traffic sang bản mới, tăng dần theo metric | thay đổi rủi ro, traffic lớn |",
+            "| Feature flag | deploy code ở trạng thái tắt, bật dần theo user | tách deploy khỏi release |",
+            "",
+            "- **Pod**: một hoặc vài container chung network và volume. **Deployment**: giữ N replica, rolling update. **Service**: tên và IP ổn định tới các pod ready. **Ingress / Gateway API**: HTTP từ ngoài vào. **HPA**: đổi số replica theo metric. **ConfigMap / Secret**: cấu hình.",
+            "- **Probes**: `startupProbe` (app khởi động chậm, hoãn các probe khác), `readinessProbe` (fail → bị gỡ khỏi Service, không restart), `livenessProbe` (fail → restart container)."
+          ],
+          "en": [
+            "| Strategy | How | When |",
+            "| --- | --- | --- |",
+            "| Rolling | replace old pods with new ones gradually | the default, cheap |",
+            "| Blue/green | build a full new stack, switch traffic at once, keep the old one for rollback | instant rollback needed, double capacity affordable |",
+            "| Canary | a small share of traffic to the new version, increased by metrics | risky changes, high traffic |",
+            "| Feature flags | deploy code switched off, enable per user gradually | decouple deploy from release |",
+            "",
+            "- **Pod**: one or a few containers sharing network and volumes. **Deployment**: keeps N replicas, rolling updates. **Service**: a stable name and IP for ready pods. **Ingress / Gateway API**: HTTP from outside. **HPA**: scales replicas by a metric. **ConfigMap / Secret**: configuration.",
+            "- **Probes**: `startupProbe` (slow-starting apps, holds off other probes), `readinessProbe` (failure → removed from the Service, no restart), `livenessProbe` (failure → container restarted)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Liveness kiểm tra DB**: DB chậm → mọi pod bị restart cùng lúc → sự cố lớn hơn. Liveness chỉ kiểm tra process có bị kẹt không.",
+            "- **Graceful shutdown**: SIGTERM → ngừng nhận request mới (readiness fail, `preStop` chờ vài giây để endpoint được gỡ), làm xong request đang chạy, đóng consumer và commit offset, rồi thoát trong `terminationGracePeriodSeconds`.",
+            "- **Schema DB phải tương thích hai chiều** khi bản cũ và bản mới chạy cùng lúc: expand → migrate → contract. Đổi tên cột trong một bước làm vỡ bản cũ.",
+            "- **Kafka consumer**: rolling update gây chuỗi rebalance; dùng static membership hoặc cooperative rebalancing.",
+            "- **HPA theo CPU không hợp với consumer** (tải nằm ở lag): scale theo metric tuỳ chỉnh (KEDA theo consumer lag). Số pod consumer lớn hơn số partition là lãng phí."
+          ],
+          "en": [
+            "- **Liveness probes that check the DB**: the DB slows → every pod restarts at once → a bigger outage. Liveness should only detect a stuck process.",
+            "- **Graceful shutdown**: SIGTERM → stop taking new requests (readiness fails, a `preStop` sleep lets the endpoint be removed), finish in-flight requests, close consumers and commit offsets, exit within `terminationGracePeriodSeconds`.",
+            "- **DB schemas must be compatible both ways** while old and new versions run together: expand → migrate → contract. Renaming a column in one step breaks the old version.",
+            "- **Kafka consumers**: a rolling update triggers a chain of rebalances; use static membership or cooperative rebalancing.",
+            "- **CPU-based HPA does not fit consumers** (their load is lag): scale on a custom metric (KEDA on consumer lag). More consumer pods than partitions is waste."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Blue/green tốn gấp đôi tài nguyên lúc chuyển; canary cần metric tốt và đủ traffic để thấy khác biệt.",
+            "- Rollback code dễ, rollback dữ liệu khó: migration và message format mới phải đọc được bởi bản cũ.",
+            "- Kubernetes có chi phí vận hành lớn; với vài service, một PaaS hoặc ECS có thể đủ."
+          ],
+          "en": [
+            "- Blue/green doubles capacity during the switch; canaries need good metrics and enough traffic to show a difference.",
+            "- Rolling back code is easy, rolling back data is hard: new migrations and message formats must stay readable by the old version.",
+            "- Kubernetes is expensive to operate; for a handful of services a PaaS or ECS may be enough."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-multi-region",
+      "title": { "vi": "Multi-region và disaster recovery (RPO, RTO)", "en": "Multi-region and disaster recovery (RPO, RTO)" },
+      "priority": "important",
+      "requires": ["system-design-replication", "system-design-consistency-cap"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "AWS whitepaper: Disaster recovery options in the cloud", "url": "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html" },
+        { "type": "article", "title": "Amazon Builders' Library: Static stability using Availability Zones", "url": "https://aws.amazon.com/builders-library/static-stability-using-availability-zones/" },
+        { "type": "docs", "title": "Azure Well-Architected: Architecture strategies for disaster recovery", "url": "https://learn.microsoft.com/en-us/azure/well-architected/reliability/disaster-recovery" },
+        { "type": "book", "title": "Google SRE Book: Data Integrity", "url": "https://sre.google/sre-book/data-integrity/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Disaster recovery: hệ thống sống lại sau khi mất zone, mất region, hoặc mất dữ liệu (xoá nhầm, ransomware, bug ghi hỏng). Multi-region còn để giảm latency cho user ở xa và đáp ứng luật về nơi lưu dữ liệu.",
+            "",
+            "Hai con số định nghĩa yêu cầu:",
+            "- **RPO** (Recovery Point Objective): mất tối đa bao nhiêu dữ liệu, tính bằng thời gian.",
+            "- **RTO** (Recovery Time Objective): mất tối đa bao lâu để chạy lại."
+          ],
+          "en": [
+            "Disaster recovery: the system comes back after losing a zone, a region, or data (accidental deletes, ransomware, a bug writing garbage). Multiple regions also cut latency for distant users and satisfy data residency laws.",
+            "",
+            "Two numbers define the requirement:",
+            "- **RPO** (Recovery Point Objective): the maximum data loss, measured in time.",
+            "- **RTO** (Recovery Time Objective): the maximum time to be running again."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "| Chiến lược | RPO / RTO | Chi phí |",
+            "| --- | --- | --- |",
+            "| Backup & restore | giờ / giờ | thấp |",
+            "| Pilot light (dữ liệu replicate, compute tắt) | phút / hàng chục phút | thấp–vừa |",
+            "| Warm standby (bản thu nhỏ chạy sẵn) | giây / phút | vừa |",
+            "| Multi-site active-active | gần 0 / gần 0 | cao |",
+            "",
+            "RTT giữa hai region 50–150 ms: replicate đồng bộ qua region cộng từng ấy vào mỗi write."
+          ],
+          "en": [
+            "| Strategy | RPO / RTO | Cost |",
+            "| --- | --- | --- |",
+            "| Backup & restore | hours / hours | low |",
+            "| Pilot light (data replicated, compute off) | minutes / tens of minutes | low–medium |",
+            "| Warm standby (a scaled-down copy running) | seconds / minutes | medium |",
+            "| Multi-site active-active | near zero / near zero | high |",
+            "",
+            "Inter-region RTT is 50–150 ms: synchronous cross-region replication adds that to every write."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **Multi-AZ trước, multi-region sau**: phần lớn sự cố là mất một zone. Chạy mọi tầng trên ít nhất 3 zone, DB có standby đồng bộ ở zone khác.",
+            "- **Active-passive**: một region nhận write, region kia replicate async và sẵn sàng; failover là quyết định có người, hoặc tự động có kiểm soát.",
+            "- **Active-active**: mọi region nhận write. Cần chia user theo home region, hoặc giải conflict (CRDT, LWW), hoặc DB toàn cầu (Spanner, CockroachDB, DynamoDB global tables).",
+            "```text",
+            "GeoDNS / global LB",
+            "   ├── region A (active):  app ─ DB primary ── async replication ──┐",
+            "   └── region B (standby): app (thu nhỏ) ─ DB replica ◄────────────┘",
+            "backup: snapshot + WAL archive → object storage ở region và account khác",
+            "```"
+          ],
+          "en": [
+            "- **Multi-AZ first, multi-region later**: most incidents lose one zone. Run every tier in at least 3 zones, with a synchronous DB standby in another zone.",
+            "- **Active-passive**: one region takes writes, the other replicates asynchronously and stands ready; failover is a human decision or a controlled automatic one.",
+            "- **Active-active**: every region takes writes. You need home regions per user, conflict resolution (CRDTs, LWW), or a global DB (Spanner, CockroachDB, DynamoDB global tables).",
+            "```text",
+            "GeoDNS / global LB",
+            "   ├── region A (active):  app ─ DB primary ── async replication ──┐",
+            "   └── region B (standby): app (scaled down) ─ DB replica ◄────────┘",
+            "backups: snapshots + WAL archive → object storage in another region and account",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Replication không phải backup**: xoá nhầm hay dữ liệu hỏng cũng được replicate ngay. Cần backup có point-in-time recovery, lưu ở account khác, **và thử restore định kỳ**. Backup chưa từng restore thử thì coi như không có.",
+            "- **Failover async mất dữ liệu** trong khoảng lag (RPO > 0); khi region cũ quay lại phải đối chiếu các write bị lệch.",
+            "- **Static stability**: zone hay region còn lại phải có sẵn đủ capacity để gánh tải, không trông vào việc scale-up đúng lúc sự cố (control plane có thể cũng đang lỗi).",
+            "- **Phụ thuộc ẩn vào một region**: DNS, IAM, secret store, CI/CD, image registry, dịch vụ bên thứ ba.",
+            "- **Split brain**: hai region cùng nghĩ mình active. Failover cần một nguồn quyết định duy nhất và fencing."
+          ],
+          "en": [
+            "- **Replication is not backup**: an accidental delete or corrupted data is replicated instantly. You need point-in-time-recovery backups in another account, **and regular restore tests**. A backup never restored counts as no backup.",
+            "- **Async failover loses data** within the lag (RPO > 0); when the old region returns, divergent writes must be reconciled.",
+            "- **Static stability**: the remaining zones or regions must already have the capacity to carry the load, not rely on scaling up during the incident (the control plane may be failing too).",
+            "- **Hidden single-region dependencies**: DNS, IAM, secret stores, CI/CD, image registries, third-party services.",
+            "- **Split brain**: two regions both believing they are active. Failover needs a single source of decision and fencing."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Active-active đắt và phức tạp (conflict, data residency, kiểm thử): chỉ khi RTO và RPO gần 0 là yêu cầu thật, hoặc user trải nhiều châu lục.",
+            "- Phần lớn hệ thống nội bộ và B2B: multi-AZ + backup có PITR + runbook failover region đã diễn tập là đủ.",
+            "- Chọn RPO / RTO theo từng loại dữ liệu: ledger cần RPO ≈ 0; cache và analytics chấp nhận mất."
+          ],
+          "en": [
+            "- Active-active is expensive and complex (conflicts, data residency, testing): only when near-zero RTO and RPO are real requirements, or users span continents.",
+            "- For most internal and B2B systems: multi-AZ + PITR backups + a rehearsed region failover runbook is enough.",
+            "- Set RPO / RTO per kind of data: a ledger needs RPO ≈ 0; caches and analytics can be lost."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-security",
+      "title": { "vi": "Security: authn/authz, JWT, OAuth2, secret, PII", "en": "Security: authn/authz, JWT, OAuth2, secrets, PII" },
+      "priority": "important",
+      "requires": ["system-design-api-gateway"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "RFC 9700: Best Current Practice for OAuth 2.0 Security", "url": "https://datatracker.ietf.org/doc/html/rfc9700" },
+        { "type": "docs", "title": "OWASP Cheat Sheet: JSON Web Token", "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html" },
+        { "type": "docs", "title": "OWASP Cheat Sheet: Secrets Management", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html" },
+        { "type": "docs", "title": "OWASP API Security Top 10 (2023)", "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Bài system design hỏi bảo mật ở mức kiến trúc: ai được gọi gì, token đi qua đâu, secret nằm đâu, dữ liệu nhạy cảm được bảo vệ ra sao, tenant cô lập thế nào.",
+            "- **Authentication**: bạn là ai (đăng nhập, token).",
+            "- **Authorization**: bạn được làm gì với tài nguyên này (RBAC, ABAC, kiểm tra quyền sở hữu)."
+          ],
+          "en": [
+            "System design rounds ask about security at the architecture level: who may call what, where tokens travel, where secrets live, how sensitive data is protected, how tenants are isolated.",
+            "- **Authentication**: who you are (login, tokens).",
+            "- **Authorization**: what you may do with this resource (RBAC, ABAC, ownership checks)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Access token sống ngắn (5–15 phút); refresh token dài hơn và thu hồi được. JWT không thu hồi được trước hạn nếu không có denylist.",
+            "- Kiểm tra chữ ký JWT (RS256, ES256) cục bộ: micro giây, không round trip. Introspection mỗi request: thêm một round trip tới auth server."
+          ],
+          "en": [
+            "- Access tokens live briefly (5–15 minutes); refresh tokens longer and revocable. A JWT cannot be revoked before expiry without a denylist.",
+            "- Verifying a JWT signature (RS256, ES256) locally: microseconds, no round trip. Introspection per request: one extra round trip to the auth server."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **OAuth 2.0 / OIDC**: authorization server (Keycloak, Auth0, Cognito) cấp token. Web và mobile dùng Authorization Code + PKCE; service-to-service dùng Client Credentials. OIDC thêm ID token để biết user là ai.",
+            "- **JWT**: `header.payload.signature`. Gateway kiểm tra chữ ký bằng public key (JWKS), `exp`, `aud`, `iss`; service đọc claim (`sub`, `tenant_id`, `roles`) nhưng vẫn **tự kiểm tra quyền trên tài nguyên** (user này có sở hữu order 42 không).",
+            "- **Secret**: không nằm trong code hay image. Dùng Vault, secret manager của cloud, hoặc Kubernetes Secret có bật encryption at rest; xoay vòng định kỳ; quyền tối thiểu.",
+            "- **Dữ liệu**: TLS mọi chặng (mTLS giữa service khi cần), mã hoá at rest, mask PII trong log và trace, tokenize dữ liệu thẻ.",
+            "- **Multi-tenant**: mọi query lọc `tenant_id` (tốt hơn: row-level security của Postgres, hoặc schema / DB riêng cho tenant lớn); `tenant_id` lấy từ token, không lấy từ tham số client gửi lên."
+          ],
+          "en": [
+            "- **OAuth 2.0 / OIDC**: an authorization server (Keycloak, Auth0, Cognito) issues tokens. Web and mobile apps use Authorization Code + PKCE; service-to-service uses Client Credentials. OIDC adds an ID token saying who the user is.",
+            "- **JWT**: `header.payload.signature`. The gateway checks the signature with the public key (JWKS), `exp`, `aud`, `iss`; services read claims (`sub`, `tenant_id`, `roles`) but still **check permission on the resource themselves** (does this user own order 42).",
+            "- **Secrets**: never in code or images. Use Vault, a cloud secret manager, or Kubernetes Secrets with encryption at rest; rotate regularly; least privilege.",
+            "- **Data**: TLS on every hop (mTLS between services when needed), encryption at rest, PII masked in logs and traces, card data tokenised.",
+            "- **Multi-tenant**: every query filters by `tenant_id` (better: Postgres row-level security, or a separate schema / DB for large tenants); `tenant_id` comes from the token, never from a client-supplied parameter."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Lỗi phổ biến nhất của API là Broken Object Level Authorization** (OWASP API #1): đổi `/orders/42` thành `/orders/43` là xem được đơn của người khác. Kiểm tra quyền trên từng tài nguyên, không chỉ trên route.",
+            "- **Bẫy JWT**: chấp nhận `alg: none` hay nhầm thuật toán; không kiểm tra `aud` nên token của app khác cũng dùng được; nhét dữ liệu nhạy cảm vào payload (chỉ là base64, ai cũng đọc được).",
+            "- **Thu hồi**: đổi mật khẩu hay khoá tài khoản phải vô hiệu được token đang sống: token ngắn hạn + denylist theo `jti` hoặc phiên bản của user.",
+            "- **Secret bị lộ** qua log, biến môi trường in ra khi lỗi, repo git: scan secret trong CI, xoay vòng ngay khi lộ.",
+            "- **Webhook từ bên thứ ba**: kiểm tra chữ ký HMAC và timestamp để chống giả mạo và replay."
+          ],
+          "en": [
+            "- **The most common API flaw is Broken Object Level Authorization** (OWASP API #1): changing `/orders/42` to `/orders/43` shows someone else's order. Check permission on every resource, not just the route.",
+            "- **JWT traps**: accepting `alg: none` or confusing algorithms; not checking `aud`, so another app's token works; putting sensitive data in the payload (it is only base64, anyone can read it).",
+            "- **Revocation**: a password change or account lock must invalidate live tokens: short-lived tokens + a denylist by `jti` or a per-user version.",
+            "- **Leaked secrets** via logs, environment dumps on errors, git repos: scan for secrets in CI, rotate immediately on exposure.",
+            "- **Third-party webhooks**: verify the HMAC signature and timestamp against forgery and replay."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- JWT tự chứa (stateless, nhanh, khó thu hồi) và opaque token + introspection hay session (thu hồi ngay, thêm round trip và trạng thái).",
+            "- Xác thực tập trung ở gateway giảm lặp, nhưng không thay được kiểm tra quyền trong service (zero trust: mạng nội bộ không mặc nhiên đáng tin).",
+            "- Cô lập tenant: chung bảng + RLS (rẻ, rủi ro lộ chéo cao hơn), schema riêng, DB riêng (đắt, cô lập tốt, hợp tenant lớn hoặc yêu cầu pháp lý)."
+          ],
+          "en": [
+            "- Self-contained JWTs (stateless, fast, hard to revoke) versus opaque tokens + introspection or sessions (instant revocation, an extra round trip and state).",
+            "- Central authentication at the gateway removes duplication but does not replace authorization in services (zero trust: the internal network is not trusted by default).",
+            "- Tenant isolation: shared tables + RLS (cheap, higher cross-tenant risk), a schema per tenant, a DB per tenant (expensive, strong isolation, for large or regulated tenants)."
+          ]
+        }
+      }
+    }
+  ]
+}

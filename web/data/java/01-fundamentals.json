@@ -5,8 +5,11 @@
     {
       "id": "java-platform-jdk-jre-jvm",
       "title": { "vi": "JDK, JRE và JVM", "en": "JDK, JRE and JVM" },
+      "priority": "optional",
+      "minutes": 60,
       "resources": [
-        { "type": "docs", "title": "Java Platform, Standard Edition Documentation", "url": "https://docs.oracle.com/en/java/javase/21/" }
+        { "type": "docs", "title": "Java Platform, Standard Edition Documentation", "url": "https://docs.oracle.com/en/java/javase/21/" },
+        { "type": "docs", "title": "JVM Specification · Chapter 1 Introduction", "url": "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-1.html" }
       ],
       "notes": {
         "what": { "vi": ["JDK chứa công cụ phát triển; JRE cung cấp runtime; JVM thực thi bytecode.", "Luồng chạy: `.java` → `javac` → `.class` → JVM → machine code."], "en": ["The JDK contains development tools; the JRE provides the runtime; the JVM executes bytecode.", "Flow: `.java` → `javac` → `.class` → JVM → machine code."] },
@@ -18,8 +21,12 @@
     {
       "id": "java-language-basics",
       "title": { "vi": "Syntax, kiểu dữ liệu và OOP", "en": "Syntax, types and OOP" },
+      "priority": "optional",
+      "requires": ["java-platform-jdk-jre-jvm"],
+      "minutes": 90,
       "resources": [
-        { "type": "docs", "title": "The Java Language Specification", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/index.html" }
+        { "type": "docs", "title": "The Java Language Specification", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/index.html" },
+        { "type": "course", "title": "dev.java · Classes and Objects", "url": "https://dev.java/learn/classes-objects/" }
       ],
       "notes": {
         "what": { "vi": ["Ôn primitive/reference types, casting, class, interface, inheritance, encapsulation và polymorphism."], "en": ["Review primitive/reference types, casting, classes, interfaces, inheritance, encapsulation and polymorphism."] },
@@ -31,14 +38,776 @@
     {
       "id": "java-collections-generics",
       "title": { "vi": "Collections và Generics", "en": "Collections and Generics" },
+      "priority": "important",
+      "requires": ["java-language-basics"],
+      "minutes": 90,
       "resources": [
-        { "type": "docs", "title": "Java Collections Framework", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/package-summary.html" }
+        { "type": "docs", "title": "Java Collections Framework", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/package-summary.html" },
+        { "type": "docs", "title": "Collections Framework Overview (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/core/java-collections-framework.html" },
+        { "type": "course", "title": "dev.java · The Collections Framework", "url": "https://dev.java/learn/api/collections-framework/" }
       ],
       "notes": {
         "what": { "vi": ["Nắm List, Set, Map, Queue; hiểu complexity và trade-off của ArrayList, HashMap, TreeMap, HashSet."], "en": ["Know List, Set, Map and Queue; understand the complexity and trade-offs of ArrayList, HashMap, TreeMap and HashSet."] },
         "how": { "vi": ["Chọn collection theo thao tác chính, kích thước dữ liệu và yêu cầu ordering."], "en": ["Choose a collection based on dominant operations, data size and ordering requirements."] },
         "when": { "vi": ["Dùng generic để giữ type-safety và giảm cast ở runtime."], "en": ["Use generics for type safety and fewer runtime casts."] },
         "pitfalls": { "vi": ["Dùng HashMap khi cần thứ tự; sửa collection trong lúc đang iterate; dùng raw type."], "en": ["Using HashMap when ordering matters; mutating while iterating; using raw types."] }
+      }
+    },
+    {
+      "id": "java-object-contracts",
+      "title": { "vi": "equals, hashCode, compareTo và immutability", "en": "equals, hashCode, compareTo and immutability" },
+      "priority": "must",
+      "requires": ["java-language-basics"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Object API: equals and hashCode contracts (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html" },
+        { "type": "docs", "title": "Comparable API: consistency with equals (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Comparable.html" },
+        { "type": "course", "title": "dev.java · Object as a Superclass", "url": "https://dev.java/learn/inheritance/objects/" },
+        { "type": "docs", "title": "A Strategy for Defining Immutable Objects", "url": "https://docs.oracle.com/javase/tutorial/essential/concurrency/imstrat.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `equals` phải reflexive, symmetric, transitive, consistent và `x.equals(null) == false`. `hashCode` phải khớp với `equals`: hai object `equals` nhau **bắt buộc** cùng `hashCode`; chiều ngược lại không bắt buộc (collision là hợp lệ).",
+            "- `compareTo` định nghĩa natural ordering: đối xứng về dấu (`sgn(a.compareTo(b)) == -sgn(b.compareTo(a))`), transitive, và **nên** consistent với `equals` (`compareTo == 0` khi và chỉ khi `equals`). Lệch nhau thì `TreeSet`/`TreeMap` (dùng `compareTo`) và `HashSet`/`HashMap` (dùng `equals`/`hashCode`) cho kết quả khác nhau.",
+            "- Ví dụ kinh điển: `new BigDecimal(\"1.0\").equals(new BigDecimal(\"1.00\"))` là `false` (khác scale) nhưng `compareTo` trả `0`. Với hai giá trị đó, `HashSet` giữ 2 phần tử, `TreeSet` giữ 1.",
+            "- **Immutability**: state không đổi sau khi constructor chạy xong. Lợi ích: thread-safe không cần lock, làm key của hash map an toàn, cache và chia sẻ thoải mái. Field `final` còn có guarantee trong JMM (JLS 17.5): thread khác thấy giá trị đã khởi tạo mà không cần synchronization, miễn là `this` không escape trong constructor.",
+            "- `Collections.unmodifiableList(list)` chỉ là **view**: list gốc đổi thì view đổi theo. `List.copyOf(list)` và `List.of(...)` mới là bản copy immutable (và không nhận `null`)."
+          ],
+          "en": [
+            "- `equals` must be reflexive, symmetric, transitive, consistent, and `x.equals(null)` must be `false`. `hashCode` must agree with `equals`: equal objects **must** have equal hash codes; the reverse is not required (collisions are legal).",
+            "- `compareTo` defines the natural ordering: sign-symmetric (`sgn(a.compareTo(b)) == -sgn(b.compareTo(a))`), transitive, and it **should** be consistent with `equals` (`compareTo == 0` exactly when `equals`). When they disagree, `TreeSet`/`TreeMap` (which use `compareTo`) and `HashSet`/`HashMap` (which use `equals`/`hashCode`) give different results.",
+            "- The classic case: `new BigDecimal(\"1.0\").equals(new BigDecimal(\"1.00\"))` is `false` (different scale) while `compareTo` returns `0`. With those two values a `HashSet` keeps 2 elements and a `TreeSet` keeps 1.",
+            "- **Immutability**: state never changes once the constructor has finished. It gives thread safety without locks, safe hash keys, and free caching and sharing. `final` fields also carry a JMM guarantee (JLS 17.5): other threads see their initialized values without synchronization, as long as `this` does not escape during construction.",
+            "- `Collections.unmodifiableList(list)` is only a **view**: it changes when the backing list changes. `List.copyOf(list)` and `List.of(...)` are real immutable copies (and reject `null`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Viết `equals` theo thứ tự: `this == o`; kiểm tra kiểu; so từng field quan trọng (`Objects.equals` cho reference, `==` cho primitive, `Double.compare` cho `double`). `hashCode` dùng đúng các field đó: `Objects.hash(a, b)` hoặc `31 * h + ...`.",
+            "- `getClass() != o.getClass()` giữ symmetry khi có subclass; `instanceof` cho subclass bằng superclass nhưng phá symmetry nếu subclass thêm field. Class `final` hoặc `record` tránh hẳn câu hỏi này.",
+            "- Comparator: `Comparator.comparing(Invoice::dueDate).thenComparing(Invoice::id)` và `Integer.compare(a, b)`; không viết `a - b` (overflow khi hai số trái dấu và lớn).",
+            "- Value object immutable, chuẩn hóa scale trong constructor để `equals` của `BigDecimal` không bị lệch:",
+            "```java",
+            "public final class Money {",
+            "    private final BigDecimal amount;",
+            "    private final Currency currency;",
+            "",
+            "    public Money(BigDecimal amount, Currency currency) {",
+            "        this.currency = Objects.requireNonNull(currency);",
+            "        this.amount = amount.setScale(currency.getDefaultFractionDigits(), RoundingMode.HALF_EVEN);",
+            "    }",
+            "",
+            "    public Money plus(Money other) {          // returns a new object, never mutates",
+            "        if (!currency.equals(other.currency)) throw new IllegalArgumentException(\"currency mismatch\");",
+            "        return new Money(amount.add(other.amount), currency);",
+            "    }",
+            "",
+            "    @Override public boolean equals(Object o) {",
+            "        return o instanceof Money m && amount.equals(m.amount) && currency.equals(m.currency);",
+            "    }",
+            "",
+            "    @Override public int hashCode() { return Objects.hash(amount, currency); }",
+            "}",
+            "```",
+            "- Class immutable: `final` (hoặc constructor private), field `private final`, không setter, defensive copy khi nhận vào và khi trả ra collection/array mutable (`List.copyOf`), method \"thay đổi\" trả object mới."
+          ],
+          "en": [
+            "- Write `equals` in this order: `this == o`; type check; compare each significant field (`Objects.equals` for references, `==` for primitives, `Double.compare` for `double`). `hashCode` uses exactly the same fields: `Objects.hash(a, b)` or `31 * h + ...`.",
+            "- `getClass() != o.getClass()` keeps symmetry across subclasses; `instanceof` lets a subclass equal its superclass but breaks symmetry once the subclass adds state. A `final` class or a `record` avoids the question entirely.",
+            "- Comparators: `Comparator.comparing(Invoice::dueDate).thenComparing(Invoice::id)` and `Integer.compare(a, b)`; never `a - b` (it overflows for large values of opposite sign).",
+            "- An immutable value object that normalizes scale in its constructor, so `BigDecimal.equals` cannot disagree:",
+            "```java",
+            "public final class Money {",
+            "    private final BigDecimal amount;",
+            "    private final Currency currency;",
+            "",
+            "    public Money(BigDecimal amount, Currency currency) {",
+            "        this.currency = Objects.requireNonNull(currency);",
+            "        this.amount = amount.setScale(currency.getDefaultFractionDigits(), RoundingMode.HALF_EVEN);",
+            "    }",
+            "",
+            "    public Money plus(Money other) {          // returns a new object, never mutates",
+            "        if (!currency.equals(other.currency)) throw new IllegalArgumentException(\"currency mismatch\");",
+            "        return new Money(amount.add(other.amount), currency);",
+            "    }",
+            "",
+            "    @Override public boolean equals(Object o) {",
+            "        return o instanceof Money m && amount.equals(m.amount) && currency.equals(m.currency);",
+            "    }",
+            "",
+            "    @Override public int hashCode() { return Objects.hash(amount, currency); }",
+            "}",
+            "```",
+            "- An immutable class: `final` (or private constructors), `private final` fields, no setters, defensive copies of mutable collections/arrays on the way in and out (`List.copyOf`), and \"modifying\" methods that return a new object."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi object làm key của `HashMap`/`HashSet`, phần tử của `TreeSet`, hoặc được so trong test (`assertEquals`) đều cần contract đúng.",
+            "- JPA entity không có cách hoàn hảo. Hai cách phổ biến: so theo business key bất biến (số invoice + tenant), hoặc so theo `id` với `hashCode` trả hằng số theo class (vì `id` là `null` trước khi persist). Không đưa `id` tự sinh vào `hashCode` thông thường.",
+            "- Ưu tiên immutable cho DTO, event (message Kafka), config, value object tiền tệ; dùng mutable khi object có lifecycle thật (aggregate đang được sửa) và chỉ một thread sở hữu.",
+            "- Câu hỏi phỏng vấn hay gặp: override `equals` mà quên `hashCode` thì sao; vì sao `String` immutable; `record` sinh `equals` thế nào; vì sao `BigDecimal` trong `HashSet` và `TreeSet` cho kết quả khác."
+          ],
+          "en": [
+            "- Every object used as a `HashMap`/`HashSet` key, a `TreeSet` element, or compared in tests (`assertEquals`) needs a correct contract.",
+            "- JPA entities have no perfect answer. Two common choices: compare by an immutable business key (invoice number + tenant), or compare by `id` with a constant per-class `hashCode` (the `id` is `null` before persist). Never put a generated `id` in an ordinary `hashCode`.",
+            "- Prefer immutable DTOs, events (Kafka messages), configuration and money value objects; use mutable objects for real lifecycles (an aggregate being edited) owned by one thread.",
+            "- Frequent interview questions: what happens if you override `equals` but not `hashCode`; why `String` is immutable; how a `record` derives `equals`; why `BigDecimal` behaves differently in a `HashSet` and a `TreeSet`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Override `equals` mà không override `hashCode`: `map.put(k1, v)` rồi `map.get(k2)` với `k1.equals(k2)` trả `null` vì hai key rơi vào bucket khác nhau.",
+            "- Sửa field dùng trong `hashCode` khi object đang nằm trong `HashSet`: `contains` trả `false`, `remove` không xóa được, entry mồ côi gây leak.",
+            "- `equals(Invoice o)` là **overload**, không phải override `Object.equals(Object)`; thiếu `@Override` thì compiler không báo.",
+            "- Comparator không consistent với `equals` làm `TreeSet` \"nuốt\" phần tử: hai invoice khác id nhưng cùng `dueDate` chỉ còn một.",
+            "- Gọi là immutable nhưng getter trả thẳng `List` nội bộ, nhận `List` từ caller mà không copy, hoặc để `this` escape trong constructor (đăng ký listener).",
+            "- Record chứa array: `equals` của record so array theo reference, hai record cùng nội dung array vẫn khác nhau."
+          ],
+          "en": [
+            "- Overriding `equals` without `hashCode`: `map.put(k1, v)` then `map.get(k2)` with `k1.equals(k2)` returns `null` because the keys land in different buckets.",
+            "- Mutating a field used by `hashCode` while the object sits in a `HashSet`: `contains` returns `false`, `remove` fails, and the orphaned entry leaks.",
+            "- `equals(Invoice o)` is an **overload**, not an override of `Object.equals(Object)`; without `@Override` the compiler says nothing.",
+            "- A comparator inconsistent with `equals` makes a `TreeSet` swallow elements: two invoices with different ids but the same `dueDate` collapse into one.",
+            "- Calling a class immutable while a getter returns the internal `List`, a constructor stores the caller's `List` without copying, or `this` escapes during construction (registering a listener).",
+            "- A record holding an array: the record's `equals` compares the array by reference, so two records with equal array contents are not equal."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-string-internals",
+      "title": { "vi": "String: pool, interning, immutability và StringBuilder", "en": "String internals: pool, interning, immutability and StringBuilder" },
+      "priority": "important",
+      "requires": ["java-object-contracts"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "String API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" },
+        { "type": "docs", "title": "JEP 254: Compact Strings", "url": "https://openjdk.org/jeps/254" },
+        { "type": "docs", "title": "JEP 280: Indify String Concatenation", "url": "https://openjdk.org/jeps/280" },
+        { "type": "docs", "title": "StringBuilder API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/StringBuilder.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `String` immutable và `final`. Từ Java 9 (JEP 254 Compact Strings) nội dung là `byte[] value` + `coder`: chuỗi chỉ có ký tự Latin-1 dùng 1 byte mỗi ký tự, còn lại dùng UTF-16 (2 byte). `hashCode` được tính lần đầu rồi cache.",
+            "- **String pool** (string table) nằm trong heap từ Java 7. Literal và compile-time constant được intern tự động: `\"ab\" == \"a\" + \"b\"` là `true` vì compiler gộp hằng. `new String(\"ab\")` luôn tạo object mới; `s.intern()` trả về bản trong pool.",
+            "- Nối chuỗi bằng `+`: từ Java 9 (JEP 280) `javac` sinh `invokedynamic` tới `StringConcatFactory`, JVM chọn chiến lược lúc chạy. Một biểu thức `a + b + c` là ổn; `+=` trong vòng lặp vẫn tạo một String mới mỗi vòng, tổng chi phí copy là O(n²).",
+            "- `StringBuilder`: buffer mutable, không synchronized. `StringBuffer`: bản cũ có synchronized, gần như không cần nữa. Capacity tăng gần gấp đôi khi đầy; biết trước kích thước thì truyền capacity.",
+            "- Vì sao immutable: an toàn làm key của `HashMap`, chia sẻ giữa thread không cần lock, an toàn về security (tên class, path, URL không bị đổi sau khi đã kiểm tra), cho phép pool và cache `hashCode`."
+          ],
+          "en": [
+            "- `String` is immutable and `final`. Since Java 9 (JEP 254 Compact Strings) its content is a `byte[] value` plus a `coder`: Latin-1-only strings use 1 byte per character, others use UTF-16 (2 bytes). `hashCode` is computed once and cached.",
+            "- The **string pool** (string table) has lived on the heap since Java 7. Literals and compile-time constants are interned automatically: `\"ab\" == \"a\" + \"b\"` is `true` because the compiler folds constants. `new String(\"ab\")` always creates a new object; `s.intern()` returns the pooled copy.",
+            "- `+` concatenation: since Java 9 (JEP 280) `javac` emits `invokedynamic` to `StringConcatFactory` and the JVM picks a strategy at run time. A single `a + b + c` expression is fine; `+=` in a loop still creates a new String per iteration, O(n²) copying overall.",
+            "- `StringBuilder` is a mutable, unsynchronized buffer. `StringBuffer` is the old synchronized version and is rarely needed. Capacity roughly doubles when full; pass an initial capacity when you know the size.",
+            "- Why immutable: safe `HashMap` keys, sharing across threads without locks, security (class names, paths and URLs cannot change after they were checked), and it enables pooling and the cached `hashCode`."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- So nội dung bằng `equals` / `equalsIgnoreCase`; `==` chỉ so reference. Nối nhiều phần trong vòng lặp: `StringBuilder`, `String.join` hoặc `Collectors.joining`.",
+            "```java",
+            "StringBuilder sb = new StringBuilder(lines.size() * 64);",
+            "for (InvoiceLine line : lines) {",
+            "    sb.append(line.sku()).append(';').append(line.amount()).append('\\n');",
+            "}",
+            "String csv = sb.toString();",
+            "```",
+            "- Encoding: luôn ghi rõ `StandardCharsets.UTF_8` khi `getBytes` hoặc `new String(bytes, ...)`. Từ Java 18 (JEP 400) default charset là UTF-8, nhưng code còn chạy trên JDK cũ hoặc đọc file của hệ thống khác vẫn cần ghi rõ.",
+            "- Heap dump thấy rất nhiều String trùng nội dung (mã tiền tệ, trạng thái đọc từ DB): cân nhắc G1 String Deduplication (`-XX:+UseStringDeduplication`, gộp `byte[]` chứ không gộp object String), enum, hoặc cache có giới hạn, thay vì `intern()` mọi thứ.",
+            "- API hiện đại: `isBlank`, `strip` (hiểu Unicode whitespace, khác `trim`), `repeat`, `lines`, `formatted`, text block."
+          ],
+          "en": [
+            "- Compare content with `equals` / `equalsIgnoreCase`; `==` only compares references. Build strings in loops with `StringBuilder`, `String.join` or `Collectors.joining`.",
+            "```java",
+            "StringBuilder sb = new StringBuilder(lines.size() * 64);",
+            "for (InvoiceLine line : lines) {",
+            "    sb.append(line.sku()).append(';').append(line.amount()).append('\\n');",
+            "}",
+            "String csv = sb.toString();",
+            "```",
+            "- Encoding: always pass `StandardCharsets.UTF_8` to `getBytes` and `new String(bytes, ...)`. UTF-8 has been the default since Java 18 (JEP 400), but code that runs on older JDKs or reads files from other systems still needs it explicit.",
+            "- A heap dump full of duplicate strings (currency codes, statuses read from the DB): consider G1 String Deduplication (`-XX:+UseStringDeduplication`, which shares the `byte[]`, not the String objects), enums, or a bounded cache, rather than calling `intern()` on everything.",
+            "- Modern API: `isBlank`, `strip` (Unicode-aware, unlike `trim`), `repeat`, `lines`, `formatted`, text blocks."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi phỏng vấn: vì sao String immutable; `new String(\"a\")` tạo mấy object; `==` vs `equals`; `StringBuilder` vs `StringBuffer`; nối chuỗi trong vòng lặp.",
+            "- Hot path tạo log message, CSV/report, cache key: đo allocation bằng JFR trước khi tối ưu; dùng placeholder của logger (`log.debug(\"id={}\", id)`) thay vì nối chuỗi khi level đang tắt.",
+            "- Dữ liệu nhạy cảm (password): `char[]` xóa được sau khi dùng; String nằm trong heap tới khi GC dọn và có thể lộ trong heap dump."
+          ],
+          "en": [
+            "- Interview questions: why String is immutable; how many objects `new String(\"a\")` creates; `==` vs `equals`; `StringBuilder` vs `StringBuffer`; concatenation in loops.",
+            "- Hot paths building log messages, CSV/reports or cache keys: measure allocation with JFR before optimizing; use logger placeholders (`log.debug(\"id={}\", id)`) instead of concatenation when the level is off.",
+            "- Sensitive data (passwords): a `char[]` can be wiped after use; a String stays on the heap until collected and may show up in a heap dump."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- So bằng `==`: đúng trong test (literal được intern) rồi sai trong production (String đọc từ request hay DB là object mới).",
+            "- `intern()` mọi giá trị từ bên ngoài: string table phình ra, tốn CPU tra bảng; dữ liệu không giới hạn thì không intern.",
+            "- `+=` trong vòng lặp lớn; `String.format` trong hot path (chậm hơn nhiều so với `append`).",
+            "- `getBytes()` không ghi charset cho kết quả khác nhau giữa máy Windows và container Linux trên JDK trước 18.",
+            "- `split` nhận regex: `\"a.b\".split(\".\")` trả array rỗng; dùng `split(\"\\\\.\")` hoặc `Pattern.quote(\".\")`."
+          ],
+          "en": [
+            "- Comparing with `==`: it passes in tests (literals are interned) and fails in production (strings read from requests or the DB are new objects).",
+            "- Calling `intern()` on every external value: the string table grows and lookups cost CPU; never intern unbounded data.",
+            "- `+=` in large loops; `String.format` on hot paths (much slower than `append`).",
+            "- `getBytes()` without a charset gives different bytes on a Windows machine and a Linux container on JDKs before 18.",
+            "- `split` takes a regex: `\"a.b\".split(\".\")` returns an empty array; use `split(\"\\\\.\")` or `Pattern.quote(\".\")`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-exceptions",
+      "title": { "vi": "Exception: checked và unchecked, try-with-resources, suppressed", "en": "Exceptions: checked vs unchecked, try-with-resources, suppressed" },
+      "priority": "must",
+      "requires": ["java-language-basics"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "JLS Chapter 11 · Exceptions", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html" },
+        { "type": "docs", "title": "JLS 14.20.3 · try-with-resources", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.3" },
+        { "type": "docs", "title": "Throwable API: causes and suppressed exceptions (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html" },
+        { "type": "course", "title": "dev.java · Exceptions", "url": "https://dev.java/learn/exceptions/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Hierarchy: `Throwable` gồm `Error` (lỗi của JVM hoặc môi trường như `OutOfMemoryError`, `StackOverflowError`, không bắt để xử lý) và `Exception`. `RuntimeException` và subclass của nó là **unchecked**; mọi `Exception` khác là **checked**: compiler bắt buộc `catch` hoặc khai báo `throws`.",
+            "- Checked dành cho tình huống caller có thể và nên xử lý (file không có, network timeout có retry); unchecked cho lỗi lập trình hoặc vi phạm điều kiện (`IllegalArgumentException`, `IllegalStateException`). Framework hiện đại (Spring, JPA, Jackson 3) gần như chỉ dùng unchecked, vì checked không đi qua được lambda và làm signature lan rộng.",
+            "- **try-with-resources**: resource implement `AutoCloseable` được `close()` tự động theo thứ tự **ngược** với lúc mở, kể cả khi body ném exception. Body ném E1 và `close()` ném E2 thì E1 được ném ra, E2 gắn vào E1 bằng `addSuppressed` (đọc lại bằng `getSuppressed()`).",
+            "- Exception chaining: `new ServiceException(\"msg\", cause)` giữ stack trace gốc, log in ra phần `Caused by:`. Mất `cause` là mất nguyên nhân gốc.",
+            "- Chi phí: phần đắt là capture stack trace (`fillInStackTrace`), không phải `throw`. Dùng exception cho luồng điều khiển thông thường (validate hàng nghìn dòng import) làm chậm rõ rệt."
+          ],
+          "en": [
+            "- Hierarchy: `Throwable` splits into `Error` (JVM or environment failures such as `OutOfMemoryError`, `StackOverflowError`, not meant to be handled) and `Exception`. `RuntimeException` and its subclasses are **unchecked**; every other `Exception` is **checked**: the compiler forces a `catch` or a `throws` clause.",
+            "- Checked exceptions suit conditions the caller can and should handle (missing file, a retryable network timeout); unchecked ones suit programming errors and violated preconditions (`IllegalArgumentException`, `IllegalStateException`). Modern frameworks (Spring, JPA, Jackson 3) use unchecked exceptions almost exclusively, because checked ones do not pass through lambdas and they spread through signatures.",
+            "- **try-with-resources** closes every `AutoCloseable` automatically, in **reverse** order of opening, even when the body throws. If the body throws E1 and `close()` throws E2, E1 propagates and E2 is attached to it with `addSuppressed` (read back with `getSuppressed()`).",
+            "- Exception chaining: `new ServiceException(\"msg\", cause)` keeps the original stack trace, printed as `Caused by:`. Dropping the `cause` loses the root cause.",
+            "- Cost: the expensive part is capturing the stack trace (`fillInStackTrace`), not the `throw`. Using exceptions for ordinary control flow (validating thousands of import rows) is measurably slow."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "try (Connection con = dataSource.getConnection();",
+            "     PreparedStatement ps = con.prepareStatement(SQL)) {",
+            "    ps.setLong(1, invoiceId);",
+            "    return mapRows(ps.executeQuery());",
+            "} catch (SQLException e) {",
+            "    throw new InvoiceRepositoryException(\"load invoice \" + invoiceId, e); // keep the cause",
+            "}",
+            "```",
+            "- Dịch exception ở ranh giới layer: repository bọc `SQLException` thành exception của tầng infra/domain; `@ControllerAdvice` map exception sang HTTP status. Mỗi exception chỉ log **một lần**, ở nơi xử lý cuối cùng.",
+            "- `InterruptedException`: ném tiếp, hoặc khôi phục cờ bằng `Thread.currentThread().interrupt()` rồi thoát; không nuốt im lặng.",
+            "- Multi-catch `catch (IOException | TimeoutException e)`; custom exception mang thông tin để xử lý (mã lỗi, id nghiệp vụ), không chỉ message.",
+            "- Lỗi nghiệp vụ dự đoán được và xảy ra nhiều (validation): trả kiểu kết quả (sealed `Result`, danh sách lỗi) thay vì ném; nếu vẫn ném thì có thể tắt stack trace bằng constructor `(message, cause, enableSuppression, writableStackTrace)` với `writableStackTrace = false`."
+          ],
+          "en": [
+            "```java",
+            "try (Connection con = dataSource.getConnection();",
+            "     PreparedStatement ps = con.prepareStatement(SQL)) {",
+            "    ps.setLong(1, invoiceId);",
+            "    return mapRows(ps.executeQuery());",
+            "} catch (SQLException e) {",
+            "    throw new InvoiceRepositoryException(\"load invoice \" + invoiceId, e); // keep the cause",
+            "}",
+            "```",
+            "- Translate exceptions at layer boundaries: the repository wraps `SQLException` in an infrastructure/domain exception; a `@ControllerAdvice` maps exceptions to HTTP statuses. Log each exception **once**, where it is finally handled.",
+            "- `InterruptedException`: rethrow it, or restore the flag with `Thread.currentThread().interrupt()` and exit; never swallow it silently.",
+            "- Multi-catch `catch (IOException | TimeoutException e)`; custom exceptions carry what the handler needs (error code, business id), not just a message.",
+            "- Frequent, expected business failures (validation): return a result type (a sealed `Result`, a list of errors) instead of throwing; if you must throw, the `(message, cause, enableSuppression, writableStackTrace)` constructor with `writableStackTrace = false` skips the stack trace."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Spring `@Transactional` mặc định chỉ rollback với `RuntimeException` và `Error`; checked exception vẫn **commit** transaction trừ khi khai báo `rollbackFor`. Câu hỏi senior rất hay gặp.",
+            "- Retry và circuit breaker cần phân loại exception: transient (timeout, deadlock victim, optimistic lock conflict) thì retry; permanent (validation, lỗi 4xx) thì không.",
+            "- Kafka consumer: message không xử lý được (poison message) phải chuyển sang dead-letter topic sau số lần retry giới hạn, thay vì ném mãi làm partition kẹt.",
+            "- try-with-resources cho mọi thứ cần đóng: JDBC, stream, file, `ExecutorService` (implement `AutoCloseable` từ Java 19), `MockedStatic` trong test."
+          ],
+          "en": [
+            "- Spring `@Transactional` rolls back only on `RuntimeException` and `Error` by default; a checked exception still **commits** unless `rollbackFor` says otherwise. A very common senior question.",
+            "- Retries and circuit breakers need exception classification: transient (timeouts, deadlock victims, optimistic-lock conflicts) are retried; permanent ones (validation, 4xx) are not.",
+            "- Kafka consumers: a message that can never be processed (poison message) goes to a dead-letter topic after bounded retries, instead of being retried forever and blocking the partition.",
+            "- Use try-with-resources for everything that must be closed: JDBC, streams, files, `ExecutorService` (`AutoCloseable` since Java 19), `MockedStatic` in tests."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `catch (Exception e) {}` hoặc chỉ `e.printStackTrace()`: lỗi biến mất, dữ liệu dở dang.",
+            "- Log rồi ném lại ở mọi layer (`log.error(...); throw e;`): một lỗi thành năm stack trace trong ELK, khó tìm gốc.",
+            "- `return` hoặc `throw` trong `finally` nuốt exception của khối `try`.",
+            "- Bọc exception mà không truyền `cause`: `new RuntimeException(e.getMessage())`.",
+            "- Bắt `Throwable` hay `Error` (kể cả `OutOfMemoryError`) rồi chạy tiếp: JVM có thể đang ở trạng thái không nhất quán.",
+            "- Tự đóng resource trong `finally` kiểu cũ: exception của `close()` che mất exception chính."
+          ],
+          "en": [
+            "- `catch (Exception e) {}` or just `e.printStackTrace()`: the error disappears and data is left half-written.",
+            "- Log-and-rethrow in every layer (`log.error(...); throw e;`): one failure becomes five stack traces in ELK and the root is hard to find.",
+            "- A `return` or `throw` inside `finally` swallows the exception from the `try` block.",
+            "- Wrapping without the cause: `new RuntimeException(e.getMessage())`.",
+            "- Catching `Throwable` or `Error` (including `OutOfMemoryError`) and carrying on: the JVM may be in an inconsistent state.",
+            "- Closing resources by hand in `finally`: an exception from `close()` hides the primary exception."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-generics-deep",
+      "title": { "vi": "Generics chuyên sâu: type erasure, wildcard và PECS", "en": "Generics in depth: type erasure, wildcards and PECS" },
+      "priority": "important",
+      "requires": ["java-collections-generics"],
+      "minutes": 120,
+      "resources": [
+        { "type": "course", "title": "dev.java · Type Erasure", "url": "https://dev.java/learn/generics/type-erasure/" },
+        { "type": "course", "title": "dev.java · Wildcards", "url": "https://dev.java/learn/generics/wildcards/" },
+        { "type": "docs", "title": "Guidelines for Wildcard Use (Java Tutorials)", "url": "https://docs.oracle.com/javase/tutorial/java/generics/wildcardGuidelines.html" },
+        { "type": "docs", "title": "JLS 4.7 · Reifiable Types", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.7" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Type erasure**: generic chỉ tồn tại lúc compile. `javac` kiểm tra kiểu, chèn cast, rồi xóa type argument: `List<String>` và `List<Integer>` cùng là `List` lúc runtime. Vì vậy không có `new T()`, `T.class`, `instanceof List<String>` hay `new T[n]`.",
+            "- **Invariance**: `List<Integer>` **không** phải `List<Number>` (nếu được thì `add(3.14)` vào list Integer). Array thì covariant (`Integer[]` là `Object[]`), nên lỗi chỉ lộ lúc runtime bằng `ArrayStoreException`.",
+            "- **Wildcard**: `? extends T` đọc ra `T` được nhưng không ghi được (trừ `null`); `? super T` ghi `T` được nhưng đọc ra chỉ là `Object`. Quy tắc **PECS**: Producer Extends, Consumer Super.",
+            "- **Reifiable type**: kiểu còn đủ thông tin lúc runtime (`String`, `List<?>`, raw type, primitive). Varargs của kiểu không reifiable (`List<String>...`) gây heap pollution, vì thế có `@SafeVarargs`.",
+            "- Compiler sinh **bridge method** khi class override method generic, để polymorphism vẫn đúng sau erasure (thấy trong stack trace và qua reflection)."
+          ],
+          "en": [
+            "- **Type erasure**: generics exist only at compile time. `javac` checks types, inserts casts, then erases type arguments: `List<String>` and `List<Integer>` are both `List` at run time. Hence no `new T()`, `T.class`, `instanceof List<String>` or `new T[n]`.",
+            "- **Invariance**: `List<Integer>` is **not** a `List<Number>` (otherwise you could `add(3.14)` to a list of Integers). Arrays are covariant (`Integer[]` is an `Object[]`), so the error only surfaces at run time as `ArrayStoreException`.",
+            "- **Wildcards**: `? extends T` lets you read `T` but not write (except `null`); `? super T` lets you write `T` but reads only give `Object`. The **PECS** rule: Producer Extends, Consumer Super.",
+            "- **Reifiable types** keep full information at run time (`String`, `List<?>`, raw types, primitives). Varargs of non-reifiable types (`List<String>...`) cause heap pollution, hence `@SafeVarargs`.",
+            "- The compiler generates **bridge methods** when a class overrides a generic method, so polymorphism still works after erasure (visible in stack traces and through reflection)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "// PECS: src produces T, dst consumes T",
+            "static <T> void copy(List<? super T> dst, List<? extends T> src) {",
+            "    for (T item : src) dst.add(item);",
+            "}",
+            "",
+            "// Recursive bound: T is comparable to itself or to a supertype",
+            "static <T extends Comparable<? super T>> T max(Collection<? extends T> items) {",
+            "    return items.stream().max(Comparator.naturalOrder()).orElseThrow();",
+            "}",
+            "",
+            "// Type token: keep the full generic type despite erasure",
+            "List<InvoiceDto> list = mapper.readValue(json, new TypeReference<List<InvoiceDto>>() {});",
+            "```",
+            "- `TypeReference` (Jackson) và `ParameterizedTypeReference` (Spring) dùng mẹo **super type token**: anonymous subclass giữ type argument trong metadata của class, đọc lại bằng `getGenericSuperclass()`.",
+            "- Cần tạo instance hoặc array của `T`: nhận `Class<T>`, `Supplier<T>` hoặc `IntFunction<T[]>` từ caller (như `list.toArray(String[]::new)`).",
+            "- API public: tham số dùng wildcard để caller linh hoạt; kiểu trả về **không** dùng wildcard (bắt caller xử lý `?` là khó dùng)."
+          ],
+          "en": [
+            "```java",
+            "// PECS: src produces T, dst consumes T",
+            "static <T> void copy(List<? super T> dst, List<? extends T> src) {",
+            "    for (T item : src) dst.add(item);",
+            "}",
+            "",
+            "// Recursive bound: T is comparable to itself or to a supertype",
+            "static <T extends Comparable<? super T>> T max(Collection<? extends T> items) {",
+            "    return items.stream().max(Comparator.naturalOrder()).orElseThrow();",
+            "}",
+            "",
+            "// Type token: keep the full generic type despite erasure",
+            "List<InvoiceDto> list = mapper.readValue(json, new TypeReference<List<InvoiceDto>>() {});",
+            "```",
+            "- `TypeReference` (Jackson) and `ParameterizedTypeReference` (Spring) use the **super type token** trick: an anonymous subclass keeps its type argument in class metadata, read back with `getGenericSuperclass()`.",
+            "- To create instances or arrays of `T`, take a `Class<T>`, a `Supplier<T>` or an `IntFunction<T[]>` from the caller (as in `list.toArray(String[]::new)`).",
+            "- Public APIs: use wildcards in parameters for caller flexibility, but **not** in return types (forcing callers to handle `?` is awkward)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Viết thư viện dùng chung, base repository hay service generic, mapper, event bus: chọn bound và wildcard đúng để caller không phải cast.",
+            "- Đọc signature của JDK: `Collections.sort(List<T>)` với `T extends Comparable<? super T>`, `Stream.map(Function<? super T, ? extends R>)`. Giải thích được vì sao chúng viết như vậy là câu hỏi senior hay gặp.",
+            "- Deserialize JSON hay message sang kiểu generic (list, page, envelope `ApiResponse<T>`): truyền type token, không truyền `List.class`."
+          ],
+          "en": [
+            "- Shared libraries, generic base repositories or services, mappers, event buses: choose bounds and wildcards so callers never cast.",
+            "- Reading JDK signatures: `Collections.sort(List<T>)` with `T extends Comparable<? super T>`, `Stream.map(Function<? super T, ? extends R>)`. Explaining why they look like that is a common senior question.",
+            "- Deserializing JSON or messages into generic types (lists, pages, an `ApiResponse<T>` envelope): pass a type token, not `List.class`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Raw type (`List list`): mất type check, warning `unchecked`, `ClassCastException` nổ ở chỗ rất xa nơi gây ra.",
+            "- Overload hai method chỉ khác type argument (`void f(List<String>)` và `void f(List<Integer>)`): sau erasure trùng signature, không compile.",
+            "- `readValue(json, List.class)` trả `List<LinkedHashMap>` chứ không phải `List<InvoiceDto>`; lỗi chỉ hiện khi lấy phần tử ra.",
+            "- Cast unchecked `(T) obj` không kiểm tra gì lúc runtime: heap pollution, lỗi nổ ở chỗ khác.",
+            "- Wildcard trong kiểu trả về hoặc bound lồng nhau khó đọc: generic phải giúp caller, không làm khó họ."
+          ],
+          "en": [
+            "- Raw types (`List list`): no type checking, `unchecked` warnings, and a `ClassCastException` far from its cause.",
+            "- Overloads that differ only in type arguments (`void f(List<String>)` and `void f(List<Integer>)`): identical after erasure, so they do not compile.",
+            "- `readValue(json, List.class)` returns a `List<LinkedHashMap>`, not a `List<InvoiceDto>`; the error only appears when an element is read.",
+            "- An unchecked cast `(T) obj` checks nothing at run time: heap pollution that explodes elsewhere.",
+            "- Wildcards in return types or deeply nested bounds: generics should help callers, not burden them."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-hashmap-internals",
+      "title": { "vi": "HashMap bên trong: hashing, resize và treeify", "en": "HashMap internals: hashing, resize and treeify" },
+      "priority": "must",
+      "requires": ["java-collections-generics", "java-object-contracts"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "HashMap API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html" },
+        { "type": "docs", "title": "JEP 180: Handle Frequent HashMap Collisions with Balanced Trees", "url": "https://openjdk.org/jeps/180" },
+        { "type": "docs", "title": "HashMap.java source (JDK 21)", "url": "https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/HashMap.java" },
+        { "type": "docs", "title": "LinkedHashMap API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `HashMap` là array `table` các bucket; mỗi bucket là linked list các `Node(hash, key, value, next)`, hoặc red-black tree (`TreeNode`) khi quá dài. Capacity luôn là lũy thừa của 2 (mặc định 16), `loadFactor` mặc định 0.75, `threshold = capacity × loadFactor`.",
+            "- **Hashing**: `hash = h ^ (h >>> 16)` với `h = key.hashCode()` (trộn 16 bit cao xuống bit thấp), index = `(n - 1) & hash`. Vì `n` là lũy thừa của 2 nên `&` thay được `%`; trộn bit giúp các hashCode chỉ khác nhau ở bit cao không dồn vào một bucket.",
+            "- **Resize**: khi `size > threshold`, table nhân đôi; mỗi bucket tách thành hai list `lo` (giữ index cũ) và `hi` (index + oldCap) theo bit `hash & oldCap`, giữ nguyên thứ tự. Một lần resize là O(n), nhưng amortized O(1) cho mỗi `put`.",
+            "- **Treeify** (Java 8, JEP 180): bucket có từ 8 node (`TREEIFY_THRESHOLD`) và table từ 64 (`MIN_TREEIFY_CAPACITY`) thì thành red-black tree, lookup xấu nhất O(log n) thay vì O(n); table nhỏ hơn 64 thì resize thay vì treeify. Tree trở lại list khi còn từ 6 node trở xuống. Key implement `Comparable` giúp tree sắp xếp tốt hơn.",
+            "- Cho phép một key `null` (luôn ở bucket 0) và value `null`. Không thread-safe. Thứ tự iterate không được đảm bảo và có thể đổi sau resize; cần thứ tự thì `LinkedHashMap` (insertion hoặc access order) hoặc `TreeMap`."
+          ],
+          "en": [
+            "- A `HashMap` is a `table` array of buckets; each bucket is a linked list of `Node(hash, key, value, next)`, or a red-black tree (`TreeNode`) once it gets long. Capacity is always a power of two (default 16), the default `loadFactor` is 0.75, and `threshold = capacity × loadFactor`.",
+            "- **Hashing**: `hash = h ^ (h >>> 16)` where `h = key.hashCode()` (folding the high 16 bits into the low ones), and index = `(n - 1) & hash`. Because `n` is a power of two, `&` replaces `%`; the bit spreading stops hash codes that differ only in high bits from piling into one bucket.",
+            "- **Resize**: when `size > threshold` the table doubles; each bucket splits into a `lo` list (same index) and a `hi` list (index + oldCap) by the bit `hash & oldCap`, preserving order. One resize is O(n), amortized O(1) per `put`.",
+            "- **Treeify** (Java 8, JEP 180): a bucket with 8 or more nodes (`TREEIFY_THRESHOLD`) in a table of at least 64 (`MIN_TREEIFY_CAPACITY`) becomes a red-black tree, so the worst-case lookup is O(log n) instead of O(n); below 64 the table resizes instead. A tree turns back into a list at 6 nodes or fewer. Keys implementing `Comparable` give the tree a better order.",
+            "- It allows one `null` key (always in bucket 0) and `null` values. It is not thread-safe. Iteration order is not guaranteed and may change after a resize; use `LinkedHashMap` (insertion or access order) or `TreeMap` when order matters."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- `put(k, v)`: tính hash, ra index; bucket trống thì đặt node; nếu không thì duyệt bucket, so `hash` trước rồi `==` hoặc `equals` để thay value; không thấy thì nối vào **cuối** list (Java 8; Java 7 chèn đầu), kiểm tra treeify, tăng `size`, kiểm tra resize.",
+            "- Biết trước số phần tử thì khai báo trước: `HashMap.newHashMap(expectedSize)` (Java 19+) tính capacity theo load factor; `new HashMap<>(n)` hiểu `n` là capacity, nên vẫn resize khi vượt `0.75 × n`.",
+            "```java",
+            "// LRU cache in a few lines: access order + eviction hook (not thread-safe)",
+            "class Lru<K, V> extends LinkedHashMap<K, V> {",
+            "    private final int max;",
+            "    Lru(int max) { super(16, 0.75f, true); this.max = max; }",
+            "    @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {",
+            "        return size() > max;",
+            "    }",
+            "}",
+            "```",
+            "- Tự trả lời được: trung bình O(1), xấu nhất O(log n) (tree) hoặc O(n) (list khi table nhỏ hơn 64); vì sao capacity là lũy thừa của 2; vì sao load factor 0.75 (cân bằng bộ nhớ và độ dài bucket)."
+          ],
+          "en": [
+            "- `put(k, v)`: compute the hash and index; an empty bucket gets the node; otherwise walk the bucket comparing `hash` first, then `==` or `equals`, and replace the value on a match; if none matches, append to the **tail** (Java 8; Java 7 inserted at the head), check treeify, increment `size`, check resize.",
+            "- Pre-size when the count is known: `HashMap.newHashMap(expectedSize)` (Java 19+) computes capacity from the load factor; `new HashMap<>(n)` treats `n` as capacity and still resizes past `0.75 × n`.",
+            "```java",
+            "// LRU cache in a few lines: access order + eviction hook (not thread-safe)",
+            "class Lru<K, V> extends LinkedHashMap<K, V> {",
+            "    private final int max;",
+            "    Lru(int max) { super(16, 0.75f, true); this.max = max; }",
+            "    @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {",
+            "        return size() > max;",
+            "    }",
+            "}",
+            "```",
+            "- Be able to answer: average O(1), worst case O(log n) (tree) or O(n) (list while the table is under 64); why capacity is a power of two; why the load factor is 0.75 (memory versus bucket length)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi kinh điển: \"HashMap hoạt động thế nào\", \"Java 8 đổi gì\", \"vì sao không thread-safe\", \"key mutable thì sao\". Trả lời theo thứ tự hash → index → collision → resize → treeify.",
+            "- Map lớn (cache, index trong batch job): pre-size để tránh resize nhiều lần; heap dump thấy rất nhiều `HashMap$Node` thì cân nhắc cấu trúc gọn hơn.",
+            "- Nhiều thread cùng ghi: `ConcurrentHashMap`, không phải `Collections.synchronizedMap` (một lock cho cả map) hay `HashMap` \"ít khi\" bị ghi đồng thời."
+          ],
+          "en": [
+            "- Classic questions: \"how does HashMap work\", \"what changed in Java 8\", \"why is it not thread-safe\", \"what about mutable keys\". Answer in order: hash → index → collision → resize → treeify.",
+            "- Large maps (caches, indexes in batch jobs): pre-size to avoid repeated resizes; a heap dump dominated by `HashMap$Node` suggests a more compact structure.",
+            "- Concurrent writers: `ConcurrentHashMap`, not `Collections.synchronizedMap` (one lock for the whole map) and not a `HashMap` that is \"rarely\" written concurrently."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Ghi đồng thời không synchronization: mất entry, `size` sai; Java 7 còn có thể tạo vòng trong list khi resize (CPU 100% trong `get`). Java 8 hết vòng lặp nhưng vẫn mất dữ liệu.",
+            "- Key mutable bị sửa sau khi `put`: hash đổi, entry không tìm lại được.",
+            "- `hashCode` tệ (trả hằng số, hoặc chỉ dựa vào field ít giá trị): mọi key dồn vào vài bucket. Key do client kiểm soát có thể bị tấn công hash flooding; treeify giảm tác hại, nhưng key không `Comparable` thì tree kém hiệu quả.",
+            "- Sửa map khi đang duyệt bằng for-each: `ConcurrentModificationException` (fail-fast theo kiểu best effort, không đảm bảo); dùng `iterator.remove()` hoặc `removeIf`.",
+            "- `map.get(k) == null` không phân biệt \"không có key\" với \"value là null\"; dùng `containsKey` hoặc `getOrDefault`."
+          ],
+          "en": [
+            "- Unsynchronized concurrent writes: lost entries and a wrong `size`; in Java 7 a resize could also create a cycle in a bucket list (100% CPU in `get`). Java 8 has no cycle, but data is still lost.",
+            "- A mutable key changed after `put`: its hash changes and the entry cannot be found again.",
+            "- A poor `hashCode` (a constant, or based on a low-cardinality field): every key lands in a few buckets. Client-controlled keys enable hash-flooding attacks; treeify limits the damage, but trees of non-`Comparable` keys are less effective.",
+            "- Modifying the map inside a for-each loop: `ConcurrentModificationException` (best-effort fail-fast, not guaranteed); use `iterator.remove()` or `removeIf`.",
+            "- `map.get(k) == null` cannot tell \"no key\" from \"null value\"; use `containsKey` or `getOrDefault`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-lambdas-functional",
+      "title": { "vi": "Lambda, functional interface và method reference", "en": "Lambdas, functional interfaces and method references" },
+      "priority": "important",
+      "requires": ["java-generics-deep"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "java.util.function package (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/package-summary.html" },
+        { "type": "course", "title": "dev.java · Lambda Expressions", "url": "https://dev.java/learn/lambdas/" },
+        { "type": "docs", "title": "JLS 15.27 · Lambda Expressions", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.27" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Functional interface**: interface có đúng một abstract method (default và static method không tính). `@FunctionalInterface` cho compiler kiểm tra. Lambda và method reference là cách viết gọn một instance của interface đó.",
+            "- `java.util.function`: `Function<T,R>`, `BiFunction`, `Supplier<T>`, `Consumer<T>`, `Predicate<T>`, `UnaryOperator`, `BinaryOperator`, cùng bản primitive (`IntPredicate`, `ToLongFunction`, `LongSupplier`...) để tránh boxing.",
+            "- Lambda chỉ capture biến local **effectively final**; field và phần tử array thì đổi được (nhưng đó là shared mutable state). Trong lambda, `this` là object bao ngoài; trong anonymous class, `this` là chính anonymous object.",
+            "- Bên dưới: `javac` không sinh file `.class` cho mỗi lambda mà sinh `invokedynamic`; lần gọi đầu, `LambdaMetafactory` tạo class implement interface. Lambda không capture gì thường được dùng lại một instance.",
+            "- Method reference có bốn dạng: static (`Integer::parseInt`), instance của một object cụ thể (`log::info`), instance của tham số đầu (`String::length`), constructor (`ArrayList::new`)."
+          ],
+          "en": [
+            "- A **functional interface** has exactly one abstract method (default and static methods do not count). `@FunctionalInterface` makes the compiler check it. Lambdas and method references are compact ways to create an instance of one.",
+            "- `java.util.function`: `Function<T,R>`, `BiFunction`, `Supplier<T>`, `Consumer<T>`, `Predicate<T>`, `UnaryOperator`, `BinaryOperator`, plus primitive variants (`IntPredicate`, `ToLongFunction`, `LongSupplier`...) that avoid boxing.",
+            "- A lambda captures only **effectively final** locals; fields and array elements can change (but that is shared mutable state). Inside a lambda `this` is the enclosing object; inside an anonymous class it is the anonymous object itself.",
+            "- Under the hood `javac` emits `invokedynamic` instead of a `.class` file per lambda; on first call `LambdaMetafactory` spins a class implementing the interface. Non-capturing lambdas usually reuse a single instance.",
+            "- Four kinds of method reference: static (`Integer::parseInt`), bound instance (`log::info`), unbound instance on the first argument (`String::length`), constructor (`ArrayList::new`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "Predicate<Invoice> overdue = inv -> inv.dueDate().isBefore(today);",
+            "Predicate<Invoice> large = inv -> inv.total().compareTo(LIMIT) > 0;",
+            "Comparator<Invoice> order = Comparator.comparing(Invoice::dueDate)",
+            "        .thenComparing(Invoice::total, Comparator.reverseOrder());",
+            "",
+            "List<Invoice> toChase = invoices.stream().filter(overdue.and(large.negate())).sorted(order).toList();",
+            "```",
+            "- Compose thay vì viết lambda dài: `Function.andThen/compose`, `Predicate.and/or/negate/not`, `Comparator.comparing/thenComparing/nullsLast`.",
+            "- Checked exception không đi qua `Function`: bắt trong lambda và ném unchecked kèm `cause`, hoặc định nghĩa functional interface riêng có `throws`.",
+            "- Class implement hai interface có cùng default method phải override và chọn bằng `A.super.method()`."
+          ],
+          "en": [
+            "```java",
+            "Predicate<Invoice> overdue = inv -> inv.dueDate().isBefore(today);",
+            "Predicate<Invoice> large = inv -> inv.total().compareTo(LIMIT) > 0;",
+            "Comparator<Invoice> order = Comparator.comparing(Invoice::dueDate)",
+            "        .thenComparing(Invoice::total, Comparator.reverseOrder());",
+            "",
+            "List<Invoice> toChase = invoices.stream().filter(overdue.and(large.negate())).sorted(order).toList();",
+            "```",
+            "- Compose instead of writing long lambdas: `Function.andThen/compose`, `Predicate.and/or/negate/not`, `Comparator.comparing/thenComparing/nullsLast`.",
+            "- Checked exceptions do not pass through `Function`: catch inside the lambda and rethrow unchecked with the `cause`, or declare your own functional interface with `throws`.",
+            "- A class implementing two interfaces with the same default method must override it and choose with `A.super.method()`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Truyền hành vi: strategy, callback, comparator, retry policy, mapping trong Stream, `CompletableFuture`, `Optional`.",
+            "- Primitive specialization trong hot path (`mapToLong`, `IntStream`) khi profile thấy boxing.",
+            "- Lambda dài hơn 3–5 dòng thì tách thành method có tên và dùng method reference: stack trace và test dễ đọc hơn."
+          ],
+          "en": [
+            "- Passing behaviour: strategies, callbacks, comparators, retry policies, mappings in streams, `CompletableFuture`, `Optional`.",
+            "- Primitive specializations on hot paths (`mapToLong`, `IntStream`) when profiling shows boxing.",
+            "- A lambda longer than 3–5 lines becomes a named method used via a method reference: clearer stack traces and easier tests."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Mẹo `int[] counter = {0}` hay `AtomicInteger` để đổi biến bên ngoài trong lambda: chạy song song là race condition; dùng `count()`, `reduce` hoặc collector.",
+            "- Overload mơ hồ: `executor.submit(() -> doWork())` khớp cả `Runnable` lẫn `Callable`; lambda ném checked exception chỉ khớp `Callable`.",
+            "- Capture object lớn (cả `this`) trong lambda sống lâu (listener, cache): giữ object đó khỏi GC.",
+            "- Stack trace của lambda có tên kiểu `lambda$process$0`, khó đọc; logic phức tạp nên là method có tên.",
+            "- Serialize lambda (gửi qua mạng, lưu session): phụ thuộc chi tiết compiler, vỡ khi đổi code; tránh."
+          ],
+          "en": [
+            "- The `int[] counter = {0}` or `AtomicInteger` trick to mutate outer state from a lambda: a race under parallel execution; use `count()`, `reduce` or a collector.",
+            "- Overload ambiguity: `executor.submit(() -> doWork())` matches both `Runnable` and `Callable`; a lambda that throws a checked exception only matches `Callable`.",
+            "- Capturing large objects (or `this`) in long-lived lambdas (listeners, caches) keeps them from being collected.",
+            "- Lambda frames show up as `lambda$process$0` in stack traces; complex logic belongs in named methods.",
+            "- Serializing lambdas (over the network, into sessions) depends on compiler details and breaks when code changes; avoid it."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-streams",
+      "title": { "vi": "Stream API: laziness, collector và parallel stream", "en": "Stream API: laziness, collectors and parallel streams" },
+      "priority": "must",
+      "requires": ["java-lambdas-functional"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "java.util.stream package: laziness, non-interference, statelessness (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html" },
+        { "type": "docs", "title": "Collectors API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Collectors.html" },
+        { "type": "course", "title": "dev.java · The Stream API", "url": "https://dev.java/learn/api/streams/" },
+        { "type": "docs", "title": "JEP 485: Stream Gatherers", "url": "https://openjdk.org/jeps/485" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Pipeline = source → các intermediate operation (lazy, trả Stream mới) → **một** terminal operation (chạy pipeline). Không có terminal thì không có gì chạy; một stream chỉ dùng được một lần.",
+            "- Xử lý theo chiều dọc: từng phần tử đi qua cả chuỗi `filter → map → ...` rồi mới tới phần tử sau, nên short-circuit (`findFirst`, `anyMatch`, `limit`) dừng sớm được, kể cả với stream vô hạn.",
+            "- Stateless (`map`, `filter`) và stateful (`sorted`, `distinct`, `limit` khi parallel): stateful phải buffer hoặc phối hợp giữa các phần, tốn bộ nhớ.",
+            "- Collector = supplier + accumulator + combiner + finisher. Hay dùng: `groupingBy(classifier, downstream)`, `partitioningBy`, `toMap(key, value, merge, mapFactory)`, `joining`, `teeing`, `collectingAndThen`.",
+            "- `Stream.toList()` (Java 16) trả list **unmodifiable**; `Collectors.toList()` hiện trả `ArrayList` nhưng không hứa mutable. Cần mutable thì `toCollection(ArrayList::new)`.",
+            "- Parallel stream chia nguồn bằng `Spliterator` và chạy trên `ForkJoinPool.commonPool()` (parallelism mặc định = số core − 1), pool này **dùng chung** cho cả JVM."
+          ],
+          "en": [
+            "- A pipeline is a source → intermediate operations (lazy, each returns a new Stream) → **one** terminal operation (which runs it). Without a terminal operation nothing runs; a stream can be consumed only once.",
+            "- Processing is vertical: each element goes through the whole `filter → map → ...` chain before the next one, so short-circuiting operations (`findFirst`, `anyMatch`, `limit`) stop early, even on infinite streams.",
+            "- Stateless (`map`, `filter`) versus stateful (`sorted`, `distinct`, `limit` in parallel): stateful operations buffer or coordinate between chunks and cost memory.",
+            "- A collector is supplier + accumulator + combiner + finisher. Common ones: `groupingBy(classifier, downstream)`, `partitioningBy`, `toMap(key, value, merge, mapFactory)`, `joining`, `teeing`, `collectingAndThen`.",
+            "- `Stream.toList()` (Java 16) returns an **unmodifiable** list; `Collectors.toList()` currently returns an `ArrayList` but promises nothing about mutability. Use `toCollection(ArrayList::new)` when you need to mutate.",
+            "- Parallel streams split the source with a `Spliterator` and run on `ForkJoinPool.commonPool()` (default parallelism = cores − 1), which is **shared** by the whole JVM."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "// total per customer, ordered by customer id, BigDecimal-safe",
+            "Map<Long, BigDecimal> totals = invoices.stream()",
+            "        .filter(inv -> inv.status() == Status.POSTED)",
+            "        .collect(Collectors.groupingBy(Invoice::customerId, TreeMap::new,",
+            "                Collectors.reducing(BigDecimal.ZERO, Invoice::total, BigDecimal::add)));",
+            "",
+            "// toMap: decide what a duplicate key means instead of crashing",
+            "Map<String, Invoice> byNumber = invoices.stream()",
+            "        .collect(Collectors.toMap(Invoice::number, Function.identity(), (first, dup) -> first));",
+            "```",
+            "- `reduce(identity, op)`: `identity` phải trung tính (`0` cho phép cộng, `BigDecimal.ZERO`) và `op` phải associative, nếu không parallel cho kết quả sai.",
+            "- `peek` chỉ để quan sát khi debug; từ Java 9, `count()` trên nguồn biết trước kích thước có thể bỏ qua hẳn `map`/`peek`.",
+            "- Chỉ bật parallel khi: dữ liệu lớn (hàng chục nghìn phần tử trở lên), CPU-bound, nguồn tách tốt (`ArrayList`, array, `IntStream.range`), không I/O, thứ tự không quan trọng; đo bằng JMH trước và sau.",
+            "- Java 24 có Stream Gatherers (JEP 485, `Stream.gather`) cho intermediate operation tự định nghĩa (window, scan); Java 21 chưa có."
+          ],
+          "en": [
+            "```java",
+            "// total per customer, ordered by customer id, BigDecimal-safe",
+            "Map<Long, BigDecimal> totals = invoices.stream()",
+            "        .filter(inv -> inv.status() == Status.POSTED)",
+            "        .collect(Collectors.groupingBy(Invoice::customerId, TreeMap::new,",
+            "                Collectors.reducing(BigDecimal.ZERO, Invoice::total, BigDecimal::add)));",
+            "",
+            "// toMap: decide what a duplicate key means instead of crashing",
+            "Map<String, Invoice> byNumber = invoices.stream()",
+            "        .collect(Collectors.toMap(Invoice::number, Function.identity(), (first, dup) -> first));",
+            "```",
+            "- `reduce(identity, op)`: `identity` must be neutral (`0` for addition, `BigDecimal.ZERO`) and `op` associative, or parallel results are wrong.",
+            "- `peek` is for observing while debugging; since Java 9, `count()` on a sized source may skip `map`/`peek` entirely.",
+            "- Go parallel only when the data is large (tens of thousands of elements or more), CPU-bound, well-splitting (`ArrayList`, arrays, `IntStream.range`), free of I/O and order-insensitive; measure with JMH before and after.",
+            "- Java 24 adds Stream Gatherers (JEP 485, `Stream.gather`) for custom intermediate operations (windows, scans); Java 21 does not have them."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Biến đổi, lọc, gom nhóm collection trong memory: report, tổng theo nhóm, map sang DTO. Code khai báo, ít biến tạm.",
+            "- Không dùng khi logic nhiều nhánh, cần `break`, checked exception hoặc index: vòng `for` rõ ràng hơn.",
+            "- Không gom nhóm hàng triệu dòng bằng stream khi database làm được bằng `GROUP BY`: kéo dữ liệu về rồi mới gom là tốn network và heap."
+          ],
+          "en": [
+            "- Transforming, filtering and grouping in-memory collections: reports, per-group totals, DTO mapping. Declarative code with few temporaries.",
+            "- Skip streams when the logic branches a lot or needs `break`, checked exceptions or indexes: a `for` loop is clearer.",
+            "- Do not group millions of rows in a stream when the database can `GROUP BY`: pulling the rows first wastes network and heap."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `Collectors.toMap` ném `IllegalStateException` khi trùng key và `NullPointerException` khi value là `null`.",
+            "- Parallel stream gọi I/O hoặc blocking: chiếm common pool, làm chậm cả `CompletableFuture.supplyAsync` không truyền executor và mọi parallel stream khác trong JVM.",
+            "- Lambda có side effect trên state chung (`list.add` trong `forEach` của parallel stream): race condition, thiếu phần tử hoặc `ArrayIndexOutOfBoundsException`.",
+            "- Gọi terminal hai lần trên một stream: `IllegalStateException: stream has already been operated upon or closed`.",
+            "- `Stream.toList()` rồi `add`: `UnsupportedOperationException`. `sorted()` trên stream vô hạn: treo.",
+            "- Stream mở từ `Files.lines` hoặc `getResultStream` của JPA giữ resource: phải đóng bằng try-with-resources."
+          ],
+          "en": [
+            "- `Collectors.toMap` throws `IllegalStateException` on duplicate keys and `NullPointerException` on `null` values.",
+            "- Parallel streams doing I/O or blocking: they occupy the common pool and slow down every `CompletableFuture.supplyAsync` without an executor and every other parallel stream in the JVM.",
+            "- Lambdas with side effects on shared state (`list.add` inside a parallel `forEach`): races, missing elements or `ArrayIndexOutOfBoundsException`.",
+            "- Two terminal operations on one stream: `IllegalStateException: stream has already been operated upon or closed`.",
+            "- `Stream.toList()` followed by `add`: `UnsupportedOperationException`. `sorted()` on an infinite stream: hangs.",
+            "- Streams from `Files.lines` or JPA's `getResultStream` hold resources: close them with try-with-resources."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-optional",
+      "title": { "vi": "Optional: dùng đúng chỗ", "en": "Optional: when and how to use it" },
+      "priority": "important",
+      "requires": ["java-lambdas-functional"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Optional API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Optional.html" },
+        { "type": "course", "title": "dev.java · Using Optionals", "url": "https://dev.java/learn/api/streams/optionals/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `Optional<T>` là kiểu trả về cho kết quả **có thể không có** (`findById`, `findFirst`), buộc caller xử lý trường hợp rỗng thay vì quên kiểm tra `null`.",
+            "- Tạo: `Optional.of(v)` (ném NPE nếu `v` là null), `Optional.ofNullable(v)`, `Optional.empty()`. Biến đổi: `map`, `flatMap` (khi hàm trả Optional), `filter`. Lấy ra: `orElse`, `orElseGet`, `orElseThrow`, `ifPresentOrElse`, `or`, `stream`.",
+            "- JDK thiết kế nó cho **return type**; không phải để thay mọi `null`, không dùng làm field, tham số hay phần tử collection."
+          ],
+          "en": [
+            "- `Optional<T>` is a return type for results that **may be absent** (`findById`, `findFirst`), forcing callers to handle the empty case instead of forgetting a `null` check.",
+            "- Create: `Optional.of(v)` (NPE if `v` is null), `Optional.ofNullable(v)`, `Optional.empty()`. Transform: `map`, `flatMap` (when the function returns an Optional), `filter`. Extract: `orElse`, `orElseGet`, `orElseThrow`, `ifPresentOrElse`, `or`, `stream`.",
+            "- The JDK designed it as a **return type**; it is not a replacement for every `null` and not meant for fields, parameters or collection elements."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "String email = customerRepo.findById(id)",
+            "        .map(Customer::billingContact)",
+            "        .map(Contact::email)",
+            "        .filter(e -> !e.isBlank())",
+            "        .orElseThrow(() -> new CustomerNotFoundException(id));",
+            "```",
+            "- `orElse(x)` luôn tính `x` trước, kể cả khi đã có giá trị; giá trị mặc định tốn kém (query, object lớn) thì dùng `orElseGet(() -> ...)`.",
+            "- Không có giá trị là lỗi: `orElseThrow(...)` với exception có ngữ cảnh; `orElseThrow()` không tham số (Java 10+) thay cho `get()`.",
+            "- Collection rỗng tốt hơn `Optional<List<T>>`; primitive dùng `OptionalInt`/`OptionalLong`."
+          ],
+          "en": [
+            "```java",
+            "String email = customerRepo.findById(id)",
+            "        .map(Customer::billingContact)",
+            "        .map(Contact::email)",
+            "        .filter(e -> !e.isBlank())",
+            "        .orElseThrow(() -> new CustomerNotFoundException(id));",
+            "```",
+            "- `orElse(x)` always evaluates `x`, even when a value is present; use `orElseGet(() -> ...)` for expensive defaults (queries, large objects).",
+            "- When absence is an error: `orElseThrow(...)` with a contextual exception; the no-argument `orElseThrow()` (Java 10+) replaces `get()`.",
+            "- An empty collection beats `Optional<List<T>>`; use `OptionalInt`/`OptionalLong` for primitives."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Method query có thể không tìm thấy; chuỗi truy cập nhiều tầng có thể null; kết quả `findFirst`/`max` của stream.",
+            "- Không dùng cho field của entity hay DTO (Optional không `Serializable`, Jackson 2 cần `Jdk8Module`, JPA không map), không dùng làm tham số (overload hoặc `@Nullable` rõ hơn)."
+          ],
+          "en": [
+            "- Query methods that may find nothing; multi-level access chains that may be null; `findFirst`/`max` results of a stream.",
+            "- Not for entity or DTO fields (Optional is not `Serializable`, Jackson 2 needs `Jdk8Module`, JPA cannot map it), and not for parameters (an overload or `@Nullable` is clearer)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `opt.get()` không kiểm tra: chỉ là NPE đổi tên thành `NoSuchElementException`.",
+            "- `if (opt.isPresent()) { ... opt.get() ... }`: dài hơn null check mà không thêm gì; dùng `map`, `ifPresent`, `orElse`.",
+            "- Method trả `Optional` nhưng lại `return null`.",
+            "- `orElse(createDefault())` chạy side effect (insert DB, gửi request) cả khi đã có giá trị.",
+            "- Bọc Optional quanh mọi getter trong hot path: thêm allocation mà không thêm an toàn."
+          ],
+          "en": [
+            "- `opt.get()` without a check: an NPE renamed to `NoSuchElementException`.",
+            "- `if (opt.isPresent()) { ... opt.get() ... }`: longer than a null check and adds nothing; use `map`, `ifPresent`, `orElse`.",
+            "- A method returning `Optional` that does `return null`.",
+            "- `orElse(createDefault())` runs side effects (a DB insert, a request) even when a value exists.",
+            "- Wrapping every getter in an Optional on hot paths: extra allocation without extra safety."
+          ]
+        }
       }
     }
   ]

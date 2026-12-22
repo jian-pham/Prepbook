@@ -1,0 +1,593 @@
+{
+  "id": "behavioral-execution-stories",
+  "name": { "vi": "Giai đoạn 4 · Story về cách làm việc", "en": "Phase 4 · Execution and initiative" },
+  "items": [
+    {
+      "id": "behavioral-ambiguity",
+      "title": { "vi": "Làm việc với yêu cầu mơ hồ", "en": "Working with ambiguous requirements" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một việc mà đầu bài không rõ: chỉ có một câu từ product (“make reports faster”, “support multiple currencies”), yêu cầu mâu thuẫn nhau, hoặc không ai biết hệ thống cũ đang làm gì.",
+            "- Cái gì chưa rõ, và vì sao không thể chờ rõ hết rồi mới làm",
+            "",
+            "**Mạnh:** “Product asked us to support partial refunds, with no spec, two weeks before a partner launch.”",
+            "",
+            "**Yếu:** “The requirements were not clear.”"
+          ],
+          "en": [
+            "Work where the brief was unclear: one sentence from product (“make reports faster”, “support multiple currencies”), conflicting requirements, or nobody knowing what the old system really did.",
+            "- What was unclear, and why you could not wait until everything was clear",
+            "",
+            "**Strong:** “Product asked us to support partial refunds, with no spec, two weeks before a partner launch.”",
+            "",
+            "**Weak:** “The requirements were not clear.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Biến đầu bài mơ hồ thành thứ làm được và kiểm tra được",
+            "- Ràng buộc: thời gian, ai có quyền trả lời câu hỏi",
+            "",
+            "**Mạnh:** “I had to turn that sentence into something we could build and test in two weeks.”",
+            "",
+            "**Yếu:** “I had to implement the feature.”"
+          ],
+          "en": [
+            "- Turn the vague brief into something buildable and testable",
+            "- Constraints: time, who had the authority to answer questions",
+            "",
+            "**Strong:** “I had to turn that sentence into something we could build and test in two weeks.”",
+            "",
+            "**Weak:** “I had to implement the feature.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Hỏi để làm rõ **vấn đề** (ai dùng, để làm gì, thành công trông thế nào), không chỉ hỏi chi tiết",
+            "2. Ghi các giả định ra một trang ngắn, có ví dụ cụ thể và edge case, rồi xin xác nhận",
+            "3. Làm bản nhỏ nhất để học: prototype, MVP, chạy thử trên một phần dữ liệu thật; rồi lặp lại",
+            "4. Thiết kế để dễ đổi ở những chỗ còn chưa chắc",
+            "5. Cập nhật stakeholder đều để không ai bất ngờ",
+            "",
+            "**Mạnh:** “I wrote down five refund scenarios with the expected ledger entries and walked product and finance through them; two of my assumptions were wrong, and we found out before writing any code.”",
+            "",
+            "**Yếu:** “I waited for the PM to send the full requirements.”"
+          ],
+          "en": [
+            "1. Ask to clarify the **problem** (who uses it, for what, what success looks like), not only the details",
+            "2. Write your assumptions on one short page, with concrete examples and edge cases, and get them confirmed",
+            "3. Build the smallest thing that teaches you something: a prototype, an MVP, a run on a slice of real data; then iterate",
+            "4. Design so the uncertain parts are easy to change",
+            "5. Update stakeholders regularly so nobody is surprised",
+            "",
+            "**Strong:** “I wrote down five refund scenarios with the expected ledger entries and walked product and finance through them; two of my assumptions were wrong, and we found out before writing any code.”",
+            "",
+            "**Weak:** “I waited for the PM to send the full requirements.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Đã giao gì, có đúng nhu cầu thật không",
+            "- Việc làm rõ sớm đã tiết kiệm được gì: rework tránh được, bug không xảy ra",
+            "- Learning: cách bạn bắt đầu một việc mơ hồ từ đó",
+            "",
+            "**Mạnh:** “We launched on time with three refund types, and the scenario page became QA's acceptance test.”",
+            "",
+            "**Yếu:** “We figured it out eventually.”"
+          ],
+          "en": [
+            "- What you delivered, and whether it met the real need",
+            "- What early clarification saved: rework avoided, bugs that never happened",
+            "- Learning: how you start ambiguous work since",
+            "",
+            "**Strong:** “We launched on time with three refund types, and the scenario page became QA's acceptance test.”",
+            "",
+            "**Weak:** “We figured it out eventually.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you worked with unclear requirements.",
+            "- Tell me about a time you made a decision without all the information.",
+            "- How do you approach a project when you don't know where to start?",
+            "",
+            "Follow-up hay gặp:",
+            "- What assumptions did you make, and which turned out wrong?",
+            "- How did you decide you knew enough to start?",
+            "- What would you have done if product never answered?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you worked with unclear requirements.",
+            "- Tell me about a time you made a decision without all the information.",
+            "- How do you approach a project when you don't know where to start?",
+            "",
+            "Likely follow-ups:",
+            "- What assumptions did you make, and which turned out wrong?",
+            "- How did you decide you knew enough to start?",
+            "- What would you have done if product never answered?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-deadline",
+      "title": { "vi": "Deadline gấp và đàm phán scope", "en": "A tight deadline and scope negotiation" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một lần thời gian không đủ cho toàn bộ việc: deadline của đối tác, một sự kiện, quy định pháp lý, hay estimate ban đầu sai.",
+            "- Deadline từ đâu ra, có dời được không",
+            "- Khoảng cách giữa việc phải làm và thời gian còn lại",
+            "",
+            "**Mạnh:** “Two weeks before a partner's go-live, we realised the integration needed about four weeks of work.”",
+            "",
+            "**Yếu:** “We had a lot of work.”"
+          ],
+          "en": [
+            "A time there was not enough time for all the work: a partner deadline, an event, a regulation, or an initial estimate that was wrong.",
+            "- Where the deadline came from, and whether it could move",
+            "- The gap between the work and the time left",
+            "",
+            "**Strong:** “Two weeks before a partner's go-live, we realised the integration needed about four weeks of work.”",
+            "",
+            "**Weak:** “We had a lot of work.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu: giao phần có giá trị nhất đúng hạn, không đánh đổi chất lượng ở chỗ nguy hiểm",
+            "- Vai trò: bạn estimate, bạn đề xuất cắt scope, hay bạn dẫn nhóm",
+            "",
+            "**Mạnh:** “The date couldn't move, so my job was to decide with product what 'done' meant for that date.”",
+            "",
+            "**Yếu:** “I had to finish everything on time.”"
+          ],
+          "en": [
+            "- Goal: deliver the most valuable part on time without trading away quality where it is dangerous",
+            "- Your role: you estimated, you proposed the cut, or you led the group",
+            "",
+            "**Strong:** “The date couldn't move, so my job was to decide with product what 'done' meant for that date.”",
+            "",
+            "**Weak:** “I had to finish everything on time.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Chia nhỏ việc và estimate lại có căn cứ; nói sớm ngay khi thấy không kịp",
+            "2. Xếp ưu tiên cùng product: phần nào bắt buộc cho ngày đó, phần nào để sau",
+            "3. Đưa phương án, không chỉ báo tin xấu: cắt scope, làm tạm có kế hoạch trả nợ, thêm người đúng chỗ",
+            "4. Giữ những thứ không được cắt: test cho luồng tiền, monitoring, đường rollback",
+            "5. Theo dõi tiến độ hằng ngày và báo tình hình minh bạch",
+            "",
+            "Câu dùng được: “We can hit the date with A and B; C needs two more weeks. Which matters more for the launch?”",
+            "",
+            "**Mạnh:** “I proposed launching with manual reconciliation for the rare cases, which halved the scope, and we scheduled the automation for the next sprint.”",
+            "",
+            "**Yếu:** “We worked overtime every day and finished.”"
+          ],
+          "en": [
+            "1. Break the work down and re-estimate with evidence; say so early as soon as it will not fit",
+            "2. Prioritise with product: what is required for that date, what can follow",
+            "3. Bring options, not just bad news: cut scope, a temporary solution with a plan to pay it back, people added where it helps",
+            "4. Keep what must not be cut: tests on money flows, monitoring, a rollback path",
+            "5. Track progress daily and report it transparently",
+            "",
+            "Useful phrase: “We can hit the date with A and B; C needs two more weeks. Which matters more for the launch?”",
+            "",
+            "**Strong:** “I proposed launching with manual reconciliation for the rare cases, which halved the scope, and we scheduled the automation for the next sprint.”",
+            "",
+            "**Weak:** “We worked overtime every day and finished.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Giao đúng hạn những gì; phần nào dời lại, và đã làm sau đó chưa",
+            "- Chất lượng sau release: bug, incident",
+            "- Learning về estimate, hay về cách báo rủi ro sớm",
+            "",
+            "**Mạnh:** “We went live on the date with no incidents, and the deferred automation shipped two sprints later, as promised.”",
+            "",
+            "**Yếu:** “We met the deadline.” (không nói đã đánh đổi gì)"
+          ],
+          "en": [
+            "- What shipped on time; what was deferred, and whether it shipped later",
+            "- Quality after release: bugs, incidents",
+            "- Learning about estimating, or about raising risks early",
+            "",
+            "**Strong:** “We went live on the date with no incidents, and the deferred automation shipped two sprints later, as promised.”",
+            "",
+            "**Weak:** “We met the deadline.” (no word on what was traded off)"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you had a tight deadline.",
+            "- Tell me about a time you had to cut scope.",
+            "- Tell me about a time you had to say no to a stakeholder.",
+            "- How do you handle competing priorities?",
+            "",
+            "Follow-up hay gặp:",
+            "- What did you refuse to cut, and why?",
+            "- What technical debt did you take on, and did you pay it back?",
+            "- What if product had refused to cut scope?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you had a tight deadline.",
+            "- Tell me about a time you had to cut scope.",
+            "- Tell me about a time you had to say no to a stakeholder.",
+            "- How do you handle competing priorities?",
+            "",
+            "Likely follow-ups:",
+            "- What did you refuse to cut, and why?",
+            "- What technical debt did you take on, and did you pay it back?",
+            "- What if product had refused to cut scope?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-workflow-initiative",
+      "title": { "vi": "Chủ động cải thiện cách làm của team", "en": "An initiative that improved the team's workflow" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "StaffEng: Work on what matters", "url": "https://staffeng.com/guides/work-on-what-matters" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một việc **không ai giao** mà bạn tự đề xuất để team làm nhanh hơn hoặc ít lỗi hơn: script tự động hoá một bước làm tay, CI check, công cụ sinh dữ liệu test, môi trường local dựng bằng một lệnh, template cho service mới, dùng AI tool để tự động hoá việc reproduce hay kiểm tra bug.",
+            "- Nỗi đau trước đó: mất bao nhiêu thời gian, lỗi gì cứ lặp lại",
+            "",
+            "**Mạnh:** “Every release, someone spent half a day comparing config between environments by hand, and we still shipped a wrong config twice.”",
+            "",
+            "**Yếu:** “I like automation.”"
+          ],
+          "en": [
+            "Something **nobody assigned** that you proposed so the team would move faster or make fewer mistakes: a script automating a manual step, a CI check, a test data generator, a one-command local environment, a template for new services, AI tooling that automates reproducing or verifying bugs.",
+            "- The pain before: how much time it cost, which mistake kept repeating",
+            "",
+            "**Strong:** “Every release, someone spent half a day comparing config between environments by hand, and we still shipped a wrong config twice.”",
+            "",
+            "**Weak:** “I like automation.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Vì sao bạn nhận: không ai sở hữu nó, bạn thấy rõ nhất",
+            "- Ràng buộc: vẫn phải làm việc chính, cần team đồng ý dùng",
+            "",
+            "**Mạnh:** “Nobody owned release tooling, so I asked my lead for a few hours a week to fix it, as long as sprint work didn't slip.”",
+            "",
+            "**Yếu:** “I had some free time.”"
+          ],
+          "en": [
+            "- Why you took it on: nobody owned it, you saw it most clearly",
+            "- Constraints: your main work still came first, the team had to agree to use it",
+            "",
+            "**Strong:** “Nobody owned release tooling, so I asked my lead for a few hours a week to fix it, as long as sprint work didn't slip.”",
+            "",
+            "**Weak:** “I had some free time.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Đo nỗi đau trước: thời gian, số lỗi, để có cái so sánh sau",
+            "2. Làm bản nhỏ nhất giải quyết phần đau nhất, dùng thử cho chính mình trước",
+            "3. Cho team dùng thử, lấy feedback, sửa",
+            "4. Làm cho nó bền: tài liệu, đưa vào CI hay quy trình, có người bảo trì",
+            "5. Biết khi nào **không** nên tự động hoá: việc hiếm khi làm, việc thay đổi liên tục",
+            "",
+            "**Mạnh:** “I wrote a small CI step that diffed config across environments and failed the build on unexpected changes; I ran it against old releases first to show it would have caught both incidents.”",
+            "",
+            "**Yếu:** “I made a tool and shared it.”"
+          ],
+          "en": [
+            "1. Measure the pain first: time, error count, so you have something to compare against",
+            "2. Build the smallest version that removes the worst part, and use it yourself first",
+            "3. Let the team try it, collect feedback, fix",
+            "4. Make it last: docs, part of CI or the process, someone to maintain it",
+            "5. Know when **not** to automate: rare tasks, tasks that keep changing",
+            "",
+            "**Strong:** “I wrote a small CI step that diffed config across environments and failed the build on unexpected changes; I ran it against old releases first to show it would have caught both incidents.”",
+            "",
+            "**Weak:** “I made a tool and shared it.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Thời gian hay lỗi tiết kiệm được, nhân với tần suất",
+            "- Mức độ team dùng; có lan sang team khác không",
+            "- Learning: điều làm một công cụ được dùng thật",
+            "",
+            "**Mạnh:** “It saved roughly half a day per release, we haven't shipped a wrong config since, and two other teams copied it.”",
+            "",
+            "**Yếu:** “The team liked it.”"
+          ],
+          "en": [
+            "- Time or errors saved, multiplied by how often",
+            "- How much the team uses it; did it spread to other teams",
+            "- Learning: what makes a tool actually get used",
+            "",
+            "**Strong:** “It saved roughly half a day per release, we haven't shipped a wrong config since, and two other teams copied it.”",
+            "",
+            "**Weak:** “The team liked it.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you took the initiative.",
+            "- Tell me about a time you improved a process.",
+            "- Tell me about something you automated.",
+            "- Tell me about a time you did something outside your job description.",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you find time for it?",
+            "- How did you get the team to actually use it?",
+            "- What would you not automate, and why?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you took the initiative.",
+            "- Tell me about a time you improved a process.",
+            "- Tell me about something you automated.",
+            "- Tell me about a time you did something outside your job description.",
+            "",
+            "Likely follow-ups:",
+            "- How did you find time for it?",
+            "- How did you get the team to actually use it?",
+            "- What would you not automate, and why?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-security-privacy",
+      "title": { "vi": "Bảo mật và dữ liệu cá nhân", "en": "Security and data privacy" },
+      "priority": "optional",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "OWASP Cheat Sheet: User Privacy Protection", "url": "https://cheatsheetseries.owasp.org/cheatsheets/User_Privacy_Protection_Cheat_Sheet.html" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một lần bạn phát hiện hoặc xử lý rủi ro bảo mật hay dữ liệu cá nhân (PII): dữ liệu thật trong môi trường test, secret nằm trong code hay log, API thiếu phân quyền, log in ra số điện thoại hay email.",
+            "- Rủi ro là gì, ai có thể bị ảnh hưởng",
+            "- Kể ở mức khái quát: **không** tiết lộ lỗ hổng chưa vá hay chi tiết bảo mật của công ty cũ",
+            "",
+            "**Mạnh:** “Our shared test database was a raw copy of production, so anyone with test access could read customers' personal data.”",
+            "",
+            "**Yếu:** “I care about security.”"
+          ],
+          "en": [
+            "A time you found or handled a security or personal data (PII) risk: real data in a test environment, secrets in code or logs, an API missing an authorisation check, logs printing phone numbers or emails.",
+            "- What the risk was, and who could be affected",
+            "- Keep it general: **never** reveal an unpatched vulnerability or a former employer's security details",
+            "",
+            "**Strong:** “Our shared test database was a raw copy of production, so anyone with test access could read customers' personal data.”",
+            "",
+            "**Weak:** “I care about security.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu: giảm rủi ro mà không chặn công việc của team (test vẫn chạy, dữ liệu vẫn giống thật)",
+            "- Ràng buộc: compliance, nhiều team dùng chung, cần sự đồng ý của security hay quản lý",
+            "",
+            "**Mạnh:** “The goal was no real personal data outside production, while keeping the test data realistic enough for QA.”",
+            "",
+            "**Yếu:** “I had to secure the database.”"
+          ],
+          "en": [
+            "- Goal: reduce the risk without blocking the team's work (tests still run, data still realistic)",
+            "- Constraints: compliance, shared by many teams, approval needed from security or management",
+            "",
+            "**Strong:** “The goal was no real personal data outside production, while keeping the test data realistic enough for QA.”",
+            "",
+            "**Weak:** “I had to secure the database.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Đánh giá phạm vi: dữ liệu nào nhạy cảm, nằm ở đâu, ai truy cập được",
+            "2. Chọn cách xử lý: masking, tokenization, xoá, giới hạn quyền; giữ được gì cho test (format, quan hệ giữa các bảng)",
+            "3. Làm cho nó lặp lại được: script hay job chạy mỗi lần refresh dữ liệu, không làm tay một lần rồi thôi",
+            "4. Kiểm chứng: quét lại dữ liệu, test vẫn pass",
+            "5. Thống nhất với các bên: security, QA, các team dùng dữ liệu",
+            "",
+            "**Mạnh:** “I built a masking job that replaced names, emails and phone numbers with consistent fake values, so joins and existing test cases still worked.”",
+            "",
+            "**Yếu:** “I deleted the sensitive columns.”"
+          ],
+          "en": [
+            "1. Assess the scope: which data is sensitive, where it lives, who can reach it",
+            "2. Pick the treatment: masking, tokenisation, deletion, tighter access; what to preserve for testing (formats, relations between tables)",
+            "3. Make it repeatable: a script or job on every data refresh, not a one-off manual fix",
+            "4. Verify: scan the data again, tests still pass",
+            "5. Agree it with everyone involved: security, QA, the teams using the data",
+            "",
+            "**Strong:** “I built a masking job that replaced names, emails and phone numbers with consistent fake values, so joins and existing test cases still worked.”",
+            "",
+            "**Weak:** “I deleted the sensitive columns.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Rủi ro đã giảm thế nào: không còn PII thật trong môi trường nào",
+            "- Tác động lên công việc của team: test vẫn chạy, thời gian refresh",
+            "- Thay đổi lâu dài: quy định, checklist, kiểm tra tự động",
+            "",
+            "**Mạnh:** “Every test refresh is now masked automatically, and a CI scan fails if a new column looks like PII but has no masking rule.”",
+            "",
+            "**Yếu:** “The data is now secure.”"
+          ],
+          "en": [
+            "- How the risk went down: no real PII left in which environments",
+            "- Effect on the team's work: tests still run, refresh time",
+            "- The lasting change: a policy, a checklist, an automated check",
+            "",
+            "**Strong:** “Every test refresh is now masked automatically, and a CI scan fails if a new column looks like PII but has no masking rule.”",
+            "",
+            "**Weak:** “The data is now secure.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you identified a security risk.",
+            "- How do you handle sensitive or personal data in your systems?",
+            "- Tell me about a time you balanced security against developer productivity.",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you make sure the masked data was still useful for testing?",
+            "- Whose approval did you need?",
+            "- What would you do if you found a vulnerability in another team's service?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you identified a security risk.",
+            "- How do you handle sensitive or personal data in your systems?",
+            "- Tell me about a time you balanced security against developer productivity.",
+            "",
+            "Likely follow-ups:",
+            "- How did you make sure the masked data was still useful for testing?",
+            "- Whose approval did you need?",
+            "- What would you do if you found a vulnerability in another team's service?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-learn-fast",
+      "title": { "vi": "Học nhanh một domain mới", "en": "Learning a new domain fast" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một lần bạn phải làm được việc trong một mảng hoàn toàn mới trong thời gian ngắn: nghiệp vụ mới (logistics, thanh toán, kế toán, bảo hiểm), công nghệ mới (Kafka, Kubernetes, một ngôn ngữ), hay một codebase lớn khi vừa vào công ty.",
+            "- Bạn bắt đầu từ đâu, cần làm được gì, trong bao lâu",
+            "",
+            "Story này cũng đỡ cho câu “sao bạn đổi việc nhiều”: mỗi lần đổi là một lần bạn chứng minh mình vào việc nhanh.",
+            "",
+            "**Mạnh:** “I joined a payments team with no finance background, and three weeks later I had to change how refunds were posted to the ledger.”",
+            "",
+            "**Yếu:** “I'm a fast learner.”"
+          ],
+          "en": [
+            "A time you had to become productive in a completely new area in a short time: a new business domain (logistics, payments, accounting, insurance), a new technology (Kafka, Kubernetes, a language), or a large codebase right after joining.",
+            "- Where you started, what you had to be able to do, by when",
+            "",
+            "This story also supports the “why so many job changes” answer: each move was a time you proved you ramp up fast.",
+            "",
+            "**Strong:** “I joined a payments team with no finance background, and three weeks later I had to change how refunds were posted to the ledger.”",
+            "",
+            "**Weak:** “I'm a fast learner.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu cụ thể: tự giao một tính năng, trực on-call được, review được code của người khác",
+            "- Ràng buộc: thời gian, ít tài liệu, người biết thì bận",
+            "",
+            "**Mạnh:** “I had to be able to change the ledger logic safely on my own, and the only expert was on another team.”",
+            "",
+            "**Yếu:** “I had to learn the system.”"
+          ],
+          "en": [
+            "- A concrete goal: ship a feature alone, take on-call, review other people's code",
+            "- Constraints: time, few docs, the people who knew were busy",
+            "",
+            "**Strong:** “I had to be able to change the ledger logic safely on my own, and the only expert was on another team.”",
+            "",
+            "**Weak:** “I had to learn the system.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Học từ trên xuống: luồng nghiệp vụ chính, dữ liệu chính, thuật ngữ",
+            "2. Học bằng việc thật: nhận ticket nhỏ, đọc code theo một request từ đầu tới cuối, đọc các incident cũ",
+            "3. Hỏi đúng người, đúng cách: chuẩn bị và gom câu hỏi, ghi câu trả lời thành tài liệu",
+            "4. Kiểm tra mình hiểu chưa: vẽ sơ đồ, giải thích lại cho người khác, viết test cho các quy tắc nghiệp vụ",
+            "",
+            "**Mạnh:** “I traced one refund from the API call to the ledger entry, drew the flow, and asked a finance analyst to correct my diagram; that one session fixed three wrong assumptions.”",
+            "",
+            "**Yếu:** “I read all the documentation.”"
+          ],
+          "en": [
+            "1. Learn top-down: the main business flows, the main data, the vocabulary",
+            "2. Learn through real work: take small tickets, read the code along one request end to end, read past incidents",
+            "3. Ask the right people the right way: prepare and batch questions, write the answers down as docs",
+            "4. Test your understanding: draw diagrams, explain it back to someone, write tests for the business rules",
+            "",
+            "**Strong:** “I traced one refund from the API call to the ledger entry, drew the flow, and asked a finance analyst to correct my diagram; that one session fixed three wrong assumptions.”",
+            "",
+            "**Weak:** “I read all the documentation.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Mốc cụ thể: sau bao lâu bạn tự làm được việc gì",
+            "- Thứ bạn để lại cho người sau: tài liệu, sơ đồ, glossary",
+            "- Cách học bạn sẽ dùng lại ở vị trí mới (nối sang câu “why should we hire you”)",
+            "",
+            "**Mạnh:** “Within a month I shipped the refund change, and my flow diagram became part of the team's onboarding.”",
+            "",
+            "**Yếu:** “After some time I understood everything.”"
+          ],
+          "en": [
+            "- A concrete milestone: after how long you could do what on your own",
+            "- What you left for the next person: docs, diagrams, a glossary",
+            "- The learning approach you will reuse in the new role (a bridge to “why should we hire you”)",
+            "",
+            "**Strong:** “Within a month I shipped the refund change, and my flow diagram became part of the team's onboarding.”",
+            "",
+            "**Weak:** “After some time I understood everything.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you had to learn something new quickly.",
+            "- How do you get up to speed on a new codebase or domain?",
+            "- Tell me about a time you worked outside your comfort zone.",
+            "- You don't have experience with X. How would you ramp up?",
+            "",
+            "Follow-up hay gặp:",
+            "- What was the hardest concept to learn?",
+            "- How did you know you understood it well enough?",
+            "- What would your first 30 days here look like?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you had to learn something new quickly.",
+            "- How do you get up to speed on a new codebase or domain?",
+            "- Tell me about a time you worked outside your comfort zone.",
+            "- You don't have experience with X. How would you ramp up?",
+            "",
+            "Likely follow-ups:",
+            "- What was the hardest concept to learn?",
+            "- How did you know you understood it well enough?",
+            "- What would your first 30 days here look like?"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,273 @@
+{
+  "id": "system-design-scaling-caching",
+  "name": { "vi": "Giai đoạn 2 · Scaling và caching", "en": "Phase 2 · Scaling and caching" },
+  "items": [
+    {
+      "id": "system-design-stateless-scaling",
+      "title": { "vi": "Vertical, horizontal scaling và stateless service", "en": "Vertical and horizontal scaling, stateless services" },
+      "priority": "must",
+      "requires": ["system-design-estimation"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "System Design Primer: Horizontal scaling", "url": "https://github.com/donnemartin/system-design-primer#horizontal-scaling" },
+        { "type": "docs", "title": "Kubernetes: Horizontal Pod Autoscaling", "url": "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/" },
+        { "type": "article", "title": "Amazon Builders' Library: Static stability using Availability Zones", "url": "https://aws.amazon.com/builders-library/static-stability-using-availability-zones/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Khi một server không chịu nổi tải có hai hướng: **vertical scaling** (máy to hơn: CPU, RAM, disk) và **horizontal scaling** (thêm máy). Horizontal cho capacity gần như không giới hạn và chịu được một máy chết, nhưng chỉ dễ khi service **stateless**.",
+            "",
+            "Stateless: instance nào cũng xử lý được request nào, vì state (session, upload dở, lock, job đang chạy) nằm ngoài process: DB, cache phân tán, object storage."
+          ],
+          "en": [
+            "When one server cannot take the load there are two directions: **vertical scaling** (a bigger machine: CPU, RAM, disk) and **horizontal scaling** (more machines). Horizontal gives nearly unlimited capacity and survives a machine failure, but it is only easy when the service is **stateless**.",
+            "",
+            "Stateless: any instance can serve any request, because state (sessions, partial uploads, locks, running jobs) lives outside the process: in a DB, a distributed cache, object storage."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Số instance ≈ peak QPS ÷ QPS một instance chịu được ở mức CPU an toàn (~60–70%), cộng dư để chịu mất một instance hoặc một zone.",
+            "- Ví dụ: peak 6 000 QPS, một pod chịu 500 QPS → 12 pod. Trải trên 3 zone và phải sống khi mất một zone: 2 zone còn lại gánh 6 000 → mỗi zone 6 pod → 18 pod.",
+            "- Vertical scaling có trần (máy lớn nhất của cloud) và giá tăng nhanh hơn tuyến tính ở cấu hình cao."
+          ],
+          "en": [
+            "- Instances ≈ peak QPS ÷ QPS one instance handles at a safe CPU level (~60–70%), plus headroom to lose one instance or one zone.",
+            "- Example: peak 6,000 QPS, one pod handles 500 QPS → 12 pods. Spread over 3 zones and required to survive losing one: the 2 remaining zones carry 6,000 → 6 pods per zone → 18 pods.",
+            "- Vertical scaling has a ceiling (the largest cloud machine) and cost grows faster than linearly at the high end."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "client → LB → [app-1] [app-2] [app-3]      giống hệt nhau, không giữ state",
+            "                  │       │       │",
+            "                  └── Redis (session, rate limit) ── DB (primary + replica)",
+            "                  └── object storage (file)",
+            "```",
+            "- Đưa state ra ngoài: session vào Redis hoặc JWT; file vào object storage; job theo lịch qua scheduler có lock; cache cục bộ chỉ là bản sao có thể mất.",
+            "- Autoscaling theo metric gần với tải thật: CPU, số request đang xử lý, consumer lag; có cooldown để không dao động lên xuống."
+          ],
+          "en": [
+            "```text",
+            "client → LB → [app-1] [app-2] [app-3]      identical, hold no state",
+            "                  │       │       │",
+            "                  └── Redis (sessions, rate limits) ── DB (primary + replica)",
+            "                  └── object storage (files)",
+            "```",
+            "- Move state out: sessions into Redis or a JWT; files into object storage; scheduled jobs through a scheduler with a lock; a local cache is only a copy that may be lost.",
+            "- Autoscale on a metric close to real load: CPU, in-flight requests, consumer lag; with a cooldown so it does not oscillate."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Sticky session** (LB gắn user vào một instance) che giấu state trong process: instance chết là mất session, scale-in làm rớt user, tải lệch.",
+            "- **Bottleneck dời đi chỗ khác**: thêm pod làm tăng connection tới DB. 50 pod × pool 20 = 1 000 connection, vượt `max_connections` mặc định của Postgres; cần PgBouncer hoặc pool nhỏ hơn.",
+            "- **Warm-up**: instance mới có JIT chưa tối ưu, cache rỗng, pool chưa mở. Readiness chỉ báo sẵn sàng khi đã warm, LB dùng slow start.",
+            "- **State ẩn**: in-memory cache coi như nguồn sự thật, `@Scheduled` chạy ở mọi instance (job chạy N lần), file ghi ra disk local."
+          ],
+          "en": [
+            "- **Sticky sessions** (the LB pins a user to one instance) hide in-process state: an instance dies and sessions are lost, scale-in drops users, load skews.",
+            "- **The bottleneck moves**: more pods means more DB connections. 50 pods × a pool of 20 = 1,000 connections, beyond Postgres's default `max_connections`; use PgBouncer or smaller pools.",
+            "- **Warm-up**: a new instance has unoptimised JIT code, an empty cache, unopened pools. Report ready only once warm; the LB uses slow start.",
+            "- **Hidden state**: an in-memory cache treated as the source of truth, `@Scheduled` running on every instance (a job runs N times), files written to local disk."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Vertical scaling vẫn đúng cho DB quan hệ ở giai đoạn đầu: đơn giản, không phải shard; nhiều hệ thống lớn chạy tốt trên một primary mạnh + read replica.",
+            "- Service stateful (WebSocket gateway, stream processor) vẫn scale ngang được, nhưng cần routing theo key và cơ chế chuyển state khi rebalance.",
+            "- Nhiều instance nhỏ chịu lỗi tốt hơn; ít instance lớn ít overhead hơn (JVM heap, sidecar, connection).",
+            "- **Câu hỏi hay gặp:** “State của service nằm ở đâu, cái gì từng chặn bạn tăng số pod?” Chuẩn bị câu trả lời cho một service bạn đã scale ngang."
+          ],
+          "en": [
+            "- Vertical scaling is still right for a relational DB early on: simple, no sharding; many large systems run well on one strong primary plus read replicas.",
+            "- Stateful services (WebSocket gateways, stream processors) can scale out too, but need key-based routing and a way to move state on rebalance.",
+            "- Many small instances tolerate failure better; few large ones have less overhead (JVM heap, sidecars, connections).",
+            "- **Common question:** “Where does your service keep state, and what stopped you adding pods?” Prepare an answer for a service you scaled out."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-load-balancing",
+      "title": { "vi": "Load balancing: L4, L7 và thuật toán", "en": "Load balancing: L4, L7 and algorithms" },
+      "priority": "must",
+      "requires": ["system-design-stateless-scaling"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "NGINX: Using nginx as HTTP load balancer", "url": "https://nginx.org/en/docs/http/load_balancing.html" },
+        { "type": "book", "title": "Google SRE Book: Load Balancing in the Datacenter", "url": "https://sre.google/sre-book/load-balancing-datacenter/" },
+        { "type": "docs", "title": "Envoy: Supported load balancers", "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/load_balancers" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Load balancer (LB) chia request cho nhiều instance, loại instance hỏng ra khỏi vòng (health check), và là điểm vào cố định (một địa chỉ, TLS termination).",
+            "",
+            "LB có ở nhiều tầng: DNS / GeoDNS chọn region; L4 hoặc L7 LB ở biên; LB nội bộ giữa các service (client-side như gRPC, Kubernetes Service, hoặc service mesh)."
+          ],
+          "en": [
+            "A load balancer (LB) spreads requests over many instances, takes broken instances out of rotation (health checks), and is a stable entry point (one address, TLS termination).",
+            "",
+            "LBs exist at several layers: DNS / GeoDNS picks a region; an L4 or L7 LB at the edge; internal balancing between services (client-side as in gRPC, a Kubernetes Service, or a service mesh)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- L4 LB chuyển connection (TCP/UDP), chịu hàng triệu connection, thêm latency rất nhỏ. L7 LB đọc HTTP nên tốn CPU hơn, thường thêm dưới 1 ms.",
+            "- Health check mỗi 5–10 s, 2–3 lần fail mới loại: một instance chết vẫn nhận request trong 10–30 s. Retry ở client hoặc LB che khoảng này.",
+            "- LB managed (AWS ALB/NLB) tự scale, nhưng có thể cần pre-warm cho spike rất đột ngột."
+          ],
+          "en": [
+            "- An L4 LB forwards connections (TCP/UDP), handles millions of them, adds very little latency. An L7 LB parses HTTP so costs more CPU, usually adding under 1 ms.",
+            "- Health checks every 5–10 s with 2–3 failures to eject: a dead instance still gets traffic for 10–30 s. Client or LB retries cover that window.",
+            "- Managed LBs (AWS ALB/NLB) scale themselves, but may need pre-warming for very sudden spikes."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| | L4 | L7 |",
+            "| --- | --- | --- |",
+            "| Nhìn thấy | IP, port, TCP | HTTP: path, header, cookie |",
+            "| Làm được | chuyển connection, rất nhanh | route theo path, TLS termination, retry, rate limit, canary theo header |",
+            "| Ví dụ | AWS NLB, LVS, Maglev | NGINX, HAProxy, Envoy, AWS ALB |",
+            "",
+            "Thuật toán:",
+            "- **Round robin / weighted round robin**: đơn giản, ổn khi request đồng đều.",
+            "- **Least connections / least outstanding requests**: tốt khi thời gian xử lý lệch nhau.",
+            "- **Power of two choices**: chọn ngẫu nhiên 2 backend, lấy cái ít tải hơn; gần tối ưu mà không cần trạng thái toàn cục.",
+            "- **Consistent hashing / ring hash**: cùng key về cùng backend (cache cục bộ, session, stateful)."
+          ],
+          "en": [
+            "| | L4 | L7 |",
+            "| --- | --- | --- |",
+            "| Sees | IP, port, TCP | HTTP: path, headers, cookies |",
+            "| Can do | forward connections, very fast | path routing, TLS termination, retries, rate limits, header-based canaries |",
+            "| Examples | AWS NLB, LVS, Maglev | NGINX, HAProxy, Envoy, AWS ALB |",
+            "",
+            "Algorithms:",
+            "- **Round robin / weighted round robin**: simple, fine when requests are uniform.",
+            "- **Least connections / least outstanding requests**: better when processing time varies.",
+            "- **Power of two choices**: pick 2 backends at random, take the less loaded; near optimal with no global state.",
+            "- **Consistent hashing / ring hash**: the same key goes to the same backend (local caches, sessions, stateful work)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **LB là single point of failure** nếu chỉ có một: chạy cặp active-passive (VRRP/keepalived) hoặc dùng LB managed nhiều zone.",
+            "- **Connection dài** (HTTP/2, gRPC, WebSocket): L4 chia theo connection nên mọi request của một client dồn vào một backend. Cần L7 hoặc client-side LB chia theo request.",
+            "- **Health check nông** (`/health` trả 200 khi process còn sống) không bắt được DB chết; **health check sâu** (gọi dependency) thì một dependency chậm làm **mọi** instance bị loại cùng lúc. Thường: liveness nông, readiness chỉ kiểm tra những gì instance cần để phục vụ.",
+            "- **Instance mới bị dồn tải**: least-connections đổ hết request mới vào instance vừa lên (đang lạnh). Dùng slow start."
+          ],
+          "en": [
+            "- **The LB is a single point of failure** if there is only one: run an active-passive pair (VRRP/keepalived) or a managed multi-zone LB.",
+            "- **Long-lived connections** (HTTP/2, gRPC, WebSocket): L4 balances per connection, so all requests of one client land on one backend. Use L7 or client-side balancing per request.",
+            "- **Shallow health checks** (`/health` returns 200 while the process lives) miss a dead DB; **deep health checks** (calling dependencies) mean one slow dependency ejects **every** instance at once. Usually: shallow liveness, readiness checking only what the instance needs to serve.",
+            "- **New instances get flooded**: least-connections sends all new requests to the instance that just started (still cold). Use slow start."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- L7 linh hoạt nhưng là thêm một hop phải vận hành; terminate TLS ở LB thì traffic nội bộ cần mTLS nếu yêu cầu bảo mật cao.",
+            "- DNS load balancing rẻ nhưng đổi chậm (TTL, client giữ cache DNS lâu hơn TTL).",
+            "- Client-side LB bỏ được một hop nhưng mỗi ngôn ngữ cần thư viện; service mesh gom logic vào sidecar, đổi lại thêm latency và độ phức tạp vận hành."
+          ],
+          "en": [
+            "- L7 is flexible but is one more hop to operate; terminating TLS at the LB means internal traffic needs mTLS when security requirements are high.",
+            "- DNS load balancing is cheap but slow to change (TTL, clients caching DNS longer than the TTL).",
+            "- Client-side balancing removes a hop but needs a library per language; a service mesh moves the logic into sidecars, at the cost of latency and operational complexity."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-caching",
+      "title": { "vi": "Caching: pattern, invalidation, stampede, hot key", "en": "Caching: patterns, invalidation, stampedes, hot keys" },
+      "priority": "must",
+      "requires": ["system-design-stateless-scaling"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Amazon Builders' Library: Caching challenges and strategies", "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" },
+        { "type": "docs", "title": "Azure Architecture Center: Cache-Aside pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside" },
+        { "type": "article", "title": "Scaling Memcache at Facebook (NSDI '13)", "url": "https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala" },
+        { "type": "docs", "title": "Redis: Key eviction", "url": "https://redis.io/docs/latest/develop/reference/eviction/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Cache giữ bản sao dữ liệu gần nơi dùng để giảm latency và giảm tải cho nguồn (DB, service khác). Đáng dùng khi read nhiều hơn write, phần dữ liệu nóng nhỏ (truy cập lệch, kiểu Zipf), và chấp nhận đọc dữ liệu cũ trong một khoảng.",
+            "",
+            "Các tầng: browser / CDN → API gateway → cache trong process (Caffeine) → cache phân tán (Redis, Memcached) → buffer pool của DB."
+          ],
+          "en": [
+            "A cache keeps a copy of data close to where it is used to cut latency and load on the source (a DB, another service). Worth it when reads outnumber writes, the hot set is small (skewed, Zipf-like access), and stale reads are acceptable for a while.",
+            "",
+            "Layers: browser / CDN → API gateway → in-process cache (Caffeine) → distributed cache (Redis, Memcached) → the DB's buffer pool."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Hit rate quyết định giá trị: latency trung bình = hit × t_cache + (1 − hit) × t_db. Hit 95%, Redis 1 ms, DB 20 ms → 0.95 + 1.0 = 1.95 ms; DB chỉ nhận 5% lượt đọc, tải giảm 20×.",
+            "- Kích thước = working set (dữ liệu được đọc trong cửa sổ TTL) × kích thước entry × overhead (Redis ~1.5–2×).",
+            "- Một node Redis: vài chục GB RAM, ~100k op/s; hết chỗ thì Redis Cluster chia key theo 16 384 hash slot."
+          ],
+          "en": [
+            "- Hit rate decides the value: average latency = hit × t_cache + (1 − hit) × t_db. 95% hits, Redis 1 ms, DB 20 ms → 0.95 + 1.0 = 1.95 ms; the DB sees only 5% of reads, a 20× load cut.",
+            "- Size = working set (data read within the TTL window) × entry size × overhead (Redis ~1.5–2×).",
+            "- One Redis node: tens of GB of RAM, ~100k ops/s; beyond that, Redis Cluster splits keys over 16,384 hash slots."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **Cache-aside** (phổ biến nhất): đọc cache; miss thì đọc DB rồi ghi vào cache với TTL. Ghi: cập nhật DB rồi **xoá** key (không set lại giá trị).",
+            "- **Read-through / write-through**: cache tự đọc và ghi DB; write-through ghi đồng bộ cả hai, cache luôn mới nhưng write chậm hơn.",
+            "- **Write-behind (write-back)**: ghi vào cache, flush xuống DB bất đồng bộ; write nhanh nhưng mất dữ liệu nếu cache chết trước khi flush.",
+            "- **Refresh-ahead**: làm mới key nóng trước khi hết TTL.",
+            "",
+            "Eviction khi đầy: LRU hoặc LFU (`allkeys-lru`, `allkeys-lfu`). Mọi key có TTL, kèm jitter để không hết hạn cùng lúc."
+          ],
+          "en": [
+            "- **Cache-aside** (most common): read the cache; on a miss read the DB and put the value in the cache with a TTL. On write: update the DB, then **delete** the key (do not set the new value).",
+            "- **Read-through / write-through**: the cache reads and writes the DB itself; write-through writes both synchronously, so the cache is always fresh but writes are slower.",
+            "- **Write-behind (write-back)**: write to the cache, flush to the DB asynchronously; fast writes, but data is lost if the cache dies before flushing.",
+            "- **Refresh-ahead**: refresh hot keys before their TTL expires.",
+            "",
+            "Eviction when full: LRU or LFU (`allkeys-lru`, `allkeys-lfu`). Every key gets a TTL, with jitter so they do not all expire at once."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Invalidation race**: A đọc miss, lấy giá trị cũ từ DB; B cập nhật DB và xoá key; A ghi giá trị cũ vào cache → cache sai tới hết TTL. Giảm bằng TTL ngắn, xoá lần hai sau một khoảng trễ, hoặc lease / version như Memcache của Facebook.",
+            "- **Stampede (thundering herd)**: key nóng hết hạn, hàng nghìn request cùng miss và cùng đánh DB. Chặn bằng request coalescing (single-flight, lock theo key: chỉ một request đi DB), stale-while-revalidate, hoặc probabilistic early expiration.",
+            "- **Hot key**: một key nhận phần lớn traffic, dồn vào một node Redis. Giải: cache cục bộ trong process với TTL ngắn, nhân bản key (`key#1..#N`, đọc ngẫu nhiên một bản), hoặc đọc từ replica.",
+            "- **Cache penetration**: truy vấn key không tồn tại luôn miss và đi DB. Cache giá trị rỗng với TTL ngắn, hoặc Bloom filter.",
+            "- **Cold cache** sau restart hay mất cụm: DB nhận toàn bộ tải. Cần warm-up, hoặc giới hạn tải tới DB; đừng để DB chỉ sống được nhờ cache mà không có kế hoạch."
+          ],
+          "en": [
+            "- **Invalidation race**: A misses and reads the old value from the DB; B updates the DB and deletes the key; A writes the old value into the cache → wrong until the TTL. Mitigate with short TTLs, a delayed second delete, or leases / versions as in Facebook's Memcache.",
+            "- **Stampede (thundering herd)**: a hot key expires and thousands of requests miss and hit the DB together. Stop it with request coalescing (single-flight, a per-key lock: one request goes to the DB), stale-while-revalidate, or probabilistic early expiration.",
+            "- **Hot key**: one key takes most of the traffic and lands on one Redis node. Fix with a short-TTL in-process cache, key replication (`key#1..#N`, read a random copy), or reading from replicas.",
+            "- **Cache penetration**: lookups for keys that do not exist always miss and reach the DB. Cache empty results with a short TTL, or use a Bloom filter.",
+            "- **Cold cache** after a restart or cluster loss: the DB takes the full load. Warm up, or limit load to the DB; do not let the DB survive only thanks to the cache without a plan."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Không cache khi dữ liệu phải luôn mới (số dư khi trừ tiền), write nhiều hơn read, hoặc hit rate thấp (truy cập trải đều).",
+            "- Cache là bản sao thứ hai, kéo theo bug consistency. Thử trước: index đúng, read replica, materialized view.",
+            "- Cache cục bộ nhanh nhất (ns, không qua mạng) nhưng N instance có N bản khác nhau; cache phân tán nhất quán hơn giữa các instance, tốn một network hop.",
+            "- **Câu hỏi hay gặp:** “Ghi DB rồi xoá cache, hay xoá cache rồi ghi DB?” Ghi DB rồi xoá; giải thích race còn lại và cách giảm."
+          ],
+          "en": [
+            "- Do not cache data that must always be fresh (a balance being debited), write-heavy data, or data with a low hit rate (uniform access).",
+            "- A cache is a second copy and brings consistency bugs. Try first: the right index, read replicas, a materialized view.",
+            "- A local cache is fastest (ns, no network) but N instances hold N different copies; a distributed cache is more consistent across instances and costs a network hop.",
+            "- **Common question:** “Write the DB then delete the cache, or delete the cache then write the DB?” Write the DB, then delete; explain the remaining race and how to shrink it."
+          ]
+        }
+      }
+    }
+  ]
+}

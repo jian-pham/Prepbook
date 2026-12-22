@@ -1,0 +1,559 @@
+{
+  "id": "system-design-distributed-patterns",
+  "name": { "vi": "Giai đoạn 5 · Distributed patterns và reliability", "en": "Phase 5 · Distributed patterns and reliability" },
+  "items": [
+    {
+      "id": "system-design-distributed-transactions",
+      "title": { "vi": "Distributed transaction: 2PC và Saga", "en": "Distributed transactions: 2PC and Saga" },
+      "priority": "must",
+      "requires": ["system-design-outbox-inbox", "system-design-consistency-cap"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "Microservices.io: Saga pattern", "url": "https://microservices.io/patterns/data/saga.html" },
+        { "type": "article", "title": "Patterns of Distributed Systems: Two-Phase Commit", "url": "https://martinfowler.com/articles/patterns-of-distributed-systems/two-phase-commit.html" },
+        { "type": "docs", "title": "Azure Architecture Center: Saga design pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/saga" },
+        { "type": "docs", "title": "Azure Architecture Center: Compensating Transaction pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Một nghiệp vụ chạm nhiều service hay nhiều DB (đặt hàng: giữ hàng, trừ tiền, tạo vận đơn) cần “tất cả hoặc không gì cả”. Trong một DB đó là transaction ACID. Qua nhiều DB có hai hướng:",
+            "- **2PC (two-phase commit)**: atomic thật, nhưng blocking và cần mọi bên hỗ trợ.",
+            "- **Saga**: chuỗi transaction local, lỗi ở bước nào thì chạy **compensation** cho các bước trước; eventual consistency."
+          ],
+          "en": [
+            "A business operation touching several services or databases (placing an order: reserve stock, charge, create a shipment) needs “all or nothing”. Inside one DB that is an ACID transaction. Across databases there are two directions:",
+            "- **2PC (two-phase commit)**: truly atomic, but blocking and every participant must support it.",
+            "- **Saga**: a chain of local transactions; when a step fails, **compensations** undo the earlier steps; eventually consistent."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 2PC: ít nhất 2 round trip tới mọi participant cộng fsync ở mỗi bước, lock giữ suốt hai pha. Một participant chậm làm cả giao dịch chậm; availability ≈ tích availability các participant (3 bên 99.9% → ~99.7%).",
+            "- Saga: mỗi bước là một transaction ngắn, lock giải phóng ngay; cả saga có thể mất giây tới phút (chờ message, chờ bên thứ ba)."
+          ],
+          "en": [
+            "- 2PC: at least 2 round trips to every participant plus fsyncs, with locks held through both phases. One slow participant slows the whole transaction; availability ≈ the product of participants' availability (three at 99.9% → ~99.7%).",
+            "- Saga: each step is a short transaction that releases locks immediately; the whole saga may take seconds to minutes (waiting for messages, for third parties)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **2PC**: coordinator gửi `PREPARE`; mỗi participant ghi đủ để chắc chắn commit được, giữ lock, trả YES hoặc NO. Tất cả YES → `COMMIT`; có NO → `ROLLBACK`.",
+            "- **Saga**: T1 → T2 → T3; T3 lỗi → chạy C2 rồi C1. Compensation là thao tác nghiệp vụ (hoàn tiền, trả hàng về kho), không phải rollback.",
+            "```text",
+            "Orchestration                              Choreography",
+            "orchestrator ──► inventory.reserve         order ──OrderCreated──► inventory",
+            "     ◄── reserved                          inventory ──StockReserved──► payment",
+            "     ──► payment.charge                    payment ──PaymentCharged──► shipping",
+            "     ◄── failed                            payment ──PaymentFailed──► inventory (release)",
+            "     ──► inventory.release",
+            "```",
+            "- **Orchestration**: một orchestrator (state machine lưu trong DB, hoặc Temporal, Camunda) gọi từng bước. Dễ thấy luồng, dễ thêm timeout, logic ở một chỗ.",
+            "- **Choreography**: mỗi service nghe event và phát event tiếp theo. Không có trung tâm, nhưng luồng bị rải ra, khó theo dõi khi quá 3–4 bước."
+          ],
+          "en": [
+            "- **2PC**: the coordinator sends `PREPARE`; each participant persists enough to be sure it can commit, holds its locks, answers YES or NO. All YES → `COMMIT`; any NO → `ROLLBACK`.",
+            "- **Saga**: T1 → T2 → T3; T3 fails → run C2, then C1. A compensation is a business operation (refund, return stock), not a rollback.",
+            "```text",
+            "Orchestration                              Choreography",
+            "orchestrator ──► inventory.reserve         order ──OrderCreated──► inventory",
+            "     ◄── reserved                          inventory ──StockReserved──► payment",
+            "     ──► payment.charge                    payment ──PaymentCharged──► shipping",
+            "     ◄── failed                            payment ──PaymentFailed──► inventory (release)",
+            "     ──► inventory.release",
+            "```",
+            "- **Orchestration**: an orchestrator (a state machine stored in a DB, or Temporal, Camunda) calls each step. The flow is visible, timeouts are easy, the logic lives in one place.",
+            "- **Choreography**: each service reacts to events and emits the next. No central component, but the flow is scattered and hard to follow beyond 3–4 steps."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **2PC bị chặn (blocking)**: coordinator chết sau khi participant đã PREPARE → participant giữ lock và không tự quyết commit hay rollback được, tới khi coordinator hồi phục. Thêm nữa Kafka, REST API, Redis không tham gia XA được. Vì vậy microservice tránh 2PC.",
+            "- **Saga thiếu isolation**: trạng thái trung gian lộ ra ngoài (hàng đã giữ, tiền chưa trừ). Biện pháp: semantic lock (trạng thái `PENDING`), cập nhật giao hoán, đọc lại giá trị trước khi ghi, đặt bước dễ lỗi lên trước và bước không hoàn tác được sau **pivot transaction**.",
+            "- **Mọi bước và compensation phải idempotent và retry được** vì message có thể tới hai lần. Compensation không được thất bại vĩnh viễn: retry tới khi được, hoặc chuyển cho người xử lý.",
+            "- **Gửi lệnh và event của mỗi bước qua Outbox** để không mất bước nào.",
+            "- **Timeout với bên thứ ba** (cổng thanh toán): trạng thái `UNKNOWN` cần hỏi lại hoặc đối soát, không compensate mù."
+          ],
+          "en": [
+            "- **2PC blocks**: if the coordinator dies after participants have PREPARED, they hold their locks and cannot decide commit or rollback on their own until it recovers. Also, Kafka, REST APIs and Redis cannot join XA. That is why microservices avoid 2PC.",
+            "- **Sagas lack isolation**: intermediate states are visible (stock reserved, money not yet taken). Countermeasures: semantic locks (a `PENDING` state), commutative updates, re-reading values before writing, putting failure-prone steps first and non-reversible steps after the **pivot transaction**.",
+            "- **Every step and compensation must be idempotent and retryable**, since messages can arrive twice. A compensation may not fail permanently: retry until it succeeds, or hand it to a human.",
+            "- **Send each step's commands and events through an Outbox** so no step is lost.",
+            "- **Timeouts with third parties** (payment gateways): an `UNKNOWN` state must be queried or reconciled, never blindly compensated."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- 2PC chấp nhận được khi mọi participant là DB hỗ trợ XA trong cùng hạ tầng, ít participant và latency thấp; hoặc khi dùng DB phân tán đã giải quyết bên trong (Spanner, CockroachDB).",
+            "- Tốt nhất là tránh cả hai: vẽ lại ranh giới service để dữ liệu cần atomic nằm trong **một** DB. Saga là cái giá của việc tách dữ liệu.",
+            "- Orchestration khi luồng dài, nhiều nhánh, cần audit; choreography khi chỉ 2–3 bước đơn giản."
+          ],
+          "en": [
+            "- 2PC is acceptable when every participant is an XA-capable DB in the same infrastructure, with few participants and low latency; or inside a distributed DB that solves it internally (Spanner, CockroachDB).",
+            "- Best is to need neither: redraw service boundaries so data that must change atomically lives in **one** DB. A Saga is the price of splitting data.",
+            "- Orchestration for long, branching flows that need an audit trail; choreography for 2–3 simple steps."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-distributed-locks",
+      "title": { "vi": "Distributed lock, lease, fencing token và leader election", "en": "Distributed locks, leases, fencing tokens and leader election" },
+      "priority": "must",
+      "requires": ["system-design-consensus"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Redis: Distributed locks with Redis", "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/" },
+        { "type": "article", "title": "Martin Kleppmann: How to do distributed locking", "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html" },
+        { "type": "article", "title": "Amazon Builders' Library: Leader election in distributed systems", "url": "https://aws.amazon.com/builders-library/leader-election-in-distributed-systems/" },
+        { "type": "docs", "title": "etcd: API reference, concurrency (Lock and Election)", "url": "https://etcd.io/docs/v3.5/dev-guide/api_concurrency_reference_v3/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Distributed lock đảm bảo tại một thời điểm chỉ một process (trong nhiều instance) làm một việc: chạy job theo lịch, xử lý một tài khoản, refresh một token dùng chung. **Leader election** là lock dài hạn: một instance làm leader, các instance khác chờ.",
+            "",
+            "Hỏi trước: lock để làm gì?",
+            "- **Efficiency**: chạy trùng chỉ tốn công (gửi một báo cáo hai lần).",
+            "- **Correctness**: chạy trùng làm hỏng dữ liệu (trừ tiền hai lần). Cần lock có đảm bảo **và** fencing."
+          ],
+          "en": [
+            "A distributed lock ensures that only one process (among many instances) does something at a time: running a scheduled job, processing one account, refreshing a shared token. **Leader election** is a long-lived lock: one instance leads, the others wait.",
+            "",
+            "Ask first: what is the lock for?",
+            "- **Efficiency**: running twice only wastes work (one report sent twice).",
+            "- **Correctness**: running twice corrupts data (charging twice). That needs a lock with guarantees **and** fencing."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Lock luôn là **lease** có TTL để process chết không giữ lock mãi. TTL lớn hơn thời gian làm việc + GC pause + clock drift; gia hạn (heartbeat) khoảng mỗi TTL/3.",
+            "- Lấy lock Redis: một round trip (~1 ms). etcd / ZooKeeper: một lần ghi quorum (vài ms)."
+          ],
+          "en": [
+            "- A lock is always a **lease** with a TTL, so a dead process cannot hold it forever. TTL > work duration + GC pauses + clock drift; renew (heartbeat) about every TTL/3.",
+            "- Acquiring a Redis lock: one round trip (~1 ms). etcd / ZooKeeper: one quorum write (a few ms)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **Redis một node**: `SET lock:job42 <token ngẫu nhiên> NX PX 30000`. Giải phóng bằng Lua script: chỉ `DEL` khi giá trị vẫn là token của mình, để không xoá lock của người khác sau khi lock của mình đã hết hạn.",
+            "- **Redlock**: lấy lock trên đa số trong N Redis master độc lập (thường N = 5), tính phần thời gian còn hiệu lực.",
+            "- **etcd / ZooKeeper**: lock là key gắn lease hay ephemeral node; consensus nên không split brain; revision / zxid tăng dần dùng làm fencing token.",
+            "- **DB**: `pg_try_advisory_lock(key)`, row lock `SELECT … FOR UPDATE SKIP LOCKED`, hoặc bảng `shedlock(name, lock_until, locked_by)` như ShedLock.",
+            "```text",
+            "Fencing token",
+            "client A: lấy lock, token 33 ── GC pause 40 s ──(lease hết hạn)── ghi kèm token 33 ✗ bị từ chối",
+            "client B:                lease hết hạn → lấy lock, token 34 ── ghi kèm token 34 ✓",
+            "storage: chỉ nhận write có token ≥ token lớn nhất đã thấy",
+            "```"
+          ],
+          "en": [
+            "- **Single Redis node**: `SET lock:job42 <random token> NX PX 30000`. Release with a Lua script that `DEL`s only if the value is still your token, so you never delete someone else's lock after yours expired.",
+            "- **Redlock**: acquire on a majority of N independent Redis masters (usually N = 5), accounting for the remaining validity time.",
+            "- **etcd / ZooKeeper**: the lock is a key bound to a lease or an ephemeral node; consensus means no split brain; the increasing revision / zxid serves as a fencing token.",
+            "- **DB**: `pg_try_advisory_lock(key)`, a row lock with `SELECT … FOR UPDATE SKIP LOCKED`, or a `shedlock(name, lock_until, locked_by)` table as in ShedLock.",
+            "```text",
+            "Fencing token",
+            "client A: lock, token 33 ── GC pause 40 s ──(lease expires)── write with token 33 ✗ rejected",
+            "client B:             lease expired → lock, token 34 ── write with token 34 ✓",
+            "storage: accepts only writes whose token ≥ the highest token seen",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Lock theo thời gian không an toàn một mình**: process bị pause (GC, swap, VM bị dừng) quá thời hạn lease rồi chạy tiếp và ghi như vẫn giữ lock. Chỉ **fencing token** do chính tài nguyên đích kiểm tra mới chặn được.",
+            "- **Redlock** dựa vào giả định thời gian có cận (clock, pause, network delay), nên không đủ cho correctness theo phân tích của Kleppmann (antirez có bài phản biện). Dùng cho efficiency được; correctness thì etcd / ZooKeeper + fencing, hoặc ràng buộc ngay trong DB (unique constraint, optimistic version).",
+            "- **Redis replica async**: master chết ngay sau khi cấp lock, replica lên master không có key → hai client cùng giữ lock.",
+            "- **Leader election cho scheduler**: leader giữ lease và chạy job; mất lease thì phải **dừng ngay** (kiểm tra lại trước mỗi bước có side effect). Job vẫn phải idempotent vì leader cũ có thể đang chạy dở.",
+            "- **Granularity**: một lock toàn cục biến hệ thống thành tuần tự; lock theo key (account, job)."
+          ],
+          "en": [
+            "- **Time-based locks are not safe alone**: a process paused (GC, swapping, a stopped VM) past its lease resumes and writes as if it still held the lock. Only a **fencing token** checked by the target resource stops it.",
+            "- **Redlock** relies on bounded timing assumptions (clocks, pauses, network delay), so per Kleppmann's analysis it is not enough for correctness (antirez wrote a rebuttal). Fine for efficiency; for correctness use etcd / ZooKeeper + fencing, or constraints in the DB itself (unique constraints, optimistic versions).",
+            "- **Async Redis replicas**: the master dies right after granting a lock, the promoted replica lacks the key → two clients hold the lock.",
+            "- **Leader election for schedulers**: the leader holds a lease and runs jobs; on losing the lease it must **stop immediately** (re-check before every side-effecting step). Jobs must still be idempotent because the old leader may be mid-run.",
+            "- **Granularity**: one global lock serialises the whole system; lock per key (account, job)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Tránh lock khi có cách khác: partition theo key (Kafka: mỗi partition một consumer → tuần tự tự nhiên), optimistic concurrency (`version`), unique constraint, queue bằng `SKIP LOCKED`.",
+            "- Redis lock: đơn giản, nhanh, hợp chống chạy trùng (efficiency). etcd / ZooKeeper: đúng hơn, thêm hạ tầng. DB lock: có sẵn, đúng khi tài nguyên cần bảo vệ cũng nằm trong DB đó.",
+            "- **Kể từ kinh nghiệm:** nếu từng chặn job chạy trùng giữa nhiều instance, chuẩn bị trả lời: TTL bao nhiêu, job dài hơn TTL thì sao, instance bị pause thì sao, có fencing không và nếu không thì vì sao vẫn chấp nhận được."
+          ],
+          "en": [
+            "- Avoid locks when something else works: partition by key (Kafka: one consumer per partition → natural serialisation), optimistic concurrency (`version`), unique constraints, a `SKIP LOCKED` queue.",
+            "- Redis locks: simple, fast, fine against duplicate runs (efficiency). etcd / ZooKeeper: more correct, more infrastructure. DB locks: already there, correct when the protected resource lives in that same DB.",
+            "- **Tell it from experience:** if you prevented duplicate job runs across instances, be ready for: what TTL, what if the job outlives the TTL, what if an instance is paused, is there fencing, and if not, why that is acceptable."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-unique-ids-clocks",
+      "title": { "vi": "Unique ID (Snowflake, UUIDv7) và clock skew", "en": "Unique IDs (Snowflake, UUIDv7) and clock skew" },
+      "priority": "important",
+      "requires": ["system-design-sharding"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Twitter Snowflake (archived source, 2010)", "url": "https://github.com/twitter-archive/snowflake/tree/snowflake-2010" },
+        { "type": "docs", "title": "RFC 9562: Universally Unique IDentifiers (UUIDv7)", "url": "https://datatracker.ietf.org/doc/html/rfc9562" },
+        { "type": "article", "title": "Leslie Lamport: Time, Clocks, and the Ordering of Events in a Distributed System", "url": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf" },
+        { "type": "article", "title": "Patterns of Distributed Systems: Hybrid Clock", "url": "https://martinfowler.com/articles/patterns-of-distributed-systems/hybrid-clock.html" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Hệ phân tán cần id duy nhất mà không có một DB sequence trung tâm (bottleneck, single point of failure). Thường còn muốn id **sắp theo thời gian** (insert tuần tự vào B-tree, phân trang theo id) và gọn (64 bit).",
+            "",
+            "Đồng hồ các máy lệch nhau (clock skew) và có thể nhảy lùi khi NTP chỉnh: đừng dùng timestamp của máy để quyết định thứ tự sự kiện giữa nhiều máy."
+          ],
+          "en": [
+            "Distributed systems need unique ids without a central DB sequence (a bottleneck and single point of failure). Usually they should also be **time-ordered** (sequential B-tree inserts, paging by id) and compact (64 bits).",
+            "",
+            "Machine clocks drift apart (clock skew) and can jump backwards when NTP corrects them: never use a machine's timestamp to order events across machines."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- **Snowflake 64 bit**: 1 bit dấu + 41 bit millisecond (~69 năm) + 10 bit worker id (1 024 worker) + 12 bit sequence (4 096 id mỗi ms mỗi worker ≈ 4M id/s).",
+            "- **UUIDv4**: 122 bit ngẫu nhiên, gần như không trùng, nhưng 128 bit và ngẫu nhiên nên insert rải khắp B-tree (page split, cache kém).",
+            "- **UUIDv7** (RFC 9562): 48 bit Unix millisecond ở đầu, phần sau ngẫu nhiên → sắp theo thời gian, không cần phối hợp.",
+            "- Clock skew giữa các máy dùng NTP thường vài ms, nhưng có thể lớn hơn nhiều khi NTP hỏng."
+          ],
+          "en": [
+            "- **Snowflake, 64 bits**: 1 sign bit + 41 bits of milliseconds (~69 years) + 10 bits of worker id (1,024 workers) + 12 bits of sequence (4,096 ids per ms per worker ≈ 4M ids/s).",
+            "- **UUIDv4**: 122 random bits, practically collision-free, but 128 bits and random, so inserts scatter across the B-tree (page splits, poor caching).",
+            "- **UUIDv7** (RFC 9562): a 48-bit Unix millisecond timestamp first, random bits after → time-ordered with no coordination.",
+            "- Skew between NTP-synced machines is usually a few ms, but can be far larger when NTP breaks."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| Cách | Ưu | Nhược |",
+            "| --- | --- | --- |",
+            "| DB sequence / identity | đơn giản, liên tục | bottleneck, lộ số lượng, khó khi shard |",
+            "| Cấp dải (mỗi node lấy 1 000 id một lần) | nhanh, gần liên tục | mất phần còn lại của dải khi node chết |",
+            "| UUIDv4 | không cần phối hợp | 128 bit, không theo thời gian |",
+            "| UUIDv7 / ULID | theo thời gian, không cần phối hợp | 128 bit |",
+            "| Snowflake | 64 bit, theo thời gian, nhanh | cần cấp worker id, phụ thuộc clock |",
+            "",
+            "```text",
+            "| 0 | 41 bit timestamp (ms từ epoch riêng) | 10 bit worker id | 12 bit sequence |",
+            "```"
+          ],
+          "en": [
+            "| Approach | Pros | Cons |",
+            "| --- | --- | --- |",
+            "| DB sequence / identity | simple, gapless-ish | bottleneck, leaks volume, awkward when sharded |",
+            "| Range allocation (each node takes 1,000 ids at a time) | fast, nearly sequential | the rest of a range is lost when a node dies |",
+            "| UUIDv4 | no coordination | 128 bits, not time-ordered |",
+            "| UUIDv7 / ULID | time-ordered, no coordination | 128 bits |",
+            "| Snowflake | 64 bits, time-ordered, fast | worker ids must be assigned, depends on the clock |",
+            "",
+            "```text",
+            "| 0 | 41-bit timestamp (ms since a custom epoch) | 10-bit worker id | 12-bit sequence |",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Clock nhảy lùi** làm Snowflake sinh id trùng hoặc lùi: thấy `now < last_ts` thì chờ hoặc từ chối.",
+            "- **Cấp worker id**: cấu hình tĩnh dễ trùng khi autoscale; lấy từ ZooKeeper / etcd, hoặc từ ordinal của StatefulSet.",
+            "- **Thứ tự sự kiện không dựa vào wall clock**: Lamport clock (counter tăng, lấy max khi nhận message) cho thứ tự nhân quả; vector clock phát hiện ghi đồng thời; hybrid logical clock gần giờ thật mà vẫn giữ nhân quả (CockroachDB); Spanner dùng TrueTime (khoảng sai số có cận) và commit wait.",
+            "- **Last-write-wins theo timestamp máy** làm mất write khi đồng hồ lệch; dùng version hoặc logic merge.",
+            "- **Id lộ thông tin**: id tăng dần lộ số đơn mỗi ngày và cho phép đoán id của người khác (IDOR). Id công khai nên khó đoán, và luôn kiểm tra quyền."
+          ],
+          "en": [
+            "- **Clocks jumping backwards** make Snowflake emit duplicate or decreasing ids: when `now < last_ts`, wait or refuse.",
+            "- **Assigning worker ids**: static config collides under autoscaling; take them from ZooKeeper / etcd or a StatefulSet ordinal.",
+            "- **Order events without wall clocks**: Lamport clocks (a counter, take the max on receive) give causal order; vector clocks detect concurrent writes; hybrid logical clocks stay close to real time while keeping causality (CockroachDB); Spanner uses TrueTime (bounded uncertainty) and commit wait.",
+            "- **Last-write-wins on machine timestamps** loses writes when clocks drift; use versions or merge logic.",
+            "- **Ids leak information**: sequential ids reveal daily order volume and let people guess others' ids (IDOR). Public ids should be hard to guess, and authorization always checked."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Một DB, tải vừa: sequence / identity là đủ, đừng phức tạp hoá.",
+            "- Cần sinh id ở client hoặc offline (mobile): UUIDv7 hoặc ULID.",
+            "- Cần 64 bit và throughput cao (tin nhắn, đơn hàng, bài đăng): Snowflake, chấp nhận vận hành worker id và giám sát clock.",
+            "- Short code công khai (URL shortener): base62 của id đã xáo bit, để không đoán được dãy."
+          ],
+          "en": [
+            "- One DB, moderate load: a sequence / identity column is enough; do not over-engineer.",
+            "- Ids generated on clients or offline (mobile): UUIDv7 or ULID.",
+            "- 64 bits and high throughput (messages, orders, posts): Snowflake, accepting worker-id management and clock monitoring.",
+            "- Public short codes (URL shortener): base62 of a bit-shuffled id, so the sequence cannot be guessed."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-resilience",
+      "title": { "vi": "Timeout, circuit breaker, bulkhead và load shedding", "en": "Timeouts, circuit breakers, bulkheads and load shedding" },
+      "priority": "must",
+      "requires": ["system-design-idempotency-retries"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Martin Fowler: CircuitBreaker", "url": "https://martinfowler.com/bliki/CircuitBreaker.html" },
+        { "type": "docs", "title": "Resilience4j: CircuitBreaker", "url": "https://resilience4j.readme.io/docs/circuitbreaker" },
+        { "type": "docs", "title": "Azure Architecture Center: Bulkhead pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead" },
+        { "type": "book", "title": "Google SRE Book: Addressing Cascading Failures", "url": "https://sre.google/sre-book/addressing-cascading-failures/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Một dependency **chậm** nguy hiểm hơn một dependency chết: thread và connection bị giữ để chờ, pool cạn, service gọi nó cũng chậm theo, rồi lan ngược lên trên (**cascading failure**).",
+            "",
+            "Timeout, circuit breaker, bulkhead, fallback và load shedding giới hạn vùng ảnh hưởng để một phần hỏng không kéo cả hệ thống."
+          ],
+          "en": [
+            "A **slow** dependency is more dangerous than a dead one: threads and connections are held while waiting, pools drain, callers slow down too, and it spreads upwards (**cascading failure**).",
+            "",
+            "Timeouts, circuit breakers, bulkheads, fallbacks and load shedding limit the blast radius so one broken part does not take down everything."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- **Little's law**: số request đang xử lý = throughput × latency. 200 req/s gọi dependency 50 ms → 10 thread bận. Dependency chậm lên 5 s → cần 1 000 thread: pool 200 cạn ngay lập tức.",
+            "- **Timeout** đặt từ latency đo được của dependency (cỡ p99.9 cộng biên nhỏ) và nhỏ hơn phần deadline còn lại của request. Truyền deadline xuống (gRPC deadline) để tầng dưới không làm việc mà tầng trên đã bỏ."
+          ],
+          "en": [
+            "- **Little's law**: in-flight requests = throughput × latency. 200 req/s to a 50 ms dependency → 10 busy threads. If it slows to 5 s → 1,000 threads needed: a pool of 200 is exhausted instantly.",
+            "- **Timeouts** come from the dependency's measured latency (around p99.9 plus a small margin) and must be shorter than the request's remaining deadline. Propagate deadlines (gRPC deadlines) so lower layers stop work the caller has abandoned."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **Timeout** cho mọi lời gọi mạng: connect timeout ngắn (~1 s), read timeout theo SLA. Không có timeout là chờ vô hạn.",
+            "- **Circuit breaker**: đếm lỗi và call chậm trong một sliding window; vượt ngưỡng (ví dụ 50% lỗi trong ít nhất 20 call) thì OPEN: fail fast, không gọi; sau một khoảng thì HALF_OPEN: cho vài call thử.",
+            "```text",
+            "CLOSED    ──(failure rate ≥ ngưỡng)────► OPEN",
+            "OPEN      ──(hết wait duration)────────► HALF_OPEN",
+            "HALF_OPEN ──(các call thử thành công)──► CLOSED",
+            "HALF_OPEN ──(call thử thất bại)────────► OPEN",
+            "```",
+            "- **Bulkhead**: tách tài nguyên theo dependency (thread pool hay semaphore riêng, connection pool riêng). Provider SMS chậm chỉ làm cạn pool của SMS, không kéo theo API thanh toán.",
+            "- **Fallback**: cache cũ, giá trị mặc định, tắt tính năng phụ, hoặc xếp hàng để làm sau. Không phải lúc nào cũng có.",
+            "- Thứ tự mặc định trong Resilience4j: `Retry ( CircuitBreaker ( RateLimiter ( TimeLimiter ( Bulkhead ( call ) ) ) ) )`."
+          ],
+          "en": [
+            "- **Timeouts** on every network call: a short connect timeout (~1 s), a read timeout from the SLA. No timeout means waiting forever.",
+            "- **Circuit breaker**: counts failures and slow calls in a sliding window; above a threshold (e.g. 50% failures over at least 20 calls) it goes OPEN: fail fast, no calls; after a wait it goes HALF_OPEN and lets a few trial calls through.",
+            "```text",
+            "CLOSED    ──(failure rate ≥ threshold)──► OPEN",
+            "OPEN      ──(wait duration elapsed)─────► HALF_OPEN",
+            "HALF_OPEN ──(trial calls succeed)───────► CLOSED",
+            "HALF_OPEN ──(a trial call fails)────────► OPEN",
+            "```",
+            "- **Bulkhead**: separate resources per dependency (own thread pool or semaphore, own connection pool). A slow SMS provider drains only the SMS pool, not the payments API.",
+            "- **Fallback**: stale cache, a default value, disabling a secondary feature, or queueing for later. Not always available.",
+            "- Default order in Resilience4j: `Retry ( CircuitBreaker ( RateLimiter ( TimeLimiter ( Bulkhead ( call ) ) ) ) )`."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Retry bọc ngoài breaker**: khi breaker OPEN, retry nhận lỗi `CallNotPermittedException` ngay; cấu hình để không retry lỗi này, nếu không chỉ tốn thời gian.",
+            "- **Mở nhầm khi traffic thấp** (2 trên 3 call lỗi): đặt `minimumNumberOfCalls`.",
+            "- **Breaker theo từng instance và từng dependency**: 50 pod tự học riêng rằng dependency chết là chấp nhận được; nhưng đừng dùng một breaker chung cho mọi host hay endpoint.",
+            "- **Fallback cũng có thể gây sự cố**: fallback sang DB khi cache chết làm DB sập. AWS khuyên tránh fallback khó kiểm thử, ưu tiên làm đường chính đáng tin hơn.",
+            "- **Load shedding** phía server: từ chối sớm (503, 429) khi quá tải để phục vụ tốt phần còn lại, thay vì phục vụ chậm tất cả; ưu tiên request quan trọng."
+          ],
+          "en": [
+            "- **Retry wrapping the breaker**: when the breaker is OPEN, retries immediately get `CallNotPermittedException`; configure retry to ignore it, otherwise it only wastes time.",
+            "- **False trips at low traffic** (2 of 3 calls failed): set `minimumNumberOfCalls`.",
+            "- **Breakers per instance and per dependency**: 50 pods each learning separately that a dependency is down is fine; but never share one breaker across all hosts or endpoints.",
+            "- **Fallbacks can cause outages**: falling back to the DB when the cache dies takes the DB down. AWS advises avoiding hard-to-test fallbacks and making the primary path more reliable instead.",
+            "- **Load shedding** on the server: reject early (503, 429) when overloaded to serve the rest well, instead of serving everyone slowly; prioritise important requests."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Circuit breaker chỉ có ích khi có việc khác để làm (fallback, hoặc fail fast để giải phóng tài nguyên). Với lời gọi bắt buộc (ghi ledger), đẩy vào queue và retry sau thường đúng hơn.",
+            "- Timeout quá ngắn → lỗi giả và retry nhân tải; quá dài → cạn pool. Đặt từ số đo, xem lại khi dependency thay đổi.",
+            "- Bulkhead tốn tài nguyên (nhiều pool nhỏ, phần dư không dùng chung) để đổi lấy cô lập.",
+            "- **Kể từ kinh nghiệm:** chuẩn bị một sự cố provider bên thứ ba chậm: triệu chứng (pool cạn, p99 tăng), timeout / breaker / retry đã cấu hình thế nào, với con số cụ thể."
+          ],
+          "en": [
+            "- A circuit breaker only helps when there is something else to do (a fallback, or failing fast to free resources). For mandatory calls (writing a ledger), queueing and retrying later is often better.",
+            "- Too short a timeout → false failures and retry amplification; too long → exhausted pools. Set it from measurements and revisit when the dependency changes.",
+            "- Bulkheads spend resources (many small pools, headroom not shared) to buy isolation.",
+            "- **Tell it from experience:** prepare an incident with a slow third-party provider: symptoms (drained pools, rising p99), how timeouts / breakers / retries were configured, with concrete numbers."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-rate-limiting",
+      "title": { "vi": "Thuật toán rate limiting", "en": "Rate limiting algorithms" },
+      "priority": "must",
+      "requires": ["system-design-caching"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Stripe: Scaling your API with rate limiters", "url": "https://stripe.com/blog/rate-limiters" },
+        { "type": "article", "title": "Cloudflare: How we built rate limiting capable of scaling to millions of domains", "url": "https://blog.cloudflare.com/counting-things-a-lot-of-different-things/" },
+        { "type": "article", "title": "Amazon Builders' Library: Fairness in multi-tenant systems", "url": "https://aws.amazon.com/builders-library/fairness-in-multi-tenant-systems/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Rate limiting giới hạn số request của một chủ thể (user, API key, IP, tenant) trong một khoảng thời gian để: bảo vệ hệ thống khỏi quá tải và lạm dụng, chia công bằng giữa các tenant, kiểm soát chi phí gọi bên thứ ba.",
+            "",
+            "Vượt giới hạn thì trả `429 Too Many Requests` kèm `Retry-After`, để client biết khi nào thử lại."
+          ],
+          "en": [
+            "Rate limiting caps the requests of a subject (user, API key, IP, tenant) per time window to protect the system from overload and abuse, share capacity fairly between tenants, and control the cost of third-party calls.",
+            "",
+            "Over the limit, return `429 Too Many Requests` with `Retry-After`, so the client knows when to try again."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Bộ nhớ: token bucket cần 2 số mỗi key (số token, thời điểm nạp cuối): 10M key × ~100 B ≈ 1 GB trong Redis. Sliding window log cần một entry cho **mỗi request**: với limit 1 000 req/phút là quá đắt.",
+            "- Mỗi request thêm một lần gọi Redis (~1 ms trong cùng zone)."
+          ],
+          "en": [
+            "- Memory: a token bucket needs 2 numbers per key (tokens, last refill time): 10M keys × ~100 B ≈ 1 GB in Redis. A sliding window log needs one entry **per request**: far too expensive at a 1,000 req/min limit.",
+            "- Each request adds one Redis call (~1 ms within a zone)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| Thuật toán | Cách làm | Ưu / nhược |",
+            "| --- | --- | --- |",
+            "| Token bucket | bucket chứa tối đa B token, nạp r token/s; mỗi request lấy 1 token | cho burst tới B, trung bình r; phổ biến nhất |",
+            "| Leaky bucket | request vào hàng đợi, ra đều r/s | output đều; burst phải chờ hoặc bị bỏ |",
+            "| Fixed window counter | đếm theo từng phút: `key:12:05` | rẻ; ở biên cửa sổ cho qua tới 2× limit |",
+            "| Sliding window log | lưu timestamp từng request | chính xác; tốn bộ nhớ |",
+            "| Sliding window counter | cửa sổ trước có trọng số + cửa sổ hiện tại | gần chính xác, chỉ 2 counter |",
+            "",
+            "Sliding window counter: `ước lượng = count_trước × (1 − elapsed / window) + count_hiện_tại` (cách Cloudflare dùng)."
+          ],
+          "en": [
+            "| Algorithm | How | Pros / cons |",
+            "| --- | --- | --- |",
+            "| Token bucket | a bucket holds up to B tokens, refilled at r/s; each request takes 1 | bursts up to B, average r; the most common |",
+            "| Leaky bucket | requests enter a queue and leave at a steady r/s | smooth output; bursts wait or are dropped |",
+            "| Fixed window counter | count per minute: `key:12:05` | cheap; up to 2× the limit at window edges |",
+            "| Sliding window log | store each request's timestamp | exact; memory-hungry |",
+            "| Sliding window counter | weighted previous window + current window | nearly exact, only 2 counters |",
+            "",
+            "Sliding window counter: `estimate = previous_count × (1 − elapsed / window) + current_count` (the approach Cloudflare describes)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Biên của fixed window**: limit 100/phút, 100 request lúc 12:00:59 và 100 lúc 12:01:00 → 200 request trong 2 giây.",
+            "- **Race khi đọc rồi ghi counter** từ nhiều instance: dùng thao tác atomic (`INCR` + `EXPIRE`, hoặc Lua script cho token bucket) để kiểm tra và cập nhật trong một bước.",
+            "- **Nhiều tầng**: theo IP ở edge (chặn tấn công), theo API key hay tenant ở gateway (quota), theo tài nguyên đắt trong service.",
+            "- **Concurrency limiter** (số request đang chạy) khác **rate limiter** (số request mỗi giây) và bảo vệ tốt hơn cho endpoint tốn thời gian. Stripe dùng cả hai, cộng load shedder theo mức ưu tiên."
+          ],
+          "en": [
+            "- **Fixed window edges**: limit 100/min, 100 requests at 12:00:59 and 100 at 12:01:00 → 200 requests in 2 seconds.",
+            "- **Read-then-write races** on a counter from many instances: use atomic operations (`INCR` + `EXPIRE`, or a Lua script for a token bucket) to check and update in one step.",
+            "- **Several layers**: per IP at the edge (attacks), per API key or tenant at the gateway (quotas), per expensive resource inside the service.",
+            "- A **concurrency limiter** (in-flight requests) differs from a **rate limiter** (requests per second) and protects slow endpoints better. Stripe uses both, plus priority-based load shedders."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Token bucket khi muốn cho phép burst ngắn; leaky bucket khi phía sau cần tải đều (provider có giới hạn cứng).",
+            "- Chính xác tuyệt đối không đáng tiền: sliding window counter sai số nhỏ mà rẻ.",
+            "- Thiết kế dạng service phân tán (Redis, fail-open, nhiều region) ở case study Rate limiter."
+          ],
+          "en": [
+            "- Token bucket to allow short bursts; leaky bucket when the downstream needs a steady load (a provider with a hard limit).",
+            "- Perfect accuracy is not worth paying for: a sliding window counter has a small error and is cheap.",
+            "- The distributed service design (Redis, fail-open, multiple regions) is in the Rate limiter case study."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-api-gateway",
+      "title": { "vi": "API gateway và service discovery", "en": "API gateways and service discovery" },
+      "priority": "important",
+      "requires": ["system-design-load-balancing"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Microservices.io: API Gateway pattern", "url": "https://microservices.io/patterns/apigateway.html" },
+        { "type": "article", "title": "Microservices.io: Server-side service discovery", "url": "https://microservices.io/patterns/server-side-discovery.html" },
+        { "type": "docs", "title": "Kubernetes: Service", "url": "https://kubernetes.io/docs/concepts/services-networking/service/" },
+        { "type": "docs", "title": "Spring Cloud Gateway reference", "url": "https://docs.spring.io/spring-cloud-gateway/reference/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "- **API gateway**: điểm vào duy nhất cho client bên ngoài: routing tới service, xác thực (JWT), rate limit, TLS, CORS, gom nhiều lời gọi cho một màn hình (BFF), log và trace. Service phía sau không phải lặp lại những việc chung này.",
+            "- **Service discovery**: service tìm địa chỉ của nhau khi instance thay đổi liên tục (autoscale, deploy). **Client-side**: client hỏi registry rồi tự chọn instance (Eureka, Consul). **Server-side**: gọi qua một tên ổn định, LB hoặc DNS chọn instance (Kubernetes Service, AWS ALB)."
+          ],
+          "en": [
+            "- **API gateway**: the single entry point for external clients: routing to services, authentication (JWT), rate limiting, TLS, CORS, aggregating calls for one screen (BFF), logging and tracing. Services behind it do not repeat these shared concerns.",
+            "- **Service discovery**: services find each other while instances keep changing (autoscaling, deploys). **Client-side**: the client asks a registry and picks an instance (Eureka, Consul). **Server-side**: call a stable name and an LB or DNS picks the instance (Kubernetes Service, AWS ALB)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Gateway thêm một hop, thường vài ms. Kiểm tra chữ ký JWT cục bộ gần như miễn phí; gọi introspection tới auth server mỗi request thì thêm một round trip.",
+            "- Gateway nhận **toàn bộ** traffic ngoài: ít nhất 2–3 instance ở nhiều zone, scale như service quan trọng nhất."
+          ],
+          "en": [
+            "- The gateway adds a hop, usually a few ms. Verifying a JWT signature locally is nearly free; calling an introspection endpoint per request adds a round trip.",
+            "- The gateway carries **all** external traffic: at least 2–3 instances across zones, scaled like your most critical service."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "mobile / web ──► API gateway ── /orders/**   ──► order-service    (K8s Service → pods ready)",
+            "                 (TLS, JWT,     /payments/** ──► payment-service",
+            "                  rate limit,   /reports/**  ──► report-service",
+            "                  traceparent)",
+            "```",
+            "- Kubernetes Service có DNS name ổn định (`order-service.prod.svc.cluster.local`) và virtual IP; EndpointSlice chỉ chứa pod **ready**. Đây là server-side discovery có sẵn.",
+            "- Gateway sinh hoặc nhận trace id (`traceparent`) và truyền xuống mọi service."
+          ],
+          "en": [
+            "```text",
+            "mobile / web ──► API gateway ── /orders/**   ──► order-service    (K8s Service → ready pods)",
+            "                 (TLS, JWT,     /payments/** ──► payment-service",
+            "                  rate limits,  /reports/**  ──► report-service",
+            "                  traceparent)",
+            "```",
+            "- A Kubernetes Service has a stable DNS name (`order-service.prod.svc.cluster.local`) and a virtual IP; its EndpointSlices list only **ready** pods. That is server-side discovery out of the box.",
+            "- The gateway creates or accepts a trace id (`traceparent`) and propagates it to every service."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Gateway thành monolith phân tán** nếu chứa logic nghiệp vụ: chỉ giữ việc chung, logic nằm trong service.",
+            "- **Điểm lỗi chung**: một route cấu hình sai làm mọi API sập. Đưa cấu hình gateway qua canary và có rollback.",
+            "- **Registry chứa instance đã chết** (chưa hết TTL heartbeat): client gọi vào instance chết; cần retry sang instance khác và health check.",
+            "- **Timeout lệch nhau**: gateway timeout ngắn hơn service phía sau → gateway trả 504 trong khi service vẫn chạy và có thể thành công; client retry thì làm trùng. Timeout giảm dần theo chiều gọi xuống và thao tác ghi phải idempotent."
+          ],
+          "en": [
+            "- **The gateway becomes a distributed monolith** if it holds business logic: keep only shared concerns there, logic in services.",
+            "- **A shared point of failure**: one misconfigured route takes every API down. Roll gateway config out by canary, with rollback.",
+            "- **Registries listing dead instances** (heartbeat TTL not yet expired): clients call dead instances; retry on another instance and health-check.",
+            "- **Mismatched timeouts**: a gateway timeout shorter than the service's → the gateway returns 504 while the service keeps working and may succeed; a client retry then duplicates it. Timeouts should shrink down the call chain and writes must be idempotent."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Một gateway cho mọi client hay **BFF** (mỗi loại client một gateway): BFF cho payload vừa khít từng client, đổi lại thêm thứ phải bảo trì.",
+            "- Gateway lo traffic north–south; service mesh lo east–west giữa các service (mTLS, retry, traffic shifting). Ít service thì chưa cần mesh.",
+            "- Trong Kubernetes, Eureka hay Consul thường thừa: Service và DNS đã đủ."
+          ],
+          "en": [
+            "- One gateway for all clients or a **BFF** per client type: BFFs give each client an exact payload, at the cost of more to maintain.",
+            "- A gateway handles north–south traffic; a service mesh handles east–west between services (mTLS, retries, traffic shifting). With few services, a mesh is not needed yet.",
+            "- In Kubernetes, Eureka or Consul is usually redundant: Services and DNS are enough."
+          ]
+        }
+      }
+    }
+  ]
+}

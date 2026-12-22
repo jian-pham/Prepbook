@@ -1,0 +1,784 @@
+{
+  "id": "behavioral-technical-stories",
+  "name": { "vi": "Giai đoạn 2 · Story kỹ thuật", "en": "Phase 2 · Technical stories" },
+  "items": [
+    {
+      "id": "behavioral-ownership",
+      "title": { "vi": "Ownership một hệ thống quan trọng", "en": "Owning a critical system" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Amazon Leadership Principles (Ownership)", "url": "https://www.amazon.jobs/content/en/our-workplace/leadership-principles" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Chọn một hệ thống bạn chịu trách nhiệm chính, không chỉ code vài ticket: một event pipeline, service thanh toán, job scheduler, API mà nhiều team gọi.",
+            "- Hệ thống làm gì, ai phụ thuộc vào nó?",
+            "- Quy mô: traffic, số service hay team liên quan (dùng tỷ lệ nếu số là bí mật)",
+            "- Tình trạng lúc bạn nhận: đang chạy ổn, đang có vấn đề, hay mới xây?",
+            "",
+            "**Mạnh:** “I owned the service that published order events to N downstream consumers; if it stalled, billing and notifications stopped.”",
+            "",
+            "**Yếu:** “I worked on the backend of a big project.”"
+          ],
+          "en": [
+            "Pick a system you were primarily responsible for, not one where you closed a few tickets: an event pipeline, a payment service, a job scheduler, an API many teams call.",
+            "- What does it do, and who depends on it?",
+            "- Scale: traffic, number of services or teams involved (use ratios if the numbers are confidential)",
+            "- Its state when you took it over: stable, in trouble, or brand new?",
+            "",
+            "**Strong:** “I owned the service that published order events to N downstream consumers; if it stalled, billing and notifications stopped.”",
+            "",
+            "**Weak:** “I worked on the backend of a big project.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "Nói rõ phần **bạn** sở hữu và vì sao đó là trách nhiệm lớn:",
+            "- Mục tiêu: độ tin cậy, tính đúng (không mất, không trùng message), tốc độ ra tính năng?",
+            "- Ràng buộc: không được downtime, team nhỏ, legacy code, deadline",
+            "- Phần không ai giao nhưng bạn nhận: monitoring, runbook, on-call, tài liệu",
+            "",
+            "**Mạnh:** “My goal was to make sure every event was delivered at least once and processed exactly once in effect, without slowing down the write path.”",
+            "",
+            "**Yếu:** “My task was to maintain the service.”"
+          ],
+          "en": [
+            "Make clear what **you** owned and why it was a big responsibility:",
+            "- Goal: reliability, correctness (no lost or duplicated messages), delivery speed?",
+            "- Constraints: no downtime allowed, a small team, legacy code, a deadline",
+            "- What nobody assigned but you took on: monitoring, runbooks, on-call, docs",
+            "",
+            "**Strong:** “My goal was to make sure every event was delivered at least once and processed exactly once in effect, without slowing down the write path.”",
+            "",
+            "**Weak:** “My task was to maintain the service.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Kể 3–5 quyết định bạn đưa ra, mỗi quyết định kèm lý do:",
+            "1. Bạn tìm ra rủi ro lớn nhất thế nào: dữ liệu, log, metrics, hỏi team dùng nó",
+            "2. Thiết kế bạn chọn và phương án đã loại (ví dụ outbox pattern thay vì ghi DB rồi publish thẳng)",
+            "3. Cách bạn đảm bảo nó chạy đúng: test, idempotency, alert, dashboard",
+            "4. Việc bạn làm để người khác dùng và vận hành được: tài liệu, runbook, chia sẻ cho team",
+            "",
+            "**Mạnh:** “I added an outbox table written in the same transaction as the business change, so a crash between the write and the publish could no longer lose an event.”",
+            "",
+            "**Yếu:** “We used Kafka and it handled everything.”"
+          ],
+          "en": [
+            "Tell 3–5 decisions you made, each with its reason:",
+            "1. How you found the biggest risk: data, logs, metrics, asking the teams that used it",
+            "2. The design you chose and what you ruled out (for example the outbox pattern instead of writing to the DB and then publishing directly)",
+            "3. How you made sure it behaved correctly: tests, idempotency, alerts, dashboards",
+            "4. What you did so others could use and operate it: docs, runbooks, sharing with the team",
+            "",
+            "**Strong:** “I added an outbox table written in the same transaction as the business change, so a crash between the write and the publish could no longer lose an event.”",
+            "",
+            "**Weak:** “We used Kafka and it handled everything.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Before → after: số incident, message mất hay trùng, latency, số lần on-call bị gọi",
+            "- Ai được lợi: team downstream, người dùng, người trực on-call",
+            "- Thứ còn lại sau bạn: tài liệu, alert, pattern mà team khác dùng lại",
+            "- Learning: điều bạn sẽ làm sớm hơn nếu làm lại",
+            "",
+            "**Mạnh:** “Lost or duplicated events in that flow went to zero over the next N months, and two other teams reused the same outbox library.”",
+            "",
+            "**Yếu:** “It worked well and everyone was happy.”"
+          ],
+          "en": [
+            "- Before → after: incidents, lost or duplicated messages, latency, on-call pages",
+            "- Who benefited: downstream teams, users, whoever was on call",
+            "- What stayed after you: docs, alerts, a pattern other teams reused",
+            "- Learning: what you would do earlier if you did it again",
+            "",
+            "**Strong:** “Lost or duplicated events in that flow went to zero over the next N months, and two other teams reused the same outbox library.”",
+            "",
+            "**Weak:** “It worked well and everyone was happy.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a project you owned end to end.",
+            "- What is the most complex system you've worked on?",
+            "- Tell me about a time you took ownership of something outside your responsibilities.",
+            "- What are you most proud of?",
+            "",
+            "Follow-up hay gặp:",
+            "- Draw the architecture. Where could it fail?",
+            "- How did you handle duplicates and ordering?",
+            "- What would break first at ten times the traffic?",
+            "- What did you hand over when you left?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a project you owned end to end.",
+            "- What is the most complex system you've worked on?",
+            "- Tell me about a time you took ownership of something outside your responsibilities.",
+            "- What are you most proud of?",
+            "",
+            "Likely follow-ups:",
+            "- Draw the architecture. Where could it fail?",
+            "- How did you handle duplicates and ordering?",
+            "- What would break first at ten times the traffic?",
+            "- What did you hand over when you left?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-incident",
+      "title": { "vi": "Incident production: phát hiện, xử lý, ngăn lặp lại", "en": "A production incident: detect, mitigate, prevent" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "book", "title": "Google SRE Book: Managing Incidents", "url": "https://sre.google/sre-book/managing-incidents/" },
+        { "type": "book", "title": "Google SRE Book: Postmortem Culture", "url": "https://sre.google/sre-book/postmortem-culture/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một incident thật ở production mà bạn tham gia xử lý: service chậm, lỗi hàng loạt, dữ liệu sai, queue bị dồn, provider bên ngoài sập.",
+            "- Bạn biết bằng cách nào: alert, dashboard, user báo, team khác báo?",
+            "- Ảnh hưởng: bao nhiêu user hay request, kéo dài bao lâu, mất gì",
+            "- Vai trò của bạn: người trực on-call, owner của service, người được gọi vào giúp",
+            "",
+            "**Mạnh:** “At peak hours our order API started timing out for about X% of requests; the alert fired and I was on call.”",
+            "",
+            "**Yếu:** “One day the system had a problem.”"
+          ],
+          "en": [
+            "A real production incident you helped handle: a slow service, a wave of errors, wrong data, a backed-up queue, an external provider going down.",
+            "- How did you find out: an alert, a dashboard, a user, another team?",
+            "- Impact: how many users or requests, for how long, what was lost",
+            "- Your role: on call, owner of the service, someone pulled in to help",
+            "",
+            "**Strong:** “At peak hours our order API started timing out for about X% of requests; the alert fired and I was on call.”",
+            "",
+            "**Weak:** “One day the system had a problem.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "Hai việc khác nhau, nói rõ thứ tự: **mitigate trước** (dừng thiệt hại), **root cause sau**.",
+            "- Mục tiêu trước mắt: khôi phục dịch vụ trong bao lâu?",
+            "- Ràng buộc: không mất dữ liệu, không để sự cố lan sang service khác",
+            "- Ai cần được báo: team, stakeholder, khách hàng",
+            "",
+            "**Mạnh:** “My first job was to stop the bleeding without losing orders; the root cause could wait an hour.”",
+            "",
+            "**Yếu:** “I had to find the bug.”"
+          ],
+          "en": [
+            "Two different jobs, in a clear order: **mitigate first** (stop the damage), **root cause later**.",
+            "- Immediate goal: restore service within what time?",
+            "- Constraints: lose no data, do not let the failure spread to other services",
+            "- Who had to be told: the team, stakeholders, customers",
+            "",
+            "**Strong:** “My first job was to stop the bleeding without losing orders; the root cause could wait an hour.”",
+            "",
+            "**Weak:** “I had to find the bug.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Kể theo bốn bước, mỗi bước một quyết định:",
+            "1. **Detect**: tín hiệu nào; bạn khoanh vùng bằng logs, metrics, traces ra sao",
+            "2. **Mitigate**: rollback, tắt feature flag, scale, mở circuit breaker, chặn traffic xấu; vì sao chọn cách đó",
+            "3. **Root cause**: giả thuyết, cách kiểm chứng, nguyên nhân thật (thường không phải điều bạn nghĩ đầu tiên)",
+            "4. **Prevent**: test, alert, timeout, giới hạn, đổi thiết kế; postmortem blameless và action item có người nhận",
+            "",
+            "**Mạnh:** “Traces showed every slow request waiting on one third-party call, so I opened the circuit breaker for that provider and served the fallback; latency recovered within minutes.”",
+            "",
+            "**Yếu:** “I restarted the server and it was fine.”"
+          ],
+          "en": [
+            "Tell it in four steps, each one a decision:",
+            "1. **Detect**: which signal, and how you narrowed it down with logs, metrics, traces",
+            "2. **Mitigate**: rollback, feature flag off, scale out, open a circuit breaker, block bad traffic; why that option",
+            "3. **Root cause**: hypotheses, how you tested them, the real cause (often not your first guess)",
+            "4. **Prevent**: tests, alerts, timeouts, limits, design changes; a blameless postmortem with owned action items",
+            "",
+            "**Strong:** “Traces showed every slow request waiting on one third-party call, so I opened the circuit breaker for that provider and served the fallback; latency recovered within minutes.”",
+            "",
+            "**Weak:** “I restarted the server and it was fine.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Thời gian phát hiện và khôi phục (time to detect, time to mitigate)",
+            "- Ảnh hưởng thật, so với nếu không xử lý kịp",
+            "- Thay đổi để nó không lặp lại, và nó đã chặn được sự cố tương tự nào chưa",
+            "- Learning về process: alert, runbook, cách phối hợp khi có sự cố",
+            "",
+            "**Mạnh:** “We recovered in about X minutes; the timeout and fallback I added afterwards absorbed two later provider outages with no user impact.”",
+            "",
+            "**Yếu:** “After that, the problem never happened again.” (không nói vì sao)"
+          ],
+          "en": [
+            "- Time to detect and time to mitigate",
+            "- The real impact, compared with what would have happened",
+            "- What changed so it would not recur, and whether it has since blocked a similar incident",
+            "- Learning about process: alerts, runbooks, how people coordinated",
+            "",
+            "**Strong:** “We recovered in about X minutes; the timeout and fallback I added afterwards absorbed two later provider outages with no user impact.”",
+            "",
+            "**Weak:** “After that, the problem never happened again.” (no reason given)"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time production went down. What did you do?",
+            "- Describe the most difficult incident you've handled.",
+            "- Tell me about a time you worked under pressure.",
+            "- How do you debug an issue in a distributed system?",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you know where to look first?",
+            "- Why mitigate that way instead of rolling back?",
+            "- What was in the postmortem, and who owned the action items?",
+            "- How would you detect it earlier next time?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time production went down. What did you do?",
+            "- Describe the most difficult incident you've handled.",
+            "- Tell me about a time you worked under pressure.",
+            "- How do you debug an issue in a distributed system?",
+            "",
+            "Likely follow-ups:",
+            "- How did you know where to look first?",
+            "- Why mitigate that way instead of rolling back?",
+            "- What was in the postmortem, and who owned the action items?",
+            "- How would you detect it earlier next time?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-performance",
+      "title": { "vi": "Cải thiện performance", "en": "A performance improvement" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Brendan Gregg: The USE Method", "url": "https://www.brendangregg.com/usemethod.html" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một chỗ chậm có ảnh hưởng thật: API timeout lúc cao điểm, báo cáo chạy hàng giờ, query khoá bảng, batch job không chạy kịp.",
+            "- Triệu chứng và ai bị ảnh hưởng",
+            "- Số liệu lúc đầu: latency, thời gian chạy, CPU, kích thước bảng",
+            "- Vì sao nó thành vấn đề lúc đó: dữ liệu tăng, traffic tăng, tính năng mới",
+            "",
+            "**Mạnh:** “The monthly statement query scanned the whole transactions table; as data grew it went from seconds to minutes and started hitting the API timeout.”",
+            "",
+            "**Yếu:** “The system was slow.”"
+          ],
+          "en": [
+            "A slow spot with real impact: an API timing out at peak, a report running for hours, a query locking a table, a batch job missing its window.",
+            "- The symptom and who was affected",
+            "- The starting numbers: latency, run time, CPU, table size",
+            "- Why it became a problem then: data growth, traffic growth, a new feature",
+            "",
+            "**Strong:** “The monthly statement query scanned the whole transactions table; as data grew it went from seconds to minutes and started hitting the API timeout.”",
+            "",
+            "**Weak:** “The system was slow.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu đo được: “p99 under X ms”, “the job finishes before Y o'clock”",
+            "- Ràng buộc: không đổi API, không downtime, không thêm hạ tầng đắt",
+            "- Phần của bạn: tìm nguyên nhân, đề xuất, triển khai, hay cả ba",
+            "",
+            "**Mạnh:** “I had to bring it under the X-second API timeout without changing the response format.”",
+            "",
+            "**Yếu:** “I needed to make it faster.”"
+          ],
+          "en": [
+            "- A measurable goal: “p99 under X ms”, “the job finishes before Y o'clock”",
+            "- Constraints: no API change, no downtime, no expensive new infrastructure",
+            "- Your part: finding the cause, proposing the fix, implementing it, or all three",
+            "",
+            "**Strong:** “I had to bring it under the X-second API timeout without changing the response format.”",
+            "",
+            "**Weak:** “I needed to make it faster.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Interviewer muốn thấy bạn **đo trước khi sửa**:",
+            "1. Đo và tìm bottleneck: profiling, `EXPLAIN` và query plan, slow query log, metrics, traces",
+            "2. Các phương án: index, viết lại query, partitioning, cache, batch, xử lý async, scale; cái giá của từng cái",
+            "3. Phương án được chọn và vì sao; thử ở đâu trước (staging, bản sao dữ liệu thật, một phần traffic)",
+            "4. Cách kiểm tra không làm hỏng chỗ khác: test, so sánh kết quả, theo dõi sau release",
+            "",
+            "**Mạnh:** “The plan showed a full scan; a composite index on (account_id, created_at) matched both the filter and the sort, so I tested it on a copy of production data before rolling it out.”",
+            "",
+            "**Yếu:** “I added a cache and it was faster.”"
+          ],
+          "en": [
+            "Interviewers want to see that you **measured before fixing**:",
+            "1. Measure and find the bottleneck: profiling, `EXPLAIN` and the query plan, the slow query log, metrics, traces",
+            "2. The options: an index, a rewritten query, partitioning, a cache, batching, async processing, scaling; the cost of each",
+            "3. The option you chose and why; where you tried it first (staging, a copy of real data, a slice of traffic)",
+            "4. How you checked nothing else broke: tests, comparing results, watching after release",
+            "",
+            "**Strong:** “The plan showed a full scan; a composite index on (account_id, created_at) matched both the filter and the sort, so I tested it on a copy of production data before rolling it out.”",
+            "",
+            "**Weak:** “I added a cache and it was faster.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Before → after, đo cùng một cách",
+            "- Tác động lên người dùng hay business: hết timeout, báo cáo có trước giờ làm",
+            "- Cái giá đổi lại: thêm storage cho index, ghi chậm hơn, cache có thể cũ",
+            "- Learning: chỉ số bạn theo dõi thường xuyên từ đó",
+            "",
+            "**Mạnh:** “p99 dropped from X ms to Y ms; writes slowed by under Z%, which we agreed to accept.”",
+            "",
+            "**Yếu:** “It became way faster.” (không nói đo thế nào)"
+          ],
+          "en": [
+            "- Before → after, measured the same way",
+            "- Effect on users or the business: no more timeouts, the report ready before the working day",
+            "- The price paid: index storage, slower writes, a cache that can be stale",
+            "- Learning: the metric you have watched regularly since",
+            "",
+            "**Strong:** “p99 dropped from X ms to Y ms; writes slowed by under Z%, which we agreed to accept.”",
+            "",
+            "**Weak:** “It became way faster.” (no word on how it was measured)"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you improved the performance of a system.",
+            "- Describe a technical problem you're proud of solving.",
+            "- Tell me about a time you used data to make a decision.",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you find the bottleneck?",
+            "- Why not just add a cache or scale up?",
+            "- What did the change cost: writes, storage, complexity?",
+            "- How do you make sure it stays fast as the data grows?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you improved the performance of a system.",
+            "- Describe a technical problem you're proud of solving.",
+            "- Tell me about a time you used data to make a decision.",
+            "",
+            "Likely follow-ups:",
+            "- How did you find the bottleneck?",
+            "- Why not just add a cache or scale up?",
+            "- What did the change cost: writes, storage, complexity?",
+            "- How do you make sure it stays fast as the data grows?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-hard-bug",
+      "title": { "vi": "Một bug khó", "en": "A hard bug" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Julia Evans: A debugging manifesto", "url": "https://jvns.ca/blog/2022/12/08/a-debugging-manifesto/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Bug khó là bug không dễ reproduce: chỉ xảy ra khi tải cao, khi chạy nhiều instance, sau một thời gian, hoặc với dữ liệu hiếm. Ví dụ: race condition, lost update, job chạy trùng trên hai instance, memory leak, lỗi timezone.",
+            "- Triệu chứng người dùng thấy, và tần suất",
+            "- Vì sao khó: không reproduce được ở local, log không đủ, nhiều team liên quan",
+            "",
+            "**Mạnh:** “About once a week a customer's balance was off by one transaction, and nobody could reproduce it locally.”",
+            "",
+            "**Yếu:** “There was a bug in production.”"
+          ],
+          "en": [
+            "A hard bug is one that does not reproduce easily: only under load, only with several instances, only after some time, or only with rare data. Examples: a race condition, a lost update, a job running twice on two instances, a memory leak, a timezone bug.",
+            "- The symptom users saw, and how often",
+            "- Why it was hard: no local reproduction, not enough logging, several teams involved",
+            "",
+            "**Strong:** “About once a week a customer's balance was off by one transaction, and nobody could reproduce it locally.”",
+            "",
+            "**Weak:** “There was a bug in production.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu: tìm root cause, không chỉ vá triệu chứng",
+            "- Áp lực: dữ liệu sai đang lan, khách hàng phàn nàn, deadline",
+            "- Phần của bạn: được giao, hay tự nhận vì không ai tìm ra",
+            "",
+            "**Mạnh:** “Two people had already closed it as 'cannot reproduce'; I picked it up because wrong balances erode trust fast.”",
+            "",
+            "**Yếu:** “I was assigned the ticket.”"
+          ],
+          "en": [
+            "- Goal: find the root cause, not just patch the symptom",
+            "- Pressure: wrong data spreading, customers complaining, a deadline",
+            "- Your part: assigned, or picked up because nobody had found it",
+            "",
+            "**Strong:** “Two people had already closed it as 'cannot reproduce'; I picked it up because wrong balances erode trust fast.”",
+            "",
+            "**Weak:** “I was assigned the ticket.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Kể quá trình điều tra như một chuỗi giả thuyết:",
+            "1. Thu thập dữ kiện: log, metrics, traces, dữ liệu của các lần lỗi; các lần lỗi có điểm chung gì?",
+            "2. Liệt kê giả thuyết và cách loại trừ từng cái",
+            "3. Reproduce: test chạy đồng thời, replay dữ liệu, thêm log có chủ đích",
+            "4. Sửa đúng gốc (ví dụ optimistic locking với version column, distributed lock, unique constraint) và vì sao chọn cách đó",
+            "5. Chặn tái phát: giữ test reproduce bug, thêm alert, sửa dữ liệu đã sai",
+            "",
+            "**Mạnh:** “Every bad case had two updates within the same second, so I wrote a test that fired concurrent updates; it failed every run, which proved a lost update.”",
+            "",
+            "**Yếu:** “I looked at the code for a long time and finally found the problem.”"
+          ],
+          "en": [
+            "Tell the investigation as a chain of hypotheses:",
+            "1. Gather facts: logs, metrics, traces, data from the failing cases; what did they have in common?",
+            "2. List the hypotheses and how you ruled each one out",
+            "3. Reproduce: a concurrent test, replayed data, targeted extra logging",
+            "4. Fix the root (for example optimistic locking with a version column, a distributed lock, a unique constraint) and why that fix",
+            "5. Stop it coming back: keep the reproducing test, add an alert, repair the data already wrong",
+            "",
+            "**Strong:** “Every bad case had two updates within the same second, so I wrote a test that fired concurrent updates; it failed every run, which proved a lost update.”",
+            "",
+            "**Weak:** “I looked at the code for a long time and finally found the problem.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Bug hết, đo bằng gì: số ticket, số bản ghi sai",
+            "- Dữ liệu đã sai được sửa thế nào",
+            "- Thay đổi rộng hơn: pattern hay checklist team dùng từ đó",
+            "- Learning về cách debug",
+            "",
+            "**Mạnh:** “The mismatches stopped completely; I added the concurrency test to CI and wrote a short guide on when to use optimistic locking.”",
+            "",
+            "**Yếu:** “The bug was fixed.”"
+          ],
+          "en": [
+            "- The bug is gone, measured by what: tickets, wrong records",
+            "- How the data that was already wrong got repaired",
+            "- The wider change: a pattern or checklist the team has used since",
+            "- Learning about how you debug",
+            "",
+            "**Strong:** “The mismatches stopped completely; I added the concurrency test to CI and wrote a short guide on when to use optimistic locking.”",
+            "",
+            "**Weak:** “The bug was fixed.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about the hardest bug you've fixed.",
+            "- Tell me about a time you solved a problem others couldn't.",
+            "- Tell me about a time you had to dig deep to find a root cause.",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you rule out the other hypotheses?",
+            "- Why optimistic locking rather than a pessimistic lock?",
+            "- How did you fix the data that was already wrong?",
+            "- How would you catch this class of bug earlier?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about the hardest bug you've fixed.",
+            "- Tell me about a time you solved a problem others couldn't.",
+            "- Tell me about a time you had to dig deep to find a root cause.",
+            "",
+            "Likely follow-ups:",
+            "- How did you rule out the other hypotheses?",
+            "- Why optimistic locking rather than a pessimistic lock?",
+            "- How did you fix the data that was already wrong?",
+            "- How would you catch this class of bug earlier?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-legacy-migration",
+      "title": { "vi": "Migration legacy có kiểm soát rủi ro", "en": "Migrating legacy code with risk control" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Martin Fowler: Strangler Fig", "url": "https://martinfowler.com/bliki/StranglerFigApplication.html" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một hệ thống hay module cũ cần thay: khó sửa, công nghệ lỗi thời, ít test, người viết đã nghỉ. Ví dụ: tách module khỏi monolith, đổi framework, đổi database, viết lại một luồng nghiệp vụ.",
+            "- Vì sao phải đổi lúc đó: chi phí bảo trì, bug, không scale được, chặn tính năng mới",
+            "- Rủi ro: luồng tiền, dữ liệu khách hàng, không ai hiểu hết logic cũ",
+            "",
+            "**Mạnh:** “The pricing logic lived in an old monolith with almost no tests; every change took days and broke something else.”",
+            "",
+            "**Yếu:** “We had old code.”"
+          ],
+          "en": [
+            "An old system or module that had to be replaced: hard to change, outdated technology, few tests, its authors gone. Examples: extracting a module from a monolith, changing framework, changing database, rewriting a business flow.",
+            "- Why it had to change then: maintenance cost, bugs, could not scale, blocked new features",
+            "- The risk: money flows, customer data, nobody understood all the old logic",
+            "",
+            "**Strong:** “The pricing logic lived in an old monolith with almost no tests; every change took days and broke something else.”",
+            "",
+            "**Weak:** “We had old code.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu: thay mà người dùng không nhận ra, kết quả giống hệt hệ thống cũ",
+            "- Ràng buộc: hệ thống cũ vẫn chạy song song, không được ngừng làm tính năng, deadline",
+            "- Phần của bạn: lập kế hoạch, làm một phần, hay dẫn cả migration",
+            "",
+            "**Mạnh:** “My goal was to move it out piece by piece with no downtime and no change in the numbers customers saw.”",
+            "",
+            "**Yếu:** “I had to rewrite it.”"
+          ],
+          "en": [
+            "- Goal: replace it without users noticing, with results identical to the old system",
+            "- Constraints: the old system keeps running alongside, feature work cannot stop, a deadline",
+            "- Your part: planning, doing a piece, or leading the whole migration",
+            "",
+            "**Strong:** “My goal was to move it out piece by piece with no downtime and no change in the numbers customers saw.”",
+            "",
+            "**Weak:** “I had to rewrite it.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Interviewer tìm cách bạn **kiểm soát rủi ro**:",
+            "1. Hiểu hệ thống cũ: đọc code, log, dữ liệu thật; viết ra các quy tắc nghiệp vụ",
+            "2. Chia nhỏ: từng module hay từng luồng (strangler fig), phần ít rủi ro làm trước",
+            "3. Kiểm tra parity: chạy song song, so kết quả cũ và mới trên dữ liệu thật, báo cáo chênh lệch",
+            "4. Rollout an toàn: feature flag, chuyển traffic dần, đường rollback rõ ràng",
+            "5. Đưa người khác theo: kế hoạch cho stakeholder, QA, tài liệu",
+            "",
+            "**Mạnh:** “For each module I ran the new code in shadow mode and diffed its output against the old system on real traffic; we only switched over once the diff stayed empty for a week.”",
+            "",
+            "**Yếu:** “We rewrote everything in the new framework and released it.”"
+          ],
+          "en": [
+            "Interviewers look for how you **controlled risk**:",
+            "1. Understand the old system: read the code, logs, real data; write the business rules down",
+            "2. Split it: module by module or flow by flow (strangler fig), lowest risk first",
+            "3. Check parity: run both side by side, compare old and new results on real data, report the differences",
+            "4. Roll out safely: feature flags, shifting traffic gradually, a clear rollback path",
+            "5. Bring people along: a plan for stakeholders, QA, docs",
+            "",
+            "**Strong:** “For each module I ran the new code in shadow mode and diffed its output against the old system on real traffic; we only switched over once the diff stayed empty for a week.”",
+            "",
+            "**Weak:** “We rewrote everything in the new framework and released it.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Số module hay luồng đã chuyển, downtime, lỗi sau khi chuyển",
+            "- Lợi ích sau migration: thời gian làm tính năng, số bug, chi phí",
+            "- Chênh lệch parity tìm ra (nhiều khi là bug của hệ thống cũ) và cách xử lý",
+            "- Learning: điều bạn sẽ làm khác ở module đầu tiên",
+            "",
+            "**Mạnh:** “We moved N modules with zero downtime; the parity checks caught X mismatches before customers did, and a few of them turned out to be bugs in the old system.”",
+            "",
+            "**Yếu:** “The migration was successful.”"
+          ],
+          "en": [
+            "- Modules or flows moved, downtime, errors after the switch",
+            "- The payoff: feature lead time, bug count, cost",
+            "- Parity differences found (often bugs in the old system) and how you handled them",
+            "- Learning: what you would do differently on the first module",
+            "",
+            "**Strong:** “We moved N modules with zero downtime; the parity checks caught X mismatches before customers did, and a few of them turned out to be bugs in the old system.”",
+            "",
+            "**Weak:** “The migration was successful.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you worked with legacy code.",
+            "- Tell me about a large refactor or migration you led.",
+            "- How do you reduce risk when changing a critical system?",
+            "- Tell me about a time you balanced tech debt against new features.",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you decide what to migrate first?",
+            "- What did you do when old and new disagreed?",
+            "- How would you have rolled back?",
+            "- How did you convince the business to pay for it?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you worked with legacy code.",
+            "- Tell me about a large refactor or migration you led.",
+            "- How do you reduce risk when changing a critical system?",
+            "- Tell me about a time you balanced tech debt against new features.",
+            "",
+            "Likely follow-ups:",
+            "- How did you decide what to migrate first?",
+            "- What did you do when old and new disagreed?",
+            "- How would you have rolled back?",
+            "- How did you convince the business to pay for it?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-design-tradeoff",
+      "title": { "vi": "Quyết định thiết kế có trade-off", "en": "A design decision with trade-offs" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank", "behavioral-quantify-impact"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Michael Nygard: Documenting Architecture Decisions", "url": "https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions" },
+        { "type": "article", "title": "Malte Ubl: Design Docs at Google", "url": "https://www.industrialempathy.com/posts/design-docs-at-google/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một lần bạn phải chọn giữa nhiều cách làm, mỗi cách có cái giá khác nhau: sync hay async, SQL hay NoSQL, distributed lock hay unique constraint, retry hay circuit breaker, tự xây hay dùng thư viện, monolith hay tách service.",
+            "- Vấn đề cần giải, và vì sao lựa chọn này quan trọng (khó đổi về sau, ảnh hưởng nhiều team)",
+            "- Ai liên quan tới quyết định",
+            "",
+            "**Mạnh:** “Two scheduler instances sometimes ran the same nightly job, so customers got duplicate emails; we needed exactly one run per schedule.”",
+            "",
+            "**Yếu:** “We needed to choose a technology.”"
+          ],
+          "en": [
+            "A time you had to choose between approaches with different costs: sync or async, SQL or NoSQL, a distributed lock or a unique constraint, retries or a circuit breaker, build or reuse a library, a monolith or a separate service.",
+            "- The problem, and why the choice mattered (hard to reverse, affects several teams)",
+            "- Who was involved in the decision",
+            "",
+            "**Strong:** “Two scheduler instances sometimes ran the same nightly job, so customers got duplicate emails; we needed exactly one run per schedule.”",
+            "",
+            "**Weak:** “We needed to choose a technology.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Yêu cầu và ràng buộc: tính đúng, latency, chi phí, khả năng vận hành, kỹ năng của team",
+            "- Vai trò của bạn: người đề xuất, người quyết định, hay người viết design doc",
+            "",
+            "**Mạnh:** “I was asked to propose a fix that the on-call team could operate without learning new infrastructure.”",
+            "",
+            "**Yếu:** “I had to fix it.”"
+          ],
+          "en": [
+            "- Requirements and constraints: correctness, latency, cost, operability, the team's skills",
+            "- Your role: proposer, decision-maker, or author of the design doc",
+            "",
+            "**Strong:** “I was asked to propose a fix that the on-call team could operate without learning new infrastructure.”",
+            "",
+            "**Weak:** “I had to fix it.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Trình bày như một design doc thu nhỏ:",
+            "1. 2–3 phương án bạn thật sự cân nhắc",
+            "2. Tiêu chí so sánh và cái giá của từng phương án",
+            "3. Phương án được chọn, vì sao **trong bối cảnh lúc đó**, và cái bạn chấp nhận mất",
+            "4. Cách giảm rủi ro của lựa chọn: timeout cho lock, fencing token, test",
+            "5. Cách ghi lại và thống nhất quyết định: design doc, ADR, review với team",
+            "",
+            "| Option | Pros | Cons |",
+            "| --- | --- | --- |",
+            "| Unique constraint per run | Simple, no new infrastructure | Only works if the job writes a row first |",
+            "| Distributed lock | Works for any job | Lock expiry and pauses; needs a fencing token |",
+            "| One leader instance | No coordination per job | Failover delay; one instance does all the work |",
+            "",
+            "**Mạnh:** “I chose a lock in the database we already ran over adding a new Redis cluster: it was slower, but the jobs ran a few times a day, so simplicity won.”",
+            "",
+            "**Yếu:** “I picked Redis because it's the best.”"
+          ],
+          "en": [
+            "Present it like a small design doc:",
+            "1. The 2–3 options you really considered",
+            "2. The criteria and the cost of each option",
+            "3. The option you chose, why **in that context**, and what you accepted losing",
+            "4. How you reduced the risk of that choice: lock timeouts, fencing tokens, tests",
+            "5. How you recorded and agreed the decision: design doc, ADR, team review",
+            "",
+            "| Option | Pros | Cons |",
+            "| --- | --- | --- |",
+            "| Unique constraint per run | Simple, no new infrastructure | Only works if the job writes a row first |",
+            "| Distributed lock | Works for any job | Lock expiry and pauses; needs a fencing token |",
+            "| One leader instance | No coordination per job | Failover delay; one instance does all the work |",
+            "",
+            "**Strong:** “I chose a lock in the database we already ran over adding a new Redis cluster: it was slower, but the jobs ran a few times a day, so simplicity won.”",
+            "",
+            "**Weak:** “I picked Redis because it's the best.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Kết quả: vấn đề có hết không, số liệu",
+            "- Sau một thời gian, trade-off có đúng không, có gì phải điều chỉnh?",
+            "- Learning: hôm nay bạn có chọn khác không, và vì sao",
+            "",
+            "**Mạnh:** “Duplicate runs went to zero; a year later, when jobs ran every minute, we revisited the decision exactly as the ADR said we would.”",
+            "",
+            "**Yếu:** “It was the right choice.”"
+          ],
+          "en": [
+            "- The outcome: did the problem go away, with numbers",
+            "- Over time, did the trade-off hold, and what had to be adjusted?",
+            "- Learning: would you choose differently today, and why",
+            "",
+            "**Strong:** “Duplicate runs went to zero; a year later, when jobs ran every minute, we revisited the decision exactly as the ADR said we would.”",
+            "",
+            "**Weak:** “It was the right choice.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a technical decision you made and its trade-offs.",
+            "- Tell me about a time you chose a simpler solution over a more elegant one.",
+            "- Tell me about a decision you'd make differently today.",
+            "- How do you decide between building and buying?",
+            "",
+            "Follow-up hay gặp:",
+            "- What else did you consider?",
+            "- What would make you change that decision?",
+            "- How did you get the team to agree?",
+            "- What happens if the lock holder dies in the middle of the job?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a technical decision you made and its trade-offs.",
+            "- Tell me about a time you chose a simpler solution over a more elegant one.",
+            "- Tell me about a decision you'd make differently today.",
+            "- How do you decide between building and buying?",
+            "",
+            "Likely follow-ups:",
+            "- What else did you consider?",
+            "- What would make you change that decision?",
+            "- How did you get the team to agree?",
+            "- What happens if the lock holder dies in the middle of the job?"
+          ]
+        }
+      }
+    }
+  ]
+}

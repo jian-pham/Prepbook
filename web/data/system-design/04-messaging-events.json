@@ -1,0 +1,480 @@
+{
+  "id": "system-design-messaging-events",
+  "name": { "vi": "Giai đoạn 4 · Messaging và event", "en": "Phase 4 · Messaging and events" },
+  "items": [
+    {
+      "id": "system-design-queues-logs",
+      "title": { "vi": "Queue, log và backpressure", "en": "Queues, logs and backpressure" },
+      "priority": "must",
+      "requires": ["system-design-stateless-scaling"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Azure Architecture Center: Queue-Based Load Leveling pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling" },
+        { "type": "docs", "title": "Azure Architecture Center: Competing Consumers pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/competing-consumers" },
+        { "type": "article", "title": "Amazon Builders' Library: Avoiding insurmountable queue backlogs", "url": "https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/" },
+        { "type": "article", "title": "Amazon Builders' Library: Using load shedding to avoid overload", "url": "https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Messaging tách producer khỏi consumer theo thời gian: producer không chờ consumer, spike được hấp thụ thành backlog thay vì làm sập service phía sau (queue-based load leveling), và một event có thể đến nhiều hệ thống.",
+            "",
+            "Hai mô hình:",
+            "- **Message queue** (RabbitMQ, SQS, ActiveMQ): message bị xoá khi consumer ack; nhiều consumer **chia nhau** message (competing consumers). Hợp với task và job.",
+            "- **Log** (Kafka, Pulsar, Kinesis, Redis Streams): append-only, giữ theo retention; mỗi consumer group tự giữ offset và đọc lại được; thứ tự trong một partition. Hợp với event stream mà nhiều hệ thống cùng đọc."
+          ],
+          "en": [
+            "Messaging decouples producers from consumers in time: producers do not wait, spikes become backlog instead of taking down the service behind (queue-based load leveling), and one event can reach many systems.",
+            "",
+            "Two models:",
+            "- **Message queue** (RabbitMQ, SQS, ActiveMQ): a message is deleted once acked; consumers **share** messages (competing consumers). Fits tasks and jobs.",
+            "- **Log** (Kafka, Pulsar, Kinesis, Redis Streams): append-only, kept for a retention period; each consumer group tracks its own offset and can re-read; ordered within a partition. Fits event streams read by many systems."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Backlog = (tốc độ vào − tốc độ xử lý) × thời gian spike. Vào 5 000 msg/s, xử lý 3 000 msg/s trong 10 phút → 1.2M message tồn. Sau spike lượng vào về 1 000 msg/s thì xả với 2 000 msg/s dư, mất thêm 10 phút.",
+            "- Metric chính của mọi hệ thống bất đồng bộ: **consumer lag** (số message chưa xử lý) và **tuổi message cũ nhất** (đo trực tiếp độ trễ user cảm nhận)."
+          ],
+          "en": [
+            "- Backlog = (arrival rate − processing rate) × spike duration. 5,000 msg/s in, 3,000 msg/s processed for 10 minutes → 1.2M messages queued. If arrivals fall back to 1,000 msg/s, the 2,000 msg/s surplus drains it in another 10 minutes.",
+            "- The key metrics of any asynchronous system: **consumer lag** (unprocessed messages) and **age of the oldest message** (directly the delay users feel)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| | Queue | Log |",
+            "| --- | --- | --- |",
+            "| Sau khi xử lý | xoá | giữ tới hết retention |",
+            "| Đọc lại | không (trừ DLQ) | có, reset offset |",
+            "| Thứ tự | thường không đảm bảo | trong một partition |",
+            "| Scale consumer | thêm consumer tuỳ ý | tối đa bằng số partition cho mỗi group |",
+            "| Ack | từng message | commit offset (vị trí) |",
+            "| Hợp với | task, job, RPC bất đồng bộ | event, CDC, stream processing, fan-out |",
+            "",
+            "**Backpressure**: khi phía sau chậm, phía trước phải chậm lại hoặc từ chối, thay vì đẩy vào hàng đợi vô hạn. Cách làm: bounded queue và chặn producer, prefetch hay `max.poll.records` nhỏ, rate limit, **load shedding** (trả 429/503 sớm khi quá tải)."
+          ],
+          "en": [
+            "| | Queue | Log |",
+            "| --- | --- | --- |",
+            "| After processing | deleted | kept until retention ends |",
+            "| Re-read | no (except a DLQ) | yes, reset the offset |",
+            "| Ordering | usually not guaranteed | within a partition |",
+            "| Scaling consumers | add any number | at most the partition count per group |",
+            "| Ack | per message | commit an offset (a position) |",
+            "| Fits | tasks, jobs, async RPC | events, CDC, stream processing, fan-out |",
+            "",
+            "**Backpressure**: when the downstream is slow, the upstream must slow down or refuse instead of pushing into an unbounded queue. Means: bounded queues that block producers, small prefetch or `max.poll.records`, rate limiting, **load shedding** (returning 429/503 early when overloaded)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Queue vô hạn chỉ dời lỗi đi chỗ khác**: latency tăng dần tới khi message vô nghĩa (user đã bỏ đi) hoặc hết bộ nhớ. Đặt giới hạn và quyết định khi đầy: chặn, bỏ, hay giảm chất lượng.",
+            "- **Backlog cũ có thể vô giá trị**: OTP sau 10 phút là rác. Khi hồi phục, bỏ message quá hạn (TTL) hoặc ưu tiên message mới.",
+            "- **Poison message**: một message luôn làm consumer lỗi sẽ chặn cả partition (log) hoặc bị redeliver vô tận (queue). Giới hạn số lần retry, rồi đưa vào DLQ / DLT.",
+            "- **Consumer chậm vì dependency** (DB, API bên thứ ba): thêm consumer không giúp, chỉ dồn thêm tải vào dependency.",
+            "- **Fairness giữa tenant**: một tenant đẩy 1M message chặn mọi tenant khác. Tách queue theo mức ưu tiên hoặc theo tenant, hoặc shuffle sharding."
+          ],
+          "en": [
+            "- **An unbounded queue only moves the failure**: latency grows until messages are meaningless (users have left) or memory runs out. Set a bound and decide what happens when full: block, drop, or degrade.",
+            "- **An old backlog may be worthless**: an OTP after 10 minutes is garbage. When recovering, drop expired messages (TTL) or favour new ones.",
+            "- **Poison messages**: a message that always fails blocks a whole partition (log) or is redelivered forever (queue). Cap retries, then route to a DLQ / DLT.",
+            "- **Consumers slow because of a dependency** (DB, third-party API): adding consumers does not help; it only pushes more load onto that dependency.",
+            "- **Fairness between tenants**: one tenant enqueuing 1M messages blocks everyone. Separate queues by priority or tenant, or use shuffle sharding."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Không dùng queue khi caller cần kết quả ngay và luồng đơn giản: queue thêm latency, thêm thành phần vận hành, debug khó hơn gọi trực tiếp.",
+            "- Queue (RabbitMQ, SQS) đơn giản hơn cho job: ack từng message, retry, delay, priority có sẵn. Log (Kafka) khi cần replay, nhiều consumer độc lập, throughput lớn, thứ tự theo key.",
+            "- Redis Streams hay một bảng Postgres với `SKIP LOCKED`: đủ cho tải vừa khi đã có sẵn, nhưng retention và tooling kém Kafka."
+          ],
+          "en": [
+            "- Skip the queue when the caller needs the result now and the flow is simple: a queue adds latency, an operational component, and harder debugging than a direct call.",
+            "- A queue (RabbitMQ, SQS) is simpler for jobs: per-message ack, retries, delays and priorities built in. A log (Kafka) when you need replay, many independent consumers, high throughput, per-key ordering.",
+            "- Redis Streams or a Postgres table with `SKIP LOCKED`: enough for moderate load when already in place, but weaker retention and tooling than Kafka."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-kafka",
+      "title": { "vi": "Kafka internals: partition, consumer group, ISR, exactly-once", "en": "Kafka internals: partitions, consumer groups, ISR, exactly-once" },
+      "priority": "must",
+      "requires": ["system-design-queues-logs", "system-design-replication"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Apache Kafka documentation: Design", "url": "https://kafka.apache.org/44/design/design/" },
+        { "type": "docs", "title": "Apache Kafka documentation: Consumer rebalance protocol", "url": "https://kafka.apache.org/44/operations/consumer-rebalance-protocol/" },
+        { "type": "article", "title": "Confluent: Exactly-once semantics are possible, here's how Kafka does it", "url": "https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/" },
+        { "type": "article", "title": "KIP-98: Exactly Once Delivery and Transactional Messaging", "url": "https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Kafka là distributed commit log: topic chia thành partition, mỗi partition là một log append-only được replicate qua nhiều broker. Consumer đọc theo offset, nhiều consumer group đọc cùng dữ liệu độc lập với nhau.",
+            "",
+            "Ai ghi Kafka trong CV sẽ bị hỏi sâu: thứ tự, rebalance, mất và trùng message, exactly-once, chọn số partition."
+          ],
+          "en": [
+            "Kafka is a distributed commit log: a topic is split into partitions, each an append-only log replicated across brokers. Consumers read by offset, and many consumer groups read the same data independently.",
+            "",
+            "Anyone listing Kafka on a CV will be probed deeply: ordering, rebalancing, lost and duplicate messages, exactly-once, choosing the partition count."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Một partition chịu cỡ vài chục MB/s (tuỳ phần cứng, kích thước message, `acks`). Số partition ≈ max(throughput cần ÷ throughput một partition ở producer, ÷ ở consumer), và ≥ số consumer song song cần.",
+            "- Ví dụ 1M event/ngày ≈ 12 event/s: một partition thừa sức về throughput; số partition lúc này do **độ song song của consumer** và thứ tự theo key quyết định.",
+            "- Disk = throughput × retention × replication factor: 10 MB/s × 7 ngày × 3 ≈ 18 TB."
+          ],
+          "en": [
+            "- One partition handles roughly tens of MB/s (depends on hardware, message size, `acks`). Partitions ≈ max(required throughput ÷ per-partition producer throughput, ÷ per-partition consumer throughput), and ≥ the consumer parallelism you need.",
+            "- Example: 1M events/day ≈ 12 events/s: one partition is plenty for throughput; the partition count is then set by **consumer parallelism** and per-key ordering.",
+            "- Disk = throughput × retention × replication factor: 10 MB/s × 7 days × 3 ≈ 18 TB."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "topic orders: 3 partition, replication factor 3",
+            "P0: leader broker-1, followers broker-2, broker-3     offsets 0..1042",
+            "P1: leader broker-2, followers broker-3, broker-1     offsets 0..998",
+            "P2: leader broker-3, followers broker-1, broker-2",
+            "producer: partition = hash(key) % 3  → cùng key, cùng partition, giữ thứ tự",
+            "group billing: C1 ← P0, P1   C2 ← P2     (mỗi partition đúng một consumer)",
+            "group search:  C1 ← P0, P1, P2           (đọc độc lập, offset riêng)",
+            "```",
+            "- **Ordering** chỉ có trong một partition; muốn thứ tự theo đối tượng thì dùng id đối tượng làm key.",
+            "- **Consumer group**: mỗi partition giao cho đúng một consumer trong group; consumer nhiều hơn partition thì phần thừa ngồi không.",
+            "- **Offset**: vị trí group đã xử lý trên mỗi partition, lưu trong topic `__consumer_offsets`. Xử lý xong rồi mới commit → at-least-once.",
+            "- **Replication**: leader nhận write; **ISR** (in-sync replicas) là các follower đã bắt kịp. `acks=all` + `min.insync.replicas=2` với RF = 3: write chỉ thành công khi ít nhất 2 bản có nó."
+          ],
+          "en": [
+            "```text",
+            "topic orders: 3 partitions, replication factor 3",
+            "P0: leader broker-1, followers broker-2, broker-3     offsets 0..1042",
+            "P1: leader broker-2, followers broker-3, broker-1     offsets 0..998",
+            "P2: leader broker-3, followers broker-1, broker-2",
+            "producer: partition = hash(key) % 3  → same key, same partition, ordered",
+            "group billing: C1 ← P0, P1   C2 ← P2     (each partition has exactly one consumer)",
+            "group search:  C1 ← P0, P1, P2           (independent, its own offsets)",
+            "```",
+            "- **Ordering** exists only within a partition; for per-entity ordering use the entity id as the key.",
+            "- **Consumer group**: each partition is assigned to exactly one consumer in the group; consumers beyond the partition count sit idle.",
+            "- **Offset**: the group's processed position per partition, stored in the `__consumer_offsets` topic. Process first, commit after → at-least-once.",
+            "- **Replication**: the leader takes writes; the **ISR** (in-sync replicas) are followers that have caught up. `acks=all` + `min.insync.replicas=2` with RF = 3: a write succeeds only once at least 2 copies have it."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Delivery semantics**: at-most-once (commit trước, xử lý sau); at-least-once (xử lý rồi commit, lỗi giữa chừng thì xử lý lại); **exactly-once trong Kafka** = idempotent producer (producer id + sequence, chống trùng khi retry) + transaction (ghi output và commit offset atomically) + consumer `isolation.level=read_committed`. Chỉ đúng cho luồng Kafka → Kafka; ghi ra DB hay HTTP bên ngoài vẫn cần idempotency ở đó.",
+            "- **Rebalance**: consumer vào hoặc ra, hay xử lý một batch lâu hơn `max.poll.interval.ms` thì bị coi là chết → chia lại partition. Message đang xử lý dở sẽ được xử lý lại. Giảm bằng cooperative sticky assignor, static membership (`group.instance.id`), giao thức rebalance mới của KIP-848, và batch nhỏ.",
+            "- **Mất dữ liệu**: `acks=1` mà leader chết trước khi follower kịp copy; `unclean.leader.election.enable=true` cho replica tụt hậu lên leader. Cấu hình bền: RF = 3, `acks=all`, `min.insync.replicas=2`, tắt unclean election.",
+            "- **Hot partition**: một key quá nhiều traffic. Đổi key (thêm sub-key) nếu không cần thứ tự toàn cục của key đó.",
+            "- **Thêm partition** làm `hash(key) % N` đổi: key cũ sang partition khác, thứ tự theo key bị phá trong lúc chuyển. Chọn số partition dư từ đầu.",
+            "- **KRaft**: metadata quản lý bằng Raft trong chính Kafka (production-ready từ 3.3, Kafka 4.0 bỏ hẳn ZooKeeper)."
+          ],
+          "en": [
+            "- **Delivery semantics**: at-most-once (commit, then process); at-least-once (process, then commit; a crash in between means reprocessing); **exactly-once in Kafka** = idempotent producer (producer id + sequence, no duplicates on retry) + transactions (write output and commit offsets atomically) + consumers with `isolation.level=read_committed`. It holds only for Kafka → Kafka flows; writes to an external DB or HTTP still need idempotency there.",
+            "- **Rebalancing**: a consumer joins or leaves, or takes longer than `max.poll.interval.ms` on a batch and is considered dead → partitions are reassigned. In-flight messages get processed again. Mitigate with the cooperative sticky assignor, static membership (`group.instance.id`), the new protocol from KIP-848, and small batches.",
+            "- **Data loss**: `acks=1` with the leader dying before followers copied; `unclean.leader.election.enable=true` letting a lagging replica become leader. Durable settings: RF = 3, `acks=all`, `min.insync.replicas=2`, unclean election off.",
+            "- **Hot partitions**: one key with too much traffic. Change the key (add a sub-key) if that key does not need total ordering.",
+            "- **Adding partitions** changes `hash(key) % N`: existing keys move to other partitions and per-key ordering breaks during the move. Over-provision partitions up front.",
+            "- **KRaft**: metadata managed by Raft inside Kafka itself (production-ready since 3.3; Kafka 4.0 removed ZooKeeper)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Kafka nặng để vận hành (broker, partition, rebalance, schema). Vài trăm msg/s cho job đơn giản thì queue (SQS, RabbitMQ) hoặc bảng Postgres + `SKIP LOCKED` là đủ.",
+            "- Không có retry và delay theo từng message như queue: phải tự làm retry topic và DLT.",
+            "- Thứ tự theo partition đổi bằng giới hạn song song; xử lý song song trong một partition (Parallel Consumer) thì phải giữ thứ tự theo key bên trong, hoặc bỏ thứ tự.",
+            "- **Câu hỏi hay gặp:** “Consumer ghi DB xong rồi chết trước khi commit offset thì sao?” → message được xử lý lại; write vào DB phải idempotent (Inbox, unique key)."
+          ],
+          "en": [
+            "- Kafka is heavy to operate (brokers, partitions, rebalances, schemas). For a few hundred msg/s of simple jobs, a queue (SQS, RabbitMQ) or a Postgres table with `SKIP LOCKED` is enough.",
+            "- No per-message retry or delay like a queue: you build retry topics and a DLT yourself.",
+            "- Per-partition ordering costs parallelism; processing a partition in parallel (Parallel Consumer) means keeping per-key ordering internally, or giving up ordering.",
+            "- **Common question:** “The consumer writes to the DB and dies before committing the offset: what happens?” → the message is processed again; the DB write must be idempotent (Inbox, unique key)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-idempotency-retries",
+      "title": { "vi": "Idempotency, retry với backoff và dead-letter topic", "en": "Idempotency, retries with backoff and dead-letter topics" },
+      "priority": "must",
+      "requires": ["system-design-kafka"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Amazon Builders' Library: Making retries safe with idempotent APIs", "url": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/" },
+        { "type": "article", "title": "Amazon Builders' Library: Timeouts, retries, and backoff with jitter", "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" },
+        { "type": "docs", "title": "Spring for Apache Kafka: Non-blocking retries (retry topics and DLT)", "url": "https://docs.spring.io/spring-kafka/reference/retrytopic.html" },
+        { "type": "article", "title": "Microservices.io: Idempotent Consumer pattern", "url": "https://microservices.io/patterns/communication-style/idempotent-consumer.html" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Mọi lời gọi qua mạng có ba kết cục: thành công, thất bại, hoặc **không biết** (timeout). Khi không biết, cách an toàn duy nhất là retry; retry chỉ an toàn khi thao tác **idempotent**: làm 1 lần hay N lần cho cùng kết quả.",
+            "",
+            "Áp dụng ở mọi chỗ: API (client retry), consumer (message được deliver lại), job (chạy lại sau crash), webhook (bên thứ ba gửi lại)."
+          ],
+          "en": [
+            "Every network call ends in one of three ways: success, failure, or **unknown** (timeout). When unknown, the only safe move is to retry; a retry is safe only if the operation is **idempotent**: doing it once or N times has the same effect.",
+            "",
+            "It applies everywhere: APIs (client retries), consumers (redelivered messages), jobs (rerun after a crash), webhooks (resent by a third party)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- **Exponential backoff with full jitter**: chờ `random(0, min(cap, base × 2^attempt))`. Base 100 ms, 5 lần: chờ tối đa 100 + 200 + 400 + 800 + 1 600 ≈ 3.1 s. Chọn số lần theo deadline của caller.",
+            "- **Retry khuếch đại tải**: 3 tầng service, mỗi tầng thử 3 lần → tầng dưới cùng nhận tới 3³ = 27 lời gọi cho một request. Chỉ retry ở một tầng, hoặc dùng retry budget (ví dụ retry không quá 10% số request).",
+            "- Idempotency key phải được giữ lâu hơn cửa sổ retry; Stripe giữ ít nhất 24 giờ rồi mới dọn."
+          ],
+          "en": [
+            "- **Exponential backoff with full jitter**: wait `random(0, min(cap, base × 2^attempt))`. Base 100 ms, 5 attempts: at most 100 + 200 + 400 + 800 + 1,600 ≈ 3.1 s of waiting. Pick the attempt count from the caller's deadline.",
+            "- **Retries amplify load**: 3 service layers each trying 3 times → the bottom layer gets up to 3³ = 27 calls for one request. Retry at one layer only, or use a retry budget (e.g. retries at most 10% of requests).",
+            "- Idempotency keys must be kept longer than the retry window; Stripe keeps them at least 24 hours before pruning."
+          ]
+        },
+        "design": {
+          "vi": [
+            "**Idempotency key cho API ghi**: client tạo key (UUID) cho mỗi thao tác logic và gửi trong header `Idempotency-Key`; server lưu key cùng transaction với thay đổi nghiệp vụ.",
+            "```text",
+            "POST /payments   Idempotency-Key: 7f3c...",
+            "1. INSERT idempotency_keys(key, request_hash, status='IN_PROGRESS')   -- unique(key)",
+            "   trùng key: COMPLETED → trả lại response đã lưu; IN_PROGRESS → 409, thử lại sau",
+            "2. làm việc nghiệp vụ, lưu response, status='COMPLETED' (cùng transaction nếu được)",
+            "3. cùng key mà request_hash khác → 422 (key bị dùng lại cho request khác)",
+            "```",
+            "- **Idempotent consumer**: bảng `processed_messages(message_id PK)`, insert cùng transaction với side effect; trùng khoá thì bỏ qua (chi tiết ở Outbox và Inbox).",
+            "- **Idempotent tự nhiên**: `UPDATE … SET status='PAID' WHERE id=? AND status='PENDING'`, upsert theo natural key, `PUT` thay toàn bộ. Không idempotent: `balance = balance + 10`, `INSERT` không có unique key, gửi email.",
+            "- **Retry topic + DLT** (Kafka): lỗi tạm thời → `orders-retry-1m`, `orders-retry-10m` (consumer chờ tới hạn rồi xử lý), hết lượt → `orders-dlt`. Partition chính không bị chặn. Lỗi vĩnh viễn (validation) đi thẳng DLT."
+          ],
+          "en": [
+            "**Idempotency keys for write APIs**: the client creates a key (UUID) per logical operation and sends it in an `Idempotency-Key` header; the server stores the key in the same transaction as the business change.",
+            "```text",
+            "POST /payments   Idempotency-Key: 7f3c...",
+            "1. INSERT idempotency_keys(key, request_hash, status='IN_PROGRESS')   -- unique(key)",
+            "   duplicate key: COMPLETED → return the stored response; IN_PROGRESS → 409, retry later",
+            "2. do the business work, store the response, status='COMPLETED' (same transaction if possible)",
+            "3. same key with a different request_hash → 422 (key reused for another request)",
+            "```",
+            "- **Idempotent consumer**: a `processed_messages(message_id PK)` table, inserted in the same transaction as the side effect; a duplicate key means skip (details under Outbox and Inbox).",
+            "- **Naturally idempotent**: `UPDATE … SET status='PAID' WHERE id=? AND status='PENDING'`, upserts by natural key, a full-replace `PUT`. Not idempotent: `balance = balance + 10`, an `INSERT` without a unique key, sending an email.",
+            "- **Retry topics + DLT** (Kafka): transient failure → `orders-retry-1m`, `orders-retry-10m` (the consumer waits until due, then processes), out of attempts → `orders-dlt`. The main partition is not blocked. Permanent failures (validation) go straight to the DLT."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Phân loại lỗi trước khi retry**: retryable (timeout, 503, 429 có `Retry-After`, deadlock) và non-retryable (400, 422, vi phạm nghiệp vụ). Retry lỗi non-retryable chỉ tốn tài nguyên.",
+            "- **Side effect ngoài DB** (gọi API thanh toán, gửi SMS) không nằm trong transaction: ghi ý định trước (outbox), gọi kèm idempotency key của phía bên kia, ghi kết quả sau. Crash giữa chừng thì retry vẫn an toàn nhờ key.",
+            "- **Retry làm đổi thứ tự**: message lỗi đi retry topic, message sau cùng key được xử lý trước. Cần thứ tự theo key thì retry blocking (chặn partition), hoặc kiểm tra version / state machine khi áp dụng.",
+            "- **DLT cần quy trình**: alert khi có message mới, công cụ xem và replay sau khi sửa lỗi, người chịu trách nhiệm rõ ràng. DLT không ai xem là mất dữ liệu chậm.",
+            "- **Retry storm** khi dependency vừa hồi phục: mọi client cùng retry. Jitter + circuit breaker + retry budget."
+          ],
+          "en": [
+            "- **Classify errors before retrying**: retryable (timeout, 503, 429 with `Retry-After`, deadlock) versus non-retryable (400, 422, business rule violations). Retrying non-retryable errors only burns resources.",
+            "- **Side effects outside the DB** (calling a payment API, sending an SMS) are not in the transaction: record the intent first (outbox), call with the other side's idempotency key, record the result after. A crash in between stays safe to retry thanks to the key.",
+            "- **Retries reorder**: a failed message goes to a retry topic while a later message for the same key is processed first. If per-key order matters, use blocking retries (hold the partition) or check a version / state machine when applying.",
+            "- **A DLT needs a process**: alerts on new messages, tooling to inspect and replay after a fix, a clear owner. A DLT nobody watches is slow data loss.",
+            "- **Retry storms** when a dependency just recovered: every client retries at once. Jitter + circuit breaker + retry budget."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Lưu idempotency key tốn storage và một lần ghi mỗi request: chỉ áp cho thao tác ghi có hậu quả (tiền, đơn hàng, gửi tin), không cho GET.",
+            "- Exactly-once end-to-end không tồn tại qua biên hệ thống; thực tế là at-least-once delivery + idempotent processing = effectively once.",
+            "- Retry đồng bộ trong request làm user chờ lâu hơn; chuyển sang retry bất đồng bộ (queue) khi thao tác không cần kết quả ngay.",
+            "- **Kể từ kinh nghiệm:** chuẩn bị một ví dụ thật về message bị xử lý trùng: phát hiện thế nào, chặn bằng key gì, kiểm thử ra sao."
+          ],
+          "en": [
+            "- Storing idempotency keys costs storage and one write per request: apply them to writes with consequences (money, orders, messages sent), not to GETs.",
+            "- End-to-end exactly-once does not exist across system boundaries; in practice it is at-least-once delivery + idempotent processing = effectively once.",
+            "- Synchronous retries inside a request make users wait longer; move to asynchronous retries (a queue) when the result is not needed immediately.",
+            "- **Tell it from experience:** prepare a real example of a message processed twice: how it was detected, which key stopped it, how it was tested."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-outbox-inbox",
+      "title": { "vi": "Transactional Outbox và Inbox", "en": "Transactional Outbox and Inbox" },
+      "priority": "must",
+      "requires": ["system-design-idempotency-retries"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Microservices.io: Transactional Outbox pattern", "url": "https://microservices.io/patterns/data/transactional-outbox.html" },
+        { "type": "article", "title": "Debezium: Reliable microservices data exchange with the outbox pattern", "url": "https://debezium.io/blog/2019/02/19/reliable-microservices-data-exchange-with-the-outbox-pattern/" },
+        { "type": "docs", "title": "Debezium: Outbox Event Router", "url": "https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Dual write problem**: service phải cập nhật DB **và** publish event. Hai hệ thống không có transaction chung: commit DB rồi publish lỗi → mất event; publish rồi commit lỗi → event nói về thứ không tồn tại.",
+            "",
+            "- **Transactional Outbox**: ghi event vào bảng `outbox` trong **cùng transaction** với thay đổi nghiệp vụ; một tiến trình khác (relay) đọc outbox và publish.",
+            "- **Inbox**: phía consumer ghi id message đã xử lý trong cùng transaction với side effect, để bỏ qua bản trùng."
+          ],
+          "en": [
+            "**The dual write problem**: a service must update its DB **and** publish an event. Two systems, no shared transaction: commit then fail to publish → the event is lost; publish then fail to commit → the event describes something that does not exist.",
+            "",
+            "- **Transactional Outbox**: write the event into an `outbox` table in the **same transaction** as the business change; a separate process (the relay) reads the outbox and publishes.",
+            "- **Inbox**: the consumer records processed message ids in the same transaction as its side effect, so duplicates are skipped."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Polling publisher: query mỗi 100–500 ms, batch 100–1 000 dòng; độ trễ thêm cỡ một chu kỳ polling. CDC (Debezium đọc WAL): trễ dưới giây và không thêm query lên bảng.",
+            "- Bảng outbox tăng nhanh: 1M event/ngày × 1 KB ≈ 1 GB/ngày. Xoá sau khi publish, hoặc partition theo ngày rồi `DROP`."
+          ],
+          "en": [
+            "- Polling publisher: query every 100–500 ms in batches of 100–1,000 rows; adds about one polling interval of delay. CDC (Debezium reading the WAL): sub-second delay and no extra queries on the table.",
+            "- The outbox grows fast: 1M events/day × 1 KB ≈ 1 GB/day. Delete after publishing, or partition by day and `DROP`."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "Service A (một transaction)          relay                 Service B (một transaction)",
+            "UPDATE orders SET status='PAID'  ──► poll / CDC outbox ──► Kafka ──► INSERT inbox(msg_id)  -- unique",
+            "INSERT outbox(id, aggregate_id,      publish rồi đánh dấu            trùng thì bỏ qua",
+            "              type, payload)         published_at                    side effect nghiệp vụ",
+            "COMMIT                                                               COMMIT, rồi commit offset",
+            "```",
+            "- Dòng outbox: `id` (UUID, dùng làm message id), `aggregate_id` (làm Kafka key để giữ thứ tự theo đối tượng), `type`, `payload`, `created_at`, `published_at`.",
+            "- Relay: polling (`SELECT … WHERE published_at IS NULL ORDER BY id LIMIT n FOR UPDATE SKIP LOCKED`) hoặc CDC (Debezium Outbox Event Router)."
+          ],
+          "en": [
+            "```text",
+            "Service A (one transaction)          relay                 Service B (one transaction)",
+            "UPDATE orders SET status='PAID'  ──► poll / CDC outbox ──► Kafka ──► INSERT inbox(msg_id)  -- unique",
+            "INSERT outbox(id, aggregate_id,      publish, then set              duplicate → skip",
+            "              type, payload)         published_at                   business side effect",
+            "COMMIT                                                              COMMIT, then commit offset",
+            "```",
+            "- Outbox row: `id` (UUID, used as the message id), `aggregate_id` (the Kafka key, to keep per-entity order), `type`, `payload`, `created_at`, `published_at`.",
+            "- Relay: polling (`SELECT … WHERE published_at IS NULL ORDER BY id LIMIT n FOR UPDATE SKIP LOCKED`) or CDC (Debezium Outbox Event Router)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Relay là at-least-once**: publish xong, crash trước khi đánh dấu → publish lại. Vì vậy consumer **bắt buộc** idempotent (Inbox).",
+            "- **Thứ tự**: nhiều relay chạy song song có thể đảo thứ tự. Chạy một relay (leader election hoặc lock) hoặc chia theo `aggregate_id`; dùng key = `aggregate_id` để Kafka giữ thứ tự trong partition.",
+            "- **Bẫy polling theo id tăng dần**: transaction commit muộn có id nhỏ hơn sẽ bị bỏ sót nếu relay lọc `id > last_seen`. Dùng cờ `published_at IS NULL`, hoặc CDC theo thứ tự commit.",
+            "- **Inbox phải cùng DB và cùng transaction với side effect**. Nếu side effect là gọi API bên ngoài, Inbox chỉ chống trùng phía mình; bên kia cần idempotency key.",
+            "- **Dọn dẹp**: inbox giữ id lâu hơn khoảng thời gian có thể nhận lại bản trùng (retention của topic, cửa sổ retry)."
+          ],
+          "en": [
+            "- **The relay is at-least-once**: it publishes, crashes before marking the row → publishes again. So consumers **must** be idempotent (Inbox).",
+            "- **Ordering**: several relays in parallel can reorder events. Run one relay (leader election or a lock) or split work by `aggregate_id`; use `aggregate_id` as the key so Kafka keeps order within a partition.",
+            "- **The increasing-id polling trap**: a transaction that commits late with a smaller id is skipped if the relay filters `id > last_seen`. Use a `published_at IS NULL` flag, or CDC in commit order.",
+            "- **The Inbox must share the DB and the transaction with the side effect**. If the side effect is an external API call, the Inbox only deduplicates on your side; the other side needs an idempotency key.",
+            "- **Cleanup**: keep inbox ids longer than the window in which a duplicate can arrive (topic retention, retry window)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Polling: đơn giản, không thêm hạ tầng, thêm tải lên DB. CDC: trễ thấp, không thêm query, nhưng thêm Debezium / Kafka Connect để vận hành và phụ thuộc định dạng WAL.",
+            "- Phương án khác: event sourcing (event là nguồn sự thật, không còn dual write), hoặc listen-to-yourself (publish trước, chính service consume để cập nhật DB). Cả hai đổi mô hình nhiều hơn.",
+            "- Không cần outbox khi mất event chấp nhận được (metric, analytics) hoặc khi chỉ có một hệ thống lưu trữ.",
+            "- **Kể từ kinh nghiệm:** nếu đã làm Outbox/Inbox, chuẩn bị trả lời: relay chạy mấy instance, thứ tự giữ thế nào, bảng outbox dọn ra sao, đo độ trễ outbox → consumer bằng metric gì."
+          ],
+          "en": [
+            "- Polling: simple, no extra infrastructure, adds DB load. CDC: low latency, no extra queries, but Debezium / Kafka Connect to operate and a dependency on the WAL format.",
+            "- Alternatives: event sourcing (events are the source of truth, no dual write), or listen-to-yourself (publish first, the service consumes its own event to update the DB). Both change the model more.",
+            "- No outbox needed when losing events is acceptable (metrics, analytics) or when there is only one store.",
+            "- **Tell it from experience:** if you built Outbox/Inbox, be ready for: how many relay instances, how order is kept, how the outbox is cleaned, which metric measures outbox → consumer delay."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-event-sourcing-cqrs",
+      "title": { "vi": "Event sourcing và CQRS", "en": "Event sourcing and CQRS" },
+      "priority": "important",
+      "requires": ["system-design-outbox-inbox"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Martin Fowler: Event Sourcing", "url": "https://martinfowler.com/eaaDev/EventSourcing.html" },
+        { "type": "article", "title": "Martin Fowler: CQRS", "url": "https://martinfowler.com/bliki/CQRS.html" },
+        { "type": "article", "title": "Martin Fowler: What do you mean by “Event-Driven”?", "url": "https://martinfowler.com/articles/201701-event-driven.html" },
+        { "type": "docs", "title": "Azure Architecture Center: Event Sourcing pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "- **Event sourcing**: lưu chuỗi event đã xảy ra (`OrderPlaced`, `ItemAdded`, `OrderPaid`) làm nguồn sự thật; state hiện tại là kết quả áp lần lượt các event. Được: audit đầy đủ, dựng lại state ở mọi thời điểm, sinh view mới bằng replay.",
+            "- **CQRS**: tách model ghi (command, kiểm tra bất biến) khỏi model đọc (query, denormalized, tối ưu cho từng màn hình). Hay đi cùng event sourcing nhưng không bắt buộc: CQRS với DB thường và read model cập nhật qua event cũng phổ biến."
+          ],
+          "en": [
+            "- **Event sourcing**: store the sequence of events that happened (`OrderPlaced`, `ItemAdded`, `OrderPaid`) as the source of truth; current state is the result of applying them in order. You get a full audit trail, state at any point in time, and new views by replay.",
+            "- **CQRS**: separate the write model (commands, invariant checks) from the read model (queries, denormalised, shaped per screen). Often paired with event sourcing but not required: CQRS over a normal DB with read models updated from events is common too."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Aggregate nhiều event (một account 100k giao dịch): replay mỗi lần load sẽ chậm → **snapshot** mỗi N event (ví dụ 100–1 000); load = snapshot + các event sau nó.",
+            "- Read model trễ sau write model một khoảng (projection lag), thường ms tới giây; phải đo và hiển thị trên dashboard."
+          ],
+          "en": [
+            "- Aggregates with many events (an account with 100k transactions): replaying on every load is slow → **snapshot** every N events (e.g. 100–1,000); load = snapshot + later events.",
+            "- The read model lags the write model (projection lag), usually ms to seconds; measure it and put it on a dashboard."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "command ──► aggregate (load events, kiểm tra invariant) ──► append event (expected_version)",
+            "                                                              │  event store / log",
+            "                                          projector ◄────────┘",
+            "                                             │",
+            "                 read model (Postgres view, Elasticsearch, Redis) ◄── query",
+            "```",
+            "- Event store: bảng `events(aggregate_id, version, type, payload, created_at)` với unique `(aggregate_id, version)`; append kèm `expected_version` cho optimistic concurrency.",
+            "- Projector đọc event theo thứ tự, cập nhật read model idempotent và lưu vị trí đã xử lý."
+          ],
+          "en": [
+            "```text",
+            "command ──► aggregate (load events, check invariants) ──► append event (expected_version)",
+            "                                                             │  event store / log",
+            "                                         projector ◄────────┘",
+            "                                            │",
+            "                read model (Postgres view, Elasticsearch, Redis) ◄── query",
+            "```",
+            "- Event store: an `events(aggregate_id, version, type, payload, created_at)` table with unique `(aggregate_id, version)`; append with an `expected_version` for optimistic concurrency.",
+            "- Projectors read events in order, update the read model idempotently and store their position."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Đổi schema event**: event bất biến, đã lưu là lưu mãi. Cần versioning và upcaster (đổi event cũ sang dạng mới lúc đọc).",
+            "- **Read-your-writes**: user gửi command xong, read model chưa cập nhật nên không thấy thay đổi. Trả về version sau command và chờ projection tới version đó, hoặc cập nhật UI lạc quan.",
+            "- **Rebuild projection** bằng replay toàn bộ có thể mất hàng giờ: dựng projection mới song song rồi chuyển.",
+            "- **Xoá dữ liệu cá nhân** với log bất biến: crypto-shredding (mã hoá theo user, xoá key).",
+            "- Ledger kế toán là ví dụ tự nhiên: journal entry không sửa, sai thì ghi bút toán đảo."
+          ],
+          "en": [
+            "- **Changing event schemas**: events are immutable and stored forever. You need versioning and upcasters (convert old events to the new shape on read).",
+            "- **Read-your-writes**: after a command the read model has not caught up, so the user does not see the change. Return the version after the command and wait for the projection to reach it, or update the UI optimistically.",
+            "- **Rebuilding a projection** by replaying everything can take hours: build the new projection alongside, then switch.",
+            "- **Deleting personal data** from an immutable log: crypto-shredding (encrypt per user, delete the key).",
+            "- An accounting ledger is the natural example: journal entries are never edited; mistakes get a reversing entry."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Đắt về độ phức tạp: mọi thứ eventual, debug khó hơn, cả đội phải quen. Chỉ dùng khi lịch sử và audit là yêu cầu thật (tài chính, kho, booking), không cho CRUD.",
+            "- CQRS không cần event sourcing: thường chỉ cần read replica, materialized view, hoặc search index cập nhật qua CDC.",
+            "- Event sourcing khác event-driven: publish event để tích hợp các service không có nghĩa là lưu state bằng event."
+          ],
+          "en": [
+            "- Expensive in complexity: everything is eventual, debugging is harder, the whole team must be fluent. Use it only where history and audit are real requirements (finance, inventory, bookings), not for CRUD.",
+            "- CQRS does not need event sourcing: often a read replica, a materialized view, or a search index fed by CDC is enough.",
+            "- Event sourcing is not event-driven integration: publishing events between services does not mean storing state as events."
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -5,15 +5,223 @@
     {
       "id": "java-jvm-tuning",
       "title": { "vi": "JVM tuning, profiling và SLA", "en": "JVM tuning, profiling and SLAs" },
+      "priority": "important",
+      "requires": ["java-gc-collectors"],
+      "minutes": 90,
       "resources": [
-        { "type": "docs", "title": "Java Flight Recorder", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jfr/module-summary.html" }
+        { "type": "docs", "title": "Java Flight Recorder", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jfr/module-summary.html" },
+        { "type": "docs", "title": "Introduction to Garbage Collection Tuning (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/introduction-garbage-collection-tuning.html" },
+        { "type": "docs", "title": "Java Platform Troubleshooting Guide (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/troubleshoot/" }
       ],
       "notes": { "what": { "vi": ["Đo latency, throughput, allocation rate, CPU profile và memory profile trước khi tối ưu."], "en": ["Measure latency, throughput, allocation rate, CPU profiles and memory profiles before optimizing."] }, "how": { "vi": ["Dùng JFR/JMC và benchmark có warm-up; so sánh trước/sau bằng dữ liệu."], "en": ["Use JFR/JMC and warmed-up benchmarks; compare before and after with data."] }, "when": { "vi": ["Tuning phải phục vụ SLA như p99 latency và giới hạn GC pause."], "en": ["Tuning should serve an SLA such as p99 latency and a GC-pause budget."] }, "pitfalls": { "vi": ["Tối ưu theo cảm giác; benchmark thiếu warm-up hoặc không đại diện production."], "en": ["Optimizing by intuition; using benchmarks without warm-up or production-like workloads."] } }
     },
     {
       "id": "java-object-design-performance",
       "title": { "vi": "Object design và allocation", "en": "Object design and allocation" },
+      "priority": "optional",
+      "requires": ["java-heap-objects-and-gc"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Java HotSpot VM Performance Enhancements: compressed oops, escape analysis (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html" },
+        { "type": "docs", "title": "JLS 5.1.7 · Boxing Conversion (cached Integer values)", "url": "https://docs.oracle.com/javase/specs/jls/se21/html/jls-5.html#jls-5.1.7" }
+      ],
       "notes": { "what": { "vi": ["Hiểu chi phí object allocation, boxing, defensive copy, pooling và immutable design."], "en": ["Understand object allocation, boxing, defensive copies, pooling and immutable design costs."] }, "how": { "vi": ["Giảm allocation trong hot path nhưng vẫn ưu tiên code dễ đọc và đo được."], "en": ["Reduce allocation in hot paths while keeping code readable and measurable."] }, "when": { "vi": ["Ưu tiên primitive trong vòng lặp nóng khi profile chứng minh wrapper là bottleneck."], "en": ["Prefer primitives in hot loops when profiling proves wrappers are the bottleneck."] }, "pitfalls": { "vi": ["Pooling mọi thứ; hy sinh correctness để tránh một allocation nhỏ."], "en": ["Pooling everything; sacrificing correctness to avoid a small allocation."] } }
+    },
+    {
+      "id": "java-profiling",
+      "title": { "vi": "Profiling: JFR, async-profiler và heap dump", "en": "Profiling: JFR, async-profiler and heap dumps" },
+      "priority": "important",
+      "requires": ["java-jvm-tuning", "java-jvm-memory-diagnostics"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "Troubleshooting Guide · Diagnostic Tools, Flight Recorder (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/troubleshoot/diagnostic-tools.html" },
+        { "type": "docs", "title": "jfr command reference (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/jfr.html" },
+        { "type": "docs", "title": "async-profiler", "url": "https://github.com/async-profiler/async-profiler" },
+        { "type": "docs", "title": "Eclipse Memory Analyzer (MAT)", "url": "https://eclipse.dev/mat/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Metric (Prometheus, Grafana) trả lời **cái gì** chậm và **khi nào**; tracing (Zipkin) trả lời **service nào**; profiler trả lời **ở đâu trong code**. Profiling là bước sau khi metric và trace đã khoanh vùng được service và thời điểm.",
+            "- **JFR** (JDK Flight Recorder): có sẵn trong JDK, ghi event (CPU sample, allocation, lock, GC, I/O, thread park, exception) vào file `.jfr` với overhead thấp (thường khoảng 1% với cấu hình `default`, `profile` cao hơn một chút), nên bật được trong production. Phân tích bằng JDK Mission Control (JMC) hoặc lệnh `jfr`.",
+            "- **async-profiler**: sampling profiler dùng `perf_events` và `AsyncGetCallTrace`, không bị **safepoint bias** (profiler kiểu cũ chỉ lấy mẫu ở safepoint nên chỉ sai chỗ). Có các mode `cpu`, `alloc`, `lock`, `wall`; xuất flame graph HTML.",
+            "- **Flame graph**: trục ngang là tỉ lệ số sample (không phải thời gian), mỗi khối là một frame, khối trên được gọi bởi khối ngay dưới. Tìm khối **rộng** ở đỉnh (plateau): đó là nơi CPU thật sự bị tiêu.",
+            "- **Heap dump** chụp toàn bộ object còn sống, trả lời \"ai đang giữ memory\" qua dominator tree và retained size. **Thread dump** trả lời \"các thread đang làm gì\". Mỗi công cụ trả lời một câu hỏi khác nhau."
+          ],
+          "en": [
+            "- Metrics (Prometheus, Grafana) tell you **what** is slow and **when**; tracing (Zipkin) tells you **which service**; a profiler tells you **where in the code**. Profile after metrics and traces have narrowed down the service and the time window.",
+            "- **JFR** (JDK Flight Recorder) ships with the JDK and records events (CPU samples, allocations, locks, GC, I/O, thread parking, exceptions) into a `.jfr` file at low overhead (typically about 1% with the `default` settings, a little more with `profile`), so it can run in production. Analyse it with JDK Mission Control (JMC) or the `jfr` tool.",
+            "- **async-profiler** is a sampling profiler built on `perf_events` and `AsyncGetCallTrace`, free of **safepoint bias** (older profilers sample only at safepoints and point at the wrong code). It has `cpu`, `alloc`, `lock` and `wall` modes and writes HTML flame graphs.",
+            "- **Flame graphs**: the x-axis is the share of samples (not time), each box is a frame, and a box is called by the one directly below it. Look for **wide** boxes at the top (plateaus): that is where the CPU really goes.",
+            "- A **heap dump** captures every live object and answers \"who is holding the memory\" through the dominator tree and retained sizes. A **thread dump** answers \"what are the threads doing\". Each tool answers a different question."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```text",
+            "# JFR on a running JVM: 2 minutes with the profile settings",
+            "jcmd <pid> JFR.start name=slow settings=profile duration=120s filename=/tmp/slow.jfr",
+            "jfr summary /tmp/slow.jfr",
+            "jfr print --events jdk.ExecutionSample /tmp/slow.jfr",
+            "",
+            "# async-profiler: CPU flame graph for 30 s; wall-clock mode for latency (waiting threads)",
+            "asprof -d 30 -e cpu -f /tmp/cpu.html <pid>",
+            "asprof -d 30 -e wall -t -f /tmp/wall.html <pid>",
+            "",
+            "# heap dump of live objects",
+            "jcmd <pid> GC.heap_dump /tmp/heap.hprof",
+            "```",
+            "- CPU cao: `top -H -p <pid>` lấy id của thread nóng, đổi sang hex, tìm `nid=0x...` trong thread dump; hoặc chụp CPU flame graph.",
+            "- Latency cao mà CPU thấp: thread đang **chờ** (lock, DB connection pool, HTTP). Dùng wall-clock mode, hoặc event `jdk.JavaMonitorEnter`, `jdk.ThreadPark` của JFR; ba thread dump cách nhau vài giây cũng cho thấy thread kẹt ở đâu.",
+            "- Allocation cao (GC dày): event `jdk.ObjectAllocationSample` của JFR hoặc `asprof -e alloc` chỉ ra stack cấp phát nhiều nhất.",
+            "- Memory leak: hai heap dump cách nhau một khoảng tải, mở bằng Eclipse MAT, so histogram, xem dominator tree và Path to GC Roots của nhóm object tăng lên."
+          ],
+          "en": [
+            "```text",
+            "# JFR on a running JVM: 2 minutes with the profile settings",
+            "jcmd <pid> JFR.start name=slow settings=profile duration=120s filename=/tmp/slow.jfr",
+            "jfr summary /tmp/slow.jfr",
+            "jfr print --events jdk.ExecutionSample /tmp/slow.jfr",
+            "",
+            "# async-profiler: CPU flame graph for 30 s; wall-clock mode for latency (waiting threads)",
+            "asprof -d 30 -e cpu -f /tmp/cpu.html <pid>",
+            "asprof -d 30 -e wall -t -f /tmp/wall.html <pid>",
+            "",
+            "# heap dump of live objects",
+            "jcmd <pid> GC.heap_dump /tmp/heap.hprof",
+            "```",
+            "- High CPU: take the hot thread id from `top -H -p <pid>`, convert it to hex and find `nid=0x...` in a thread dump; or capture a CPU flame graph.",
+            "- High latency with low CPU: threads are **waiting** (locks, the DB connection pool, HTTP). Use wall-clock mode, or JFR's `jdk.JavaMonitorEnter` and `jdk.ThreadPark` events; three thread dumps a few seconds apart also show where threads are stuck.",
+            "- High allocation (frequent GCs): JFR's `jdk.ObjectAllocationSample` or `asprof -e alloc` shows the stacks that allocate most.",
+            "- Memory leaks: take two heap dumps some load apart, open them in Eclipse MAT, compare histograms, and follow the dominator tree and Path to GC Roots of the growing objects."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Sự cố production: CPU spike, p99 tăng, GC dày, memory tăng dần. Bật JFR liên tục với ring buffer (`-XX:StartFlightRecording=maxage=1h,...`) và dump khi có sự cố là cách rẻ nhất để có dữ liệu đúng lúc.",
+            "- Trước khi tối ưu bất cứ thứ gì: một flame graph thường lật đổ giả định (thời gian nằm ở serialize JSON, log hay regex chứ không phải ở thuật toán).",
+            "- Phỏng vấn: \"service đột nhiên chậm hoặc tốn CPU, bạn làm gì\". Trả lời theo thứ tự metric → trace → thread dump hoặc JFR → flame graph → giả thuyết → sửa → đo lại."
+          ],
+          "en": [
+            "- Production incidents: CPU spikes, rising p99, frequent GCs, slowly growing memory. Running JFR continuously with a ring buffer (`-XX:StartFlightRecording=maxage=1h,...`) and dumping it on an incident is the cheapest way to have data from the right moment.",
+            "- Before optimizing anything: one flame graph often overturns assumptions (the time goes into JSON serialization, logging or regexes rather than the algorithm).",
+            "- Interviews: \"the service suddenly got slow or CPU-hungry, what do you do\". Answer in order: metrics → traces → thread dump or JFR → flame graph → hypothesis → fix → measure again."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tin profiler bị safepoint bias (một số sampler trong IDE hoặc VisualVM) và tối ưu sai method.",
+            "- Chụp heap dump trên production không tính trước: pause dài (cả heap bị duyệt), file cỡ heap làm đầy disk, và chứa dữ liệu nhạy cảm (token, thông tin khách hàng).",
+            "- async-profiler trong container không có quyền dùng `perf_events`: chạy với `-e itimer`, hoặc cấu hình `perf_event_paranoid` và capability phù hợp.",
+            "- Profile trên môi trường không giống production (dữ liệu nhỏ, chưa warm-up) rồi kết luận.",
+            "- Đọc trục ngang của flame graph như một timeline."
+          ],
+          "en": [
+            "- Trusting a profiler with safepoint bias (some IDE samplers or VisualVM) and optimizing the wrong method.",
+            "- Taking a production heap dump without planning: a long pause (the whole heap is walked), a heap-sized file that fills the disk, and sensitive data inside (tokens, customer data).",
+            "- async-profiler in a container without access to `perf_events`: run it with `-e itimer`, or set `perf_event_paranoid` and the right capabilities.",
+            "- Profiling an environment unlike production (tiny data, no warm-up) and drawing conclusions.",
+            "- Reading a flame graph's x-axis as a timeline."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-jit-jmh",
+      "title": { "vi": "JIT compiler, warm-up và benchmark bằng JMH", "en": "JIT compilation, warm-up and benchmarking with JMH" },
+      "priority": "optional",
+      "requires": ["java-jvm-tuning"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Java HotSpot VM Performance Enhancements (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html" },
+        { "type": "docs", "title": "JMH: Java Microbenchmark Harness", "url": "https://github.com/openjdk/jmh" },
+        { "type": "practice", "title": "JMH samples (each one explains a benchmarking trap)", "url": "https://github.com/openjdk/jmh/tree/master/jmh-samples/src/main/java/org/openjdk/jmh/samples" },
+        { "type": "article", "title": "Aleksey Shipilëv: JVM Anatomy Quarks", "url": "https://shipilev.net/jvm/anatomy-quarks/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- HotSpot dùng **tiered compilation**: bytecode chạy bằng interpreter trước, method nóng được C1 compile nhanh (kèm profiling), method rất nóng được C2 compile tối ưu sâu dựa trên profile đã thu.",
+            "- Tối ưu quan trọng của C2: **inlining** (method nhỏ và nóng được chèn vào chỗ gọi, mở đường cho mọi tối ưu khác), **escape analysis** (object không thoát khỏi method có thể được scalar-replace, không cấp phát trên heap; lock trên object đó bị bỏ), loop unrolling, bỏ bounds check.",
+            "- **Speculation và deoptimization**: C2 đoán dựa trên profile (call site chỉ thấy một kiểu thì gọi thẳng). Giả định sai (kiểu mới xuất hiện, class mới được load) thì code đã compile bị bỏ, quay về interpreter rồi compile lại. Call site thấy từ ba kiểu trở lên (megamorphic) thường không inline được.",
+            "- Hệ quả: service vừa khởi động chạy chậm hơn hẳn (warm-up), latency ngay sau deploy cao; benchmark không warm-up là đo interpreter chứ không đo code thật.",
+            "- Giảm warm-up: CDS/AppCDS (chia sẻ class đã parse), AOT cache từ Java 24 (JEP 483), CRaC; ở tầng vận hành: readiness probe chỉ bật sau khi warm-up, rolling deploy từ từ."
+          ],
+          "en": [
+            "- HotSpot uses **tiered compilation**: bytecode starts in the interpreter, hot methods are compiled quickly by C1 (with profiling), and very hot methods are compiled with deep optimizations by C2 using the collected profile.",
+            "- Key C2 optimizations: **inlining** (small hot methods are copied into the caller, enabling everything else), **escape analysis** (objects that never leave a method can be scalar-replaced instead of heap-allocated, and their locks elided), loop unrolling, bounds-check elimination.",
+            "- **Speculation and deoptimization**: C2 bets on the profile (a call site that has seen one type gets a direct call). When a bet fails (a new type appears, a new class loads), the compiled code is discarded, execution falls back to the interpreter, and the method is recompiled. Call sites that see three or more types (megamorphic) usually cannot be inlined.",
+            "- Consequences: a freshly started service is noticeably slower (warm-up), latency is high right after a deploy, and a benchmark without warm-up measures the interpreter rather than the real code.",
+            "- Reducing warm-up: CDS/AppCDS (sharing parsed classes), the AOT cache from Java 24 (JEP 483), CRaC; operationally, a readiness probe that passes only after warm-up and gradual rolling deploys."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@State(Scope.Thread)",
+            "@BenchmarkMode(Mode.AverageTime) @OutputTimeUnit(TimeUnit.NANOSECONDS)",
+            "@Warmup(iterations = 5) @Measurement(iterations = 5) @Fork(2)",
+            "public class ConcatBench {",
+            "    String prefix = \"INV\", year = \"2026\";   // fields, not constants: avoid constant folding",
+            "",
+            "    @Benchmark public String plus() { return prefix + \"-\" + year; }",
+            "",
+            "    @Benchmark public void builder(Blackhole bh) {",
+            "        bh.consume(new StringBuilder().append(prefix).append('-').append(year).toString());",
+            "    }",
+            "}",
+            "```",
+            "- JMH lo warm-up, fork JVM riêng, chống dead-code elimination (trả kết quả hoặc `Blackhole.consume`) và constant folding (input là field của `@State`). Tạo project bằng archetype `jmh-java-benchmark-archetype`.",
+            "- Quan sát JIT: `-XX:+PrintCompilation` (method nào được compile, khi nào, bị deopt với dòng `made not entrant`); JFR có event compilation và deoptimization.",
+            "- Đọc kết quả kèm sai số (`± error`); chênh lệch nhỏ hơn sai số là không có khác biệt."
+          ],
+          "en": [
+            "```java",
+            "@State(Scope.Thread)",
+            "@BenchmarkMode(Mode.AverageTime) @OutputTimeUnit(TimeUnit.NANOSECONDS)",
+            "@Warmup(iterations = 5) @Measurement(iterations = 5) @Fork(2)",
+            "public class ConcatBench {",
+            "    String prefix = \"INV\", year = \"2026\";   // fields, not constants: avoid constant folding",
+            "",
+            "    @Benchmark public String plus() { return prefix + \"-\" + year; }",
+            "",
+            "    @Benchmark public void builder(Blackhole bh) {",
+            "        bh.consume(new StringBuilder().append(prefix).append('-').append(year).toString());",
+            "    }",
+            "}",
+            "```",
+            "- JMH handles warm-up, forks a fresh JVM, and defeats dead-code elimination (return the result or `Blackhole.consume` it) and constant folding (inputs are `@State` fields). Start a project from the `jmh-java-benchmark-archetype`.",
+            "- Watching the JIT: `-XX:+PrintCompilation` (what gets compiled and when, and deoptimizations shown as `made not entrant`); JFR has compilation and deoptimization events.",
+            "- Read results with their error (`± error`); a difference smaller than the error is no difference."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- So sánh hai cách cài đặt cho một hot path mà profiler đã chỉ ra; chứng minh một tối ưu thật sự có tác dụng trước khi đưa vào code review.",
+            "- Giải thích latency cao ngay sau deploy hoặc scale-out; thiết kế warm-up cho service nhạy latency.",
+            "- Đây là chủ đề `optional`: interviewer hỏi khi muốn thấy chiều sâu về JVM, thường dừng ở \"JIT là gì, vì sao cần warm-up, vì sao microbenchmark tự viết thường sai\"."
+          ],
+          "en": [
+            "- Comparing two implementations of a hot path the profiler pointed at; proving an optimization actually helps before it reaches code review.",
+            "- Explaining high latency right after a deploy or scale-out; designing warm-up for latency-sensitive services.",
+            "- This topic is `optional`: interviewers raise it to probe JVM depth and usually stop at \"what is the JIT, why warm up, why hand-written microbenchmarks are usually wrong\"."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tự đo bằng `System.nanoTime()` quanh một vòng lặp: đo lẫn warm-up, và JIT có thể xóa luôn phần code không dùng kết quả.",
+            "- Benchmark trên laptop rồi suy ra production (CPU, JDK, cờ GC khác nhau).",
+            "- Tối ưu micro dựa trên hành vi JIT của một phiên bản JDK; phiên bản sau có thể tối ưu khác.",
+            "- Tắt tiered compilation hoặc chỉnh ngưỡng JIT khi không có số đo; mặc định đã tốt cho hầu hết service."
+          ],
+          "en": [
+            "- Timing a loop with `System.nanoTime()`: it includes warm-up, and the JIT may delete code whose result is unused.",
+            "- Benchmarking on a laptop and extrapolating to production (different CPU, JDK and GC flags).",
+            "- Micro-optimizing around one JDK version's JIT behaviour; the next version may optimize differently.",
+            "- Disabling tiered compilation or tweaking JIT thresholds without measurements; the defaults suit most services."
+          ]
+        }
+      }
     }
   ]
 }

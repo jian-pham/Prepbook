@@ -1,0 +1,299 @@
+{
+  "id": "spring-web",
+  "name": { "vi": "Giai đoạn 3 · Web layer và REST API", "en": "Phase 3 · Web layer and REST APIs" },
+  "items": [
+    {
+      "id": "spring-mvc-request-flow",
+      "title": { "vi": "Một request đi qua Spring MVC thế nào", "en": "How a request flows through Spring MVC" },
+      "priority": "must",
+      "requires": ["spring-ioc-container"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "DispatcherServlet", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html" },
+        { "type": "docs", "title": "Special Bean Types", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/special-bean-types.html" },
+        { "type": "docs", "title": "Interceptors", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/interceptors.html" },
+        { "type": "docs", "title": "Servlet Web Applications (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/web/servlet.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Servlet stack: Tomcat nhận connection, giao request cho một worker thread (mặc định tối đa 200) và chạy **toàn bộ** request trên thread đó: Servlet `Filter` chain → `DispatcherServlet` → controller → response.",
+            "- `DispatcherServlet` là front controller, uỷ việc cho các special bean: `HandlerMapping` (tìm handler theo URL, method, header: `RequestMappingHandlerMapping`), `HandlerAdapter` (gọi handler), `HandlerExceptionResolver` (biến exception thành response, gồm `@ExceptionHandler`), `HttpMessageConverter` (JSON ↔ object qua Jackson), `ViewResolver` (chỉ khi trả view).",
+            "- Ba chỗ chặn request: `Filter` (Servlet, chạy trước `DispatcherServlet`: security, CORS, correlation id, log truy cập); `HandlerInterceptor` (Spring, biết handler nào sẽ chạy: `preHandle`, `postHandle`, `afterCompletion`); AOP (bao quanh method của bất kỳ bean nào)."
+          ],
+          "en": [
+            "- The servlet stack: Tomcat accepts the connection, hands the request to a worker thread (200 at most by default) and runs the **whole** request on it: the Servlet `Filter` chain → `DispatcherServlet` → controller → response.",
+            "- `DispatcherServlet` is a front controller that delegates to special beans: `HandlerMapping` (finds the handler by URL, method, headers: `RequestMappingHandlerMapping`), `HandlerAdapter` (invokes it), `HandlerExceptionResolver` (turns exceptions into responses, including `@ExceptionHandler`), `HttpMessageConverter` (JSON ↔ objects through Jackson), `ViewResolver` (only when rendering views).",
+            "- Three places to intercept: a `Filter` (Servlet level, before `DispatcherServlet`: security, CORS, correlation ids, access logs); a `HandlerInterceptor` (Spring level, knows the handler: `preHandle`, `postHandle`, `afterCompletion`); AOP (around methods of any bean)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "1. Filter chain, gồm `FilterChainProxy` của Spring Security.",
+            "2. `DispatcherServlet#doDispatch` hỏi các `HandlerMapping`, nhận `HandlerExecutionChain` (handler + interceptor).",
+            "3. `preHandle` của từng interceptor; trả `false` là dừng.",
+            "4. `RequestMappingHandlerAdapter` tạo từng tham số bằng một `HandlerMethodArgumentResolver` (`@PathVariable`, `@RequestParam`, `@RequestBody` qua `HttpMessageConverter`, `Pageable`, resolver tự viết); `@Valid` chạy validation ở bước này.",
+            "5. Gọi method của controller; giá trị trả về đi qua `HandlerMethodReturnValueHandler` (`@ResponseBody` → message converter, chọn format theo header `Accept`).",
+            "6. Exception ở bước 2–5 → các `HandlerExceptionResolver` (`@ExceptionHandler`, `@ControllerAdvice`, `ResponseStatusException`).",
+            "7. `afterCompletion`, rồi response đi ngược lại qua filter chain.",
+            "```java",
+            "class CurrentTenantResolver implements HandlerMethodArgumentResolver {",
+            "    public boolean supportsParameter(MethodParameter p) {",
+            "        return p.hasParameterAnnotation(CurrentTenant.class);",
+            "    }",
+            "    public Object resolveArgument(MethodParameter p, ModelAndViewContainer mav,",
+            "                                  NativeWebRequest req, WebDataBinderFactory binder) {",
+            "        return TenantId.of(req.getHeader(\"X-Tenant-Id\"));",
+            "    }",
+            "}",
+            "// registered through WebMvcConfigurer#addArgumentResolvers",
+            "```"
+          ],
+          "en": [
+            "1. The filter chain, including Spring Security's `FilterChainProxy`.",
+            "2. `DispatcherServlet#doDispatch` asks the `HandlerMapping`s and gets a `HandlerExecutionChain` (handler + interceptors).",
+            "3. Each interceptor's `preHandle`; returning `false` stops the request.",
+            "4. `RequestMappingHandlerAdapter` builds each argument with a `HandlerMethodArgumentResolver` (`@PathVariable`, `@RequestParam`, `@RequestBody` through an `HttpMessageConverter`, `Pageable`, custom resolvers); `@Valid` validation runs here.",
+            "5. The controller method runs; its return value goes through a `HandlerMethodReturnValueHandler` (`@ResponseBody` → a message converter chosen by the `Accept` header).",
+            "6. An exception in steps 2–5 → the `HandlerExceptionResolver`s (`@ExceptionHandler`, `@ControllerAdvice`, `ResponseStatusException`).",
+            "7. `afterCompletion`, then the response travels back out through the filter chain.",
+            "```java",
+            "class CurrentTenantResolver implements HandlerMethodArgumentResolver {",
+            "    public boolean supportsParameter(MethodParameter p) {",
+            "        return p.hasParameterAnnotation(CurrentTenant.class);",
+            "    }",
+            "    public Object resolveArgument(MethodParameter p, ModelAndViewContainer mav,",
+            "                                  NativeWebRequest req, WebDataBinderFactory binder) {",
+            "        return TenantId.of(req.getHeader(\"X-Tenant-Id\"));",
+            "    }",
+            "}",
+            "// registered through WebMvcConfigurer#addArgumentResolvers",
+            "```"
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi \"request đi qua Spring MVC thế nào\" gần như luôn có; trả lời theo đúng thứ tự trên và chỉ ra chỗ mở rộng ở từng bước.",
+            "- Chọn đúng tầng: không cần biết handler (CORS, xác thực, correlation id, đo latency tổng) → Filter; cần biết handler hay annotation → Interceptor hoặc argument resolver; logic nghiệp vụ → service.",
+            "- Thread-per-request: số request đồng thời bị chặn bởi số worker thread; I/O chậm làm hết thread (hoặc chuyển sang virtual threads)."
+          ],
+          "en": [
+            "- \"How does a request go through Spring MVC\" is almost always asked; answer in the order above and name the extension point at each step.",
+            "- Pick the right layer: handler-agnostic work (CORS, authentication, correlation ids, total latency) → a Filter; handler- or annotation-aware work → an interceptor or argument resolver; business logic → a service.",
+            "- Thread-per-request: concurrent requests are capped by worker threads; slow I/O exhausts them (or move to virtual threads)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Exception ném trong Filter không đi qua `@ControllerAdvice` (chưa tới `DispatcherServlet`) → trả về `/error` mặc định với format khác.",
+            "- Đọc request body trong filter hay interceptor để log → stream đã bị đọc, controller nhận body rỗng; dùng `ContentCachingRequestWrapper`.",
+            "- Đặt `ThreadLocal`/MDC trong filter mà không xoá trong `finally` → giá trị rò sang request sau trên cùng thread.",
+            "- Từ Spring 6, `/orders/` không còn khớp `/orders` mặc định (trailing slash) → client cũ bị 404 sau khi nâng cấp.",
+            "- Controller trả thẳng entity JPA: lazy loading lúc serialize, lộ field nội bộ, vòng lặp JSON ở quan hệ hai chiều."
+          ],
+          "en": [
+            "- An exception thrown in a Filter never reaches `@ControllerAdvice` (it happens before `DispatcherServlet`) → the default `/error` response with a different format.",
+            "- Reading the request body in a filter or interceptor for logging → the stream is consumed and the controller gets an empty body; use `ContentCachingRequestWrapper`.",
+            "- Setting a `ThreadLocal`/MDC value in a filter without clearing it in `finally` → it leaks into the next request on the same thread.",
+            "- Since Spring 6, `/orders/` no longer matches `/orders` by default (trailing slash) → old clients get 404 after an upgrade.",
+            "- Returning JPA entities from controllers: lazy loading during serialization, internal fields exposed, JSON cycles on bidirectional relations."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-mvc-validation-errors",
+      "title": { "vi": "Validation và global exception handling", "en": "Validation and global exception handling" },
+      "priority": "important",
+      "requires": ["spring-mvc-request-flow"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Validation (Spring MVC)", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html" },
+        { "type": "docs", "title": "Controller Advice", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-advice.html" },
+        { "type": "docs", "title": "Error Responses (ProblemDetail)", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html" },
+        { "type": "docs", "title": "RFC 9457: Problem Details for HTTP APIs", "url": "https://www.rfc-editor.org/rfc/rfc9457" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Bean Validation (Jakarta Validation, Hibernate Validator): ràng buộc bằng annotation (`@NotNull`, `@Size`, `@Email`, `@Constraint` tự viết). `@Valid @RequestBody` lỗi → `MethodArgumentNotValidException`. Từ Spring 6.1, ràng buộc trên `@RequestParam`/`@PathVariable` được validate sẵn → `HandlerMethodValidationException`; bản cũ cần `@Validated` trên class → `ConstraintViolationException`.",
+            "- `@Valid` (chuẩn Jakarta, cascade vào object lồng) vs `@Validated` (của Spring: có validation group, bật method validation qua proxy ở service).",
+            "- `@RestControllerAdvice` + `@ExceptionHandler` gom việc biến exception thành response về một chỗ; kế thừa `ResponseEntityExceptionHandler` để có sẵn xử lý cho các exception của Spring MVC.",
+            "- `ProblemDetail` (RFC 9457, thay RFC 7807): body chuẩn `type`, `title`, `status`, `detail`, `instance` cộng field mở rộng, content type `application/problem+json`. Boot bật cho exception của MVC bằng `spring.mvc.problemdetails.enabled=true`."
+          ],
+          "en": [
+            "- Bean Validation (Jakarta Validation, Hibernate Validator): constraints as annotations (`@NotNull`, `@Size`, `@Email`, custom `@Constraint`s). A failing `@Valid @RequestBody` → `MethodArgumentNotValidException`. Since Spring 6.1, constraints on `@RequestParam`/`@PathVariable` are validated built-in → `HandlerMethodValidationException`; older versions need `@Validated` on the class → `ConstraintViolationException`.",
+            "- `@Valid` (Jakarta standard, cascades into nested objects) vs `@Validated` (Spring's: validation groups, and method validation through a proxy on services).",
+            "- `@RestControllerAdvice` + `@ExceptionHandler` turn exceptions into responses in one place; extending `ResponseEntityExceptionHandler` covers Spring MVC's own exceptions.",
+            "- `ProblemDetail` (RFC 9457, replacing RFC 7807): a standard body with `type`, `title`, `status`, `detail`, `instance` plus extension fields, content type `application/problem+json`. Boot enables it for MVC exceptions with `spring.mvc.problemdetails.enabled=true`."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@RestControllerAdvice",
+            "class ApiExceptionHandler extends ResponseEntityExceptionHandler {",
+            "    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);",
+            "",
+            "    @ExceptionHandler(OrderNotFoundException.class)",
+            "    ProblemDetail notFound(OrderNotFoundException ex) {",
+            "        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());",
+            "        pd.setProperty(\"code\", \"ORDER_NOT_FOUND\");",
+            "        return pd;",
+            "    }",
+            "",
+            "    @ExceptionHandler(Exception.class)",
+            "    ProblemDetail unexpected(Exception ex) {",
+            "        log.error(\"Unhandled exception\", ex);              // stack trace in logs, never in the body",
+            "        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);",
+            "    }",
+            "}",
+            "```",
+            "- Error model ổn định: `code` cho máy đọc (không đổi khi đổi câu chữ), `detail` cho người, danh sách lỗi theo field cho 400, `traceId` để tra log. Không đưa stack trace, SQL, tên class ra client.",
+            "- Phân loại khi log: lỗi client (4xx, `WARN`/`INFO`, không alert) vs lỗi hệ thống (5xx, `ERROR` kèm stack trace, có alert).",
+            "- Lỗi xảy ra trong filter (401/403 của Spring Security) cần `AuthenticationEntryPoint`/`AccessDeniedHandler` trả cùng format."
+          ],
+          "en": [
+            "```java",
+            "@RestControllerAdvice",
+            "class ApiExceptionHandler extends ResponseEntityExceptionHandler {",
+            "    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);",
+            "",
+            "    @ExceptionHandler(OrderNotFoundException.class)",
+            "    ProblemDetail notFound(OrderNotFoundException ex) {",
+            "        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());",
+            "        pd.setProperty(\"code\", \"ORDER_NOT_FOUND\");",
+            "        return pd;",
+            "    }",
+            "",
+            "    @ExceptionHandler(Exception.class)",
+            "    ProblemDetail unexpected(Exception ex) {",
+            "        log.error(\"Unhandled exception\", ex);              // stack trace in logs, never in the body",
+            "        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);",
+            "    }",
+            "}",
+            "```",
+            "- A stable error model: a machine-readable `code` (unchanged when wording changes), a human `detail`, per-field errors for 400, and a `traceId` to find the logs. Never return stack traces, SQL or class names.",
+            "- Logging by class: client errors (4xx, `WARN`/`INFO`, no alert) vs system errors (5xx, `ERROR` with stack trace, alerting).",
+            "- Errors raised in filters (Spring Security's 401/403) need an `AuthenticationEntryPoint`/`AccessDeniedHandler` that returns the same format."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi API public; nhất là khi nhiều service và nhiều team cần chung một format lỗi: đưa handler vào starter nội bộ.",
+            "- Validation ở biên (request DTO) cho format; quy tắc nghiệp vụ (tồn kho, hạn mức, trạng thái) kiểm tra trong domain/service và ném exception nghiệp vụ riêng.",
+            "- Phỏng vấn: thiết kế xử lý lỗi toàn cục, `@Valid` vs `@Validated`, vì sao exception trong filter không tới `@ControllerAdvice`."
+          ],
+          "en": [
+            "- Every public API, especially when several services and teams need one error format: put the handler in an internal starter.",
+            "- Validate format at the edge (request DTOs); check business rules (stock, limits, state transitions) in the domain or service and throw dedicated business exceptions.",
+            "- Interview: designing global error handling, `@Valid` vs `@Validated`, why filter exceptions never reach `@ControllerAdvice`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Handler cho `Exception.class` bắt luôn exception lẽ ra Spring trả 4xx (`AccessDeniedException`, `HttpMessageNotReadableException`) → mọi thứ thành 500.",
+            "- Nhiều `@ControllerAdvice` không có `@Order` → handler nào thắng là không xác định.",
+            "- Log stack trace cho mọi 4xx → log ồn, che lỗi thật; ngược lại nuốt 5xx mà không log.",
+            "- Thiếu `@Valid` trên field lồng → object con không được validate.",
+            "- Trả 200 với `{\"success\": false}` → client, gateway, metrics và cơ chế retry đều hiểu sai."
+          ],
+          "en": [
+            "- A handler for `Exception.class` also catches exceptions Spring would map to 4xx (`AccessDeniedException`, `HttpMessageNotReadableException`) → everything becomes 500.",
+            "- Several `@ControllerAdvice` classes without `@Order` → which handler wins is undefined.",
+            "- Logging stack traces for every 4xx → noisy logs that hide real faults; or the opposite, swallowing 5xx without logging.",
+            "- Missing `@Valid` on a nested field → the nested object is never validated.",
+            "- Returning 200 with `{\"success\": false}` → clients, gateways, metrics and retry logic all misread it."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-rest-api-design",
+      "title": { "vi": "Thiết kế REST API: idempotency, pagination, versioning", "en": "REST API design: idempotency, pagination, versioning" },
+      "priority": "must",
+      "requires": ["spring-mvc-validation-errors"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "RFC 9110: HTTP Semantics", "url": "https://www.rfc-editor.org/rfc/rfc9110" },
+        { "type": "docs", "title": "The Idempotency-Key HTTP Header Field (IETF draft)", "url": "https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/" },
+        { "type": "docs", "title": "API Versioning (Spring Framework 7)", "url": "https://docs.spring.io/spring-framework/reference/web/webmvc-versioning.html" },
+        { "type": "docs", "title": "Spring Data Extensions: Web Support (Pageable)", "url": "https://docs.spring.io/spring-data/commons/reference/repositories/core-extensions.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Idempotent (RFC 9110): gọi N lần có cùng tác dụng như gọi 1 lần. `GET`, `PUT`, `DELETE` idempotent theo định nghĩa; `POST`, `PATCH` thì không. Timeout và lỗi mạng làm client retry, nên `POST` tạo đơn hay thanh toán cần **Idempotency-Key**.",
+            "- Pagination: offset (`page`, `size` → `LIMIT/OFFSET`) đơn giản, nhảy trang được, nhưng chậm dần ở trang sâu và trùng/sót dòng khi dữ liệu thay đổi giữa hai lần gọi; keyset/cursor (`WHERE id < :lastId ORDER BY id DESC LIMIT n`) nhanh và ổn định, đổi lại không nhảy tới trang bất kỳ.",
+            "- Versioning: URI (`/v1/orders`), header, media type (`application/vnd.acme.v2+json`), query param. Spring Framework 7 có API versioning tích hợp (`@GetMapping(version = \"1.1\")`, `ApiVersionStrategy`, hỗ trợ báo deprecation).",
+            "- Status code đúng nghĩa: 400 validation, 401 chưa xác thực, 403 không có quyền, 404, 409 conflict (version lệch, trùng), 422 vi phạm quy tắc nghiệp vụ (tuỳ quy ước), 429 bị rate limit, 503 lỗi tạm thời."
+          ],
+          "en": [
+            "- Idempotent (RFC 9110): calling N times has the same effect as calling once. `GET`, `PUT` and `DELETE` are idempotent by definition; `POST` and `PATCH` are not. Timeouts and network errors make clients retry, so a `POST` that creates an order or a payment needs an **Idempotency-Key**.",
+            "- Pagination: offset (`page`, `size` → `LIMIT/OFFSET`) is simple and allows jumping, but slows down on deep pages and duplicates or skips rows when data changes between calls; keyset/cursor (`WHERE id < :lastId ORDER BY id DESC LIMIT n`) is fast and stable but cannot jump to an arbitrary page.",
+            "- Versioning: URI (`/v1/orders`), header, media type (`application/vnd.acme.v2+json`), query parameter. Spring Framework 7 has built-in API versioning (`@GetMapping(version = \"1.1\")`, `ApiVersionStrategy`, deprecation hints).",
+            "- Meaningful status codes: 400 validation, 401 unauthenticated, 403 forbidden, 404, 409 conflict (stale version, duplicate), 422 business-rule violation (by convention), 429 rate limited, 503 temporary failure."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Idempotency-Key: client sinh UUID cho mỗi thao tác; server lưu (key, hash của request, trạng thái, response) với unique constraint trên key, TTL vài giờ đến vài ngày.",
+            "- Request tới: `INSERT` key với trạng thái `IN_PROGRESS` (unique constraint chặn request song song) → xử lý → lưu response, trạng thái `COMPLETED`. Gặp key đã `COMPLETED` → trả lại response cũ; cùng key mà body khác → 422; key đang `IN_PROGRESS` → 409.",
+            "- Bản ghi idempotency nằm **cùng transaction** với thay đổi nghiệp vụ, hoặc dựa vào unique constraint nghiệp vụ (mã tham chiếu do client gửi).",
+            "```java",
+            "// offset: Page also runs a COUNT(*); Slice does not",
+            "Slice<Order> findByCustomerId(Long customerId, Pageable pageable);",
+            "",
+            "// keyset: the next page starts after the last id the client saw",
+            "@Query(\"select o from Order o where o.customerId = :customerId and o.id < :afterId order by o.id desc\")",
+            "List<Order> findNextPage(Long customerId, Long afterId, Pageable firstN);   // PageRequest.of(0, size)",
+            "```",
+            "- Version theo hợp đồng, không theo release: thay đổi tương thích ngược (thêm field optional) không tăng version, client phải bỏ qua field lạ. Báo trước khi gỡ (header `Deprecation`, `Sunset`)."
+          ],
+          "en": [
+            "- Idempotency-Key: the client generates a UUID per operation; the server stores (key, request hash, status, response) with a unique constraint on the key and a TTL of hours to days.",
+            "- On arrival: `INSERT` the key as `IN_PROGRESS` (the unique constraint blocks concurrent duplicates) → process → store the response as `COMPLETED`. A `COMPLETED` key → replay the stored response; same key with a different body → 422; a key still `IN_PROGRESS` → 409.",
+            "- Keep the idempotency record in the **same transaction** as the business change, or lean on a business unique constraint (a client-supplied reference).",
+            "```java",
+            "// offset: Page also runs a COUNT(*); Slice does not",
+            "Slice<Order> findByCustomerId(Long customerId, Pageable pageable);",
+            "",
+            "// keyset: the next page starts after the last id the client saw",
+            "@Query(\"select o from Order o where o.customerId = :customerId and o.id < :afterId order by o.id desc\")",
+            "List<Order> findNextPage(Long customerId, Long afterId, Pageable firstN);   // PageRequest.of(0, size)",
+            "```",
+            "- Version the contract, not each release: backward-compatible changes (a new optional field) keep the version, and clients must ignore unknown fields. Announce removals first (`Deprecation`, `Sunset` headers)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Endpoint tạo tiền, đơn hàng, booking; API cho mobile (mạng chập chờn, retry nhiều); danh sách lớn; API công khai có nhiều client.",
+            "- Phỏng vấn senior hay hỏi theo tình huống: \"client timeout rồi gửi lại, làm sao không tạo hai đơn?\", \"phân trang 10 triệu dòng thế nào?\", \"đổi format response mà không phá client cũ?\"."
+          ],
+          "en": [
+            "- Endpoints that move money or create orders and bookings; mobile APIs (flaky networks, many retries); large listings; public APIs with many clients.",
+            "- Senior interviews ask scenarios: \"the client timed out and resent, how do you avoid two orders?\", \"how do you paginate 10 million rows?\", \"how do you change a response without breaking old clients?\"."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Kiểm tra key bằng `SELECT` rồi mới `INSERT` → hai request song song cùng lọt qua; phải dựa vào unique constraint hoặc lock.",
+            "- Lưu kết quả idempotency trong bộ nhớ của một instance → request retry đi vào instance khác.",
+            "- `Page` chạy `COUNT(*)` trên bảng lớn ở mỗi lần gọi; `OFFSET 1000000` phải quét rồi bỏ một triệu dòng.",
+            "- Sort không ổn định (theo `created_at` có giá trị trùng mà không thêm `id`) → trùng hoặc sót dòng giữa các trang.",
+            "- Trả thẳng `Page` của Spring Data ra JSON: format nội bộ, có thể đổi giữa các bản (Spring Data 3.3 đã cảnh báo, khuyên dùng `PagedModel` hoặc DTO riêng).",
+            "- Đổi tên hay xoá field trong cùng một version → phá client cũ."
+          ],
+          "en": [
+            "- Checking the key with a `SELECT` before the `INSERT` → two concurrent requests both pass; rely on a unique constraint or a lock.",
+            "- Keeping idempotency results in one instance's memory → the retry lands on another instance.",
+            "- `Page` runs `COUNT(*)` over a large table on every call; `OFFSET 1000000` scans and discards a million rows.",
+            "- An unstable sort (by `created_at` with ties and no `id` tiebreaker) → rows duplicated or skipped between pages.",
+            "- Serializing Spring Data's `Page` directly: an internal format that may change between versions (Spring Data 3.3 warns about it and recommends `PagedModel` or your own DTO).",
+            "- Renaming or removing a field within the same version → old clients break."
+          ]
+        }
+      }
+    }
+  ]
+}

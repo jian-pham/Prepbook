@@ -1,0 +1,575 @@
+{
+  "id": "database-sql",
+  "name": { "vi": "Giai đoạn 2 · SQL cho phỏng vấn", "en": "Phase 2 · SQL for interviews" },
+  "items": [
+    {
+      "id": "database-sql-joins",
+      "title": { "vi": "Join: inner, outer, semi join và anti join", "en": "Joins: inner, outer, semi and anti joins" },
+      "priority": "must",
+      "requires": ["database-relational-model"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Joined tables", "url": "https://www.postgresql.org/docs/current/queries-table-expressions.html" },
+        { "type": "docs", "title": "PostgreSQL · Subquery expressions (EXISTS, IN, NOT IN)", "url": "https://www.postgresql.org/docs/current/functions-subquery.html" },
+        { "type": "docs", "title": "MariaDB · Semi-join subquery optimizations", "url": "https://mariadb.com/docs/server/ha-and-performance/optimization-and-tuning/query-optimizations/subquery-optimizations/semi-join-subquery-optimizations" },
+        { "type": "practice", "title": "PostgreSQL Exercises", "url": "https://pgexercises.com/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `INNER JOIN`: chỉ các cặp row thỏa điều kiện. `LEFT JOIN`: giữ mọi row bên trái, bên phải không khớp thì NULL. `FULL JOIN`: giữ cả hai bên. `CROSS JOIN`: tích Descartes.",
+            "- **Semi join**: row bên trái có **ít nhất một** row khớp bên phải, và không bị nhân bản: `EXISTS`, `IN`.",
+            "- **Anti join**: row bên trái **không có** row khớp: `NOT EXISTS`, hoặc `LEFT JOIN ... WHERE right.id IS NULL`.",
+            "- **Self join**: join table với chính nó (nhân viên và quản lý, so sánh hai row của cùng một table).",
+            "- Join là phép toán logic; DB tự chọn thuật toán vật lý (nested loop, hash, merge), xem giai đoạn Query execution."
+          ],
+          "en": [
+            "- `INNER JOIN`: only matching pairs. `LEFT JOIN`: every left row; unmatched right side is NULL. `FULL JOIN`: both sides kept. `CROSS JOIN`: Cartesian product.",
+            "- **Semi join**: left rows with **at least one** match on the right, never duplicated: `EXISTS`, `IN`.",
+            "- **Anti join**: left rows with **no** match: `NOT EXISTS`, or `LEFT JOIN ... WHERE right.id IS NULL`.",
+            "- **Self join**: a table joined to itself (employee and manager, comparing two rows of one table).",
+            "- A join is a logical operation; the database picks the physical algorithm (nested loop, hash, merge), see the query execution phase."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- customers with at least one shipment (semi join: no duplicates)",
+            "SELECT c.* FROM customer c",
+            "WHERE EXISTS (SELECT 1 FROM shipment s WHERE s.customer_id = c.id);",
+            "",
+            "-- customers with no invoice (anti join)",
+            "SELECT c.* FROM customer c",
+            "WHERE NOT EXISTS (SELECT 1 FROM invoice i WHERE i.customer_id = c.id);",
+            "",
+            "-- LEFT JOIN: a filter on the right table belongs in ON, not in WHERE",
+            "SELECT c.id, count(s.id) AS shipments_2026",
+            "FROM customer c",
+            "LEFT JOIN shipment s ON s.customer_id = c.id AND s.etd >= DATE '2026-01-01'",
+            "GROUP BY c.id;",
+            "```",
+            "- Đọc query theo cardinality: join 1-n làm row bên 1 lặp n lần, nên aggregate sau join có thể đếm hoặc cộng trùng.",
+            "- Đếm theo column của bên phải (`count(s.id)`) để row không khớp của `LEFT JOIN` cho 0, không phải 1."
+          ],
+          "en": [
+            "```sql",
+            "-- customers with at least one shipment (semi join: no duplicates)",
+            "SELECT c.* FROM customer c",
+            "WHERE EXISTS (SELECT 1 FROM shipment s WHERE s.customer_id = c.id);",
+            "",
+            "-- customers with no invoice (anti join)",
+            "SELECT c.* FROM customer c",
+            "WHERE NOT EXISTS (SELECT 1 FROM invoice i WHERE i.customer_id = c.id);",
+            "",
+            "-- LEFT JOIN: a filter on the right table belongs in ON, not in WHERE",
+            "SELECT c.id, count(s.id) AS shipments_2026",
+            "FROM customer c",
+            "LEFT JOIN shipment s ON s.customer_id = c.id AND s.etd >= DATE '2026-01-01'",
+            "GROUP BY c.id;",
+            "```",
+            "- Read a query by cardinality: a 1-n join repeats each 1-side row n times, so aggregates after the join can double count.",
+            "- Count a right-side column (`count(s.id)`) so unmatched `LEFT JOIN` rows give 0, not 1."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cần column của cả hai table → `JOIN`. Chỉ cần lọc theo sự tồn tại → `EXISTS` (semi join), đừng `JOIN` rồi `DISTINCT`.",
+            "- Tìm 'không có' → `NOT EXISTS`: an toàn với NULL và optimizer chuyển được thành anti join.",
+            "- `FULL JOIN` để đối soát hai nguồn (phí trong hệ thống với phí trên file EDI của hãng tàu)."
+          ],
+          "en": [
+            "- Need columns from both tables → `JOIN`. Only filtering by existence → `EXISTS` (semi join), not `JOIN` plus `DISTINCT`.",
+            "- Finding 'has none' → `NOT EXISTS`: NULL-safe, and the optimizer turns it into an anti join.",
+            "- `FULL JOIN` to reconcile two sources (charges in the system against charges in a carrier's EDI file)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `NOT IN (subquery)` khi subquery trả về một NULL: kết quả rỗng hoàn toàn (xem mục NULL).",
+            "- Điều kiện trên table bên phải của `LEFT JOIN` đặt trong `WHERE` (`WHERE s.status = 'OPEN'`): row NULL bị loại, LEFT JOIN thành INNER JOIN.",
+            "- Fan-out: join `invoice` với cả `invoice_line` và `payment` rồi `SUM(payment.amount)` → tiền bị nhân theo số line. Aggregate từng nhánh trước rồi mới join.",
+            "- Dùng `DISTINCT` để che duplicate do điều kiện join sai, thay vì sửa điều kiện."
+          ],
+          "en": [
+            "- `NOT IN (subquery)` when the subquery returns a NULL: the result is empty (see the NULL item).",
+            "- A condition on the right table of a `LEFT JOIN` placed in `WHERE` (`WHERE s.status = 'OPEN'`): NULL rows are dropped and the LEFT JOIN becomes an INNER JOIN.",
+            "- Fan-out: joining `invoice` to both `invoice_line` and `payment`, then `SUM(payment.amount)` → payments multiplied by the line count. Aggregate each branch first, then join.",
+            "- Hiding duplicates from a wrong join condition with `DISTINCT` instead of fixing the condition."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sql-null",
+      "title": { "vi": "NULL và three-valued logic", "en": "NULL and three-valued logic" },
+      "priority": "important",
+      "requires": ["database-sql-joins"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Modern SQL · Three-valued logic", "url": "https://modern-sql.com/concept/three-valued-logic" },
+        { "type": "docs", "title": "PostgreSQL · Comparison functions (IS DISTINCT FROM)", "url": "https://www.postgresql.org/docs/current/functions-comparison.html" },
+        { "type": "docs", "title": "SQL Server · NULL and UNKNOWN", "url": "https://learn.microsoft.com/en-us/sql/t-sql/language-elements/null-and-unknown-transact-sql" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- NULL nghĩa là 'không biết / không có', không phải 0 hay chuỗi rỗng. So sánh với NULL (`=`, `<>`, `<`) cho **UNKNOWN**, không phải TRUE hay FALSE.",
+            "- `WHERE` và `JOIN ... ON` chỉ giữ row có điều kiện **TRUE**; UNKNOWN bị loại như FALSE. `CHECK` constraint thì ngược lại: chỉ từ chối khi FALSE, nên UNKNOWN vẫn qua.",
+            "- Bảng logic: `TRUE AND UNKNOWN = UNKNOWN`, `FALSE AND UNKNOWN = FALSE`, `TRUE OR UNKNOWN = TRUE`, `NOT UNKNOWN = UNKNOWN`.",
+            "- Aggregate bỏ qua NULL: `COUNT(col)` không đếm NULL, `COUNT(*)` đếm mọi row; `SUM` trên tập rỗng hay toàn NULL trả về NULL, không phải 0.",
+            "- `GROUP BY`, `DISTINCT`, `UNION` gom các NULL vào một nhóm, dù `NULL = NULL` là UNKNOWN."
+          ],
+          "en": [
+            "- NULL means 'unknown / not applicable', not 0 or an empty string. Comparing with NULL (`=`, `<>`, `<`) yields **UNKNOWN**, neither TRUE nor FALSE.",
+            "- `WHERE` and `JOIN ... ON` keep only rows whose condition is **TRUE**; UNKNOWN is dropped like FALSE. A `CHECK` constraint is the reverse: it rejects only FALSE, so UNKNOWN passes.",
+            "- Truth table: `TRUE AND UNKNOWN = UNKNOWN`, `FALSE AND UNKNOWN = FALSE`, `TRUE OR UNKNOWN = TRUE`, `NOT UNKNOWN = UNKNOWN`.",
+            "- Aggregates skip NULLs: `COUNT(col)` skips them, `COUNT(*)` counts every row; `SUM` over an empty or all-NULL set returns NULL, not 0.",
+            "- `GROUP BY`, `DISTINCT` and `UNION` put NULLs in one group, although `NULL = NULL` is UNKNOWN."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- x NOT IN (1, NULL) is UNKNOWN for every x: empty if any customer_id IS NULL",
+            "SELECT * FROM customer WHERE id NOT IN (SELECT customer_id FROM invoice);",
+            "-- correct",
+            "SELECT * FROM customer c WHERE NOT EXISTS (SELECT 1 FROM invoice i WHERE i.customer_id = c.id);",
+            "",
+            "-- NULL-safe equality",
+            "WHERE a.port_code IS NOT DISTINCT FROM b.port_code   -- PostgreSQL, SQL Server 2022+",
+            "WHERE a.port_code <=> b.port_code                    -- MySQL, MariaDB",
+            "",
+            "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE invoice_id = 42;",
+            "SELECT revenue / NULLIF(qty, 0) FROM sales;          -- no division by zero",
+            "```",
+            "- Viết `col IS NULL`, không bao giờ `col = NULL`."
+          ],
+          "en": [
+            "```sql",
+            "-- x NOT IN (1, NULL) is UNKNOWN for every x: empty if any customer_id IS NULL",
+            "SELECT * FROM customer WHERE id NOT IN (SELECT customer_id FROM invoice);",
+            "-- correct",
+            "SELECT * FROM customer c WHERE NOT EXISTS (SELECT 1 FROM invoice i WHERE i.customer_id = c.id);",
+            "",
+            "-- NULL-safe equality",
+            "WHERE a.port_code IS NOT DISTINCT FROM b.port_code   -- PostgreSQL, SQL Server 2022+",
+            "WHERE a.port_code <=> b.port_code                    -- MySQL, MariaDB",
+            "",
+            "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE invoice_id = 42;",
+            "SELECT revenue / NULLIF(qty, 0) FROM sales;          -- no division by zero",
+            "```",
+            "- Write `col IS NULL`, never `col = NULL`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cho phép NULL chỉ khi 'chưa biết / không áp dụng' có nghĩa nghiệp vụ (ATA chưa có vì tàu chưa đến). Còn lại dùng `NOT NULL` + default.",
+            "- Column dùng để lọc hay so sánh thường xuyên: tránh nullable để query và index đơn giản.",
+            "- Phỏng vấn: hai câu bẫy kinh điển là `NOT IN` với NULL và `COUNT(col)` so với `COUNT(*)`; giải thích bằng three-valued logic."
+          ],
+          "en": [
+            "- Allow NULL only where 'unknown / not applicable' has business meaning (no ATA yet because the vessel has not arrived). Otherwise `NOT NULL` with a default.",
+            "- Columns that are filtered or compared often: avoid nullability so queries and indexes stay simple.",
+            "- Interviews: the classic traps are `NOT IN` with NULL and `COUNT(col)` versus `COUNT(*)`; explain them with three-valued logic."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `WHERE status <> 'CANCELLED'` loại luôn các row có `status IS NULL`.",
+            "- `NOT IN` với subquery nullable trả về rỗng; dùng `NOT EXISTS`.",
+            "- `SUM` trả NULL → Java nhận `BigDecimal` null → NPE ở service. Dùng `COALESCE`.",
+            "- `AVG(col)` chỉ chia cho số row non-NULL; muốn coi NULL là 0 thì `AVG(COALESCE(col, 0))`.",
+            "- Dynamic query (MyBatis, JPA) sinh `col = :param` khi param null: không trả row nào; phải sinh `col IS NULL` riêng.",
+            "- Oracle coi `''` là NULL, PostgreSQL và SQL Server thì không: cùng code chạy khác nhau khi đổi DB."
+          ],
+          "en": [
+            "- `WHERE status <> 'CANCELLED'` also drops rows where `status IS NULL`.",
+            "- `NOT IN` over a nullable subquery returns nothing; use `NOT EXISTS`.",
+            "- `SUM` returns NULL → Java gets a null `BigDecimal` → NPE in the service. Use `COALESCE`.",
+            "- `AVG(col)` divides by the non-NULL count only; to treat NULL as 0 use `AVG(COALESCE(col, 0))`.",
+            "- A dynamic query (MyBatis, JPA) emitting `col = :param` for a null param returns no rows; emit `col IS NULL` instead.",
+            "- Oracle treats `''` as NULL, PostgreSQL and SQL Server do not: the same code behaves differently across databases."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sql-grouping",
+      "title": { "vi": "GROUP BY, HAVING và thứ tự xử lý logic", "en": "GROUP BY, HAVING and logical query order" },
+      "priority": "must",
+      "requires": ["database-sql-joins"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · GROUP BY and HAVING", "url": "https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-GROUP" },
+        { "type": "docs", "title": "SQL Server · SELECT (logical processing order)", "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-transact-sql" },
+        { "type": "article", "title": "Modern SQL · The FILTER clause", "url": "https://modern-sql.com/feature/filter" },
+        { "type": "practice", "title": "SQLBolt · Interactive SQL lessons", "url": "https://sqlbolt.com/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Thứ tự **logic** (khác thứ tự viết): `FROM`/`JOIN` → `WHERE` → `GROUP BY` → aggregate → `HAVING` → window function → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT`/`OFFSET`/`TOP`.",
+            "- `WHERE` lọc row **trước** khi gộp; `HAVING` lọc **nhóm** sau khi gộp, nên chỉ `HAVING` dùng được aggregate.",
+            "- Mỗi column trong `SELECT` phải nằm trong `GROUP BY` hoặc trong aggregate (PostgreSQL cho phép column phụ thuộc functional vào PK đã group).",
+            "- Hệ quả: alias của `SELECT` không dùng được trong `WHERE` (chạy trước) nhưng dùng được trong `ORDER BY`.",
+            "- **Conditional aggregation**: `SUM(CASE WHEN ... THEN amount END)` hoặc `COUNT(*) FILTER (WHERE ...)` (PostgreSQL) tính nhiều chỉ số, pivot, trong một lần scan."
+          ],
+          "en": [
+            "- **Logical** order (not the written order): `FROM`/`JOIN` → `WHERE` → `GROUP BY` → aggregates → `HAVING` → window functions → `SELECT` → `DISTINCT` → `ORDER BY` → `LIMIT`/`OFFSET`/`TOP`.",
+            "- `WHERE` filters rows **before** grouping; `HAVING` filters **groups** after, so only `HAVING` can use aggregates.",
+            "- Every `SELECT` column must be grouped or aggregated (PostgreSQL also accepts columns functionally dependent on a grouped PK).",
+            "- Consequence: a `SELECT` alias cannot be used in `WHERE` (it runs earlier) but can be used in `ORDER BY`.",
+            "- **Conditional aggregation**: `SUM(CASE WHEN ... THEN amount END)` or `COUNT(*) FILTER (WHERE ...)` (PostgreSQL) computes several measures, a pivot, in one scan."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- per customer in 2026: invoice counts by currency, only active customers",
+            "SELECT customer_id,",
+            "       COUNT(*)                                        AS invoices,",
+            "       SUM(amount) FILTER (WHERE currency = 'USD')     AS usd,",
+            "       SUM(CASE WHEN currency = 'VND' THEN amount END) AS vnd",
+            "FROM invoice",
+            "WHERE issued_on >= DATE '2026-01-01' AND issued_on < DATE '2027-01-01'",
+            "GROUP BY customer_id",
+            "HAVING COUNT(*) >= 10",
+            "ORDER BY invoices DESC;",
+            "",
+            "-- duplicates",
+            "SELECT tenant_id, invoice_no, COUNT(*) FROM invoice",
+            "GROUP BY tenant_id, invoice_no HAVING COUNT(*) > 1;",
+            "```",
+            "- Điều kiện không dùng aggregate đặt ở `WHERE`, không ở `HAVING`: lọc sớm, ít row phải group.",
+            "- `GROUPING SETS` / `ROLLUP` / `CUBE` cho subtotal và grand total trong một query (báo cáo).",
+            "- `COUNT(DISTINCT x)` tốn kém: phải sort hoặc hash toàn bộ giá trị."
+          ],
+          "en": [
+            "```sql",
+            "-- per customer in 2026: invoice counts by currency, only active customers",
+            "SELECT customer_id,",
+            "       COUNT(*)                                        AS invoices,",
+            "       SUM(amount) FILTER (WHERE currency = 'USD')     AS usd,",
+            "       SUM(CASE WHEN currency = 'VND' THEN amount END) AS vnd",
+            "FROM invoice",
+            "WHERE issued_on >= DATE '2026-01-01' AND issued_on < DATE '2027-01-01'",
+            "GROUP BY customer_id",
+            "HAVING COUNT(*) >= 10",
+            "ORDER BY invoices DESC;",
+            "",
+            "-- duplicates",
+            "SELECT tenant_id, invoice_no, COUNT(*) FROM invoice",
+            "GROUP BY tenant_id, invoice_no HAVING COUNT(*) > 1;",
+            "```",
+            "- Conditions without aggregates go in `WHERE`, not `HAVING`: filter early, group fewer rows.",
+            "- `GROUPING SETS` / `ROLLUP` / `CUBE` give subtotals and grand totals in one query (reports).",
+            "- `COUNT(DISTINCT x)` is expensive: every value must be sorted or hashed."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi 'mỗi X có bao nhiêu / tổng bao nhiêu' → `GROUP BY`. 'Nhóm nào thỏa điều kiện tổng hợp' → `HAVING`.",
+            "- Cần giữ chi tiết từng row kèm tổng của nhóm → window function, không phải `GROUP BY`.",
+            "- 'Tìm duplicate' → `GROUP BY key HAVING COUNT(*) > 1`."
+          ],
+          "en": [
+            "- 'How many / how much per X' → `GROUP BY`. 'Which groups meet an aggregate condition' → `HAVING`.",
+            "- Need each row's detail together with its group total → a window function, not `GROUP BY`.",
+            "- 'Find duplicates' → `GROUP BY key HAVING COUNT(*) > 1`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- MySQL/MariaDB khi `ONLY_FULL_GROUP_BY` tắt: chọn column không group vẫn chạy và trả về giá trị tùy ý trong nhóm.",
+            "- Aggregate sau join 1-n bị nhân (fan-out); aggregate trong subquery/CTE trước rồi mới join.",
+            "- `COUNT(col)` thay cho `COUNT(*)` khi col nullable: đếm thiếu.",
+            "- Group theo `date_trunc('day', created_at)` mà không đổi time zone: ngày bị cắt theo UTC, lệch với ngày nghiệp vụ."
+          ],
+          "en": [
+            "- MySQL/MariaDB with `ONLY_FULL_GROUP_BY` off: selecting ungrouped columns runs and returns an arbitrary value from the group.",
+            "- Aggregates after a 1-n join are multiplied (fan-out); aggregate in a subquery/CTE first, then join.",
+            "- `COUNT(col)` instead of `COUNT(*)` on a nullable column: undercounts.",
+            "- Grouping by `date_trunc('day', created_at)` without converting the time zone: days are cut in UTC, not the business day."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sql-subqueries-ctes",
+      "title": { "vi": "Subquery, CTE và recursive CTE", "en": "Subqueries, CTEs and recursive CTEs" },
+      "priority": "important",
+      "requires": ["database-sql-grouping"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · WITH queries (CTEs)", "url": "https://www.postgresql.org/docs/current/queries-with.html" },
+        { "type": "docs", "title": "SQL Server · WITH common_table_expression", "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql" },
+        { "type": "docs", "title": "MariaDB · Recursive CTE overview", "url": "https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/common-table-expressions/recursive-common-table-expressions-overview" },
+        { "type": "article", "title": "Modern SQL · WITH (common table expressions)", "url": "https://modern-sql.com/feature/with" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Scalar subquery** trả về một giá trị; **derived table** là subquery dùng như một table trong `FROM`; **correlated subquery** tham chiếu column của query ngoài và về logic chạy lại cho mỗi row ngoài.",
+            "- **CTE** (`WITH name AS (...)`) đặt tên cho một subquery để query đọc được từ trên xuống; về ngữ nghĩa giống derived table.",
+            "- Materialization: PostgreSQL 11 trở về trước luôn materialize CTE (optimization fence); từ 12, CTE không đệ quy, không side effect và chỉ được tham chiếu một lần sẽ được inline; ép bằng `MATERIALIZED` / `NOT MATERIALIZED`. SQL Server luôn inline CTE: tham chiếu hai lần là tính hai lần.",
+            "- **Recursive CTE**: anchor member `UNION ALL` recursive member, lặp tới khi recursive member không sinh row mới. Dùng cho tree/hierarchy (cây tài khoản, BOM, sơ đồ tổ chức) và sinh dãy số/ngày."
+          ],
+          "en": [
+            "- A **scalar subquery** returns one value; a **derived table** is a subquery used as a table in `FROM`; a **correlated subquery** references the outer query's columns and logically reruns per outer row.",
+            "- A **CTE** (`WITH name AS (...)`) names a subquery so the query reads top-down; semantically it is a derived table.",
+            "- Materialization: PostgreSQL 11 and older always materialize CTEs (an optimization fence); from 12, a non-recursive, side-effect-free CTE referenced once is inlined; force it with `MATERIALIZED` / `NOT MATERIALIZED`. SQL Server always inlines CTEs: referenced twice, computed twice.",
+            "- A **recursive CTE**: an anchor member `UNION ALL` a recursive member, repeated until the recursive member yields no new rows. Used for trees/hierarchies (chart of accounts, BOM, org charts) and generating series."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- every descendant of account 1 with its depth",
+            "WITH RECURSIVE tree AS (",
+            "  SELECT id, parent_id, name, 0 AS depth",
+            "  FROM account WHERE id = 1                          -- anchor",
+            "  UNION ALL",
+            "  SELECT a.id, a.parent_id, a.name, t.depth + 1",
+            "  FROM account a JOIN tree t ON a.parent_id = t.id   -- recursive member",
+            ")",
+            "SELECT * FROM tree ORDER BY depth;",
+            "```",
+            "- SQL Server viết `WITH` (không có `RECURSIVE`) và mặc định dừng ở 100 vòng; đổi bằng `OPTION (MAXRECURSION n)`.",
+            "- Dữ liệu có thể có cycle: giữ path (array id) và dừng khi gặp lại id; PostgreSQL 14+ có mệnh đề `CYCLE`.",
+            "- Correlated subquery kiểu `WHERE x > (SELECT AVG(...) ... cùng nhóm)` thường viết lại được bằng window function hoặc join với một derived table đã aggregate."
+          ],
+          "en": [
+            "```sql",
+            "-- every descendant of account 1 with its depth",
+            "WITH RECURSIVE tree AS (",
+            "  SELECT id, parent_id, name, 0 AS depth",
+            "  FROM account WHERE id = 1                          -- anchor",
+            "  UNION ALL",
+            "  SELECT a.id, a.parent_id, a.name, t.depth + 1",
+            "  FROM account a JOIN tree t ON a.parent_id = t.id   -- recursive member",
+            ")",
+            "SELECT * FROM tree ORDER BY depth;",
+            "```",
+            "- SQL Server writes `WITH` (no `RECURSIVE`) and stops at 100 levels by default; change it with `OPTION (MAXRECURSION n)`.",
+            "- Data may contain cycles: carry a path (array of ids) and stop on a repeat; PostgreSQL 14+ has a `CYCLE` clause.",
+            "- A correlated subquery like `WHERE x > (SELECT AVG(...) ... same group)` can usually be rewritten with a window function or a join to a pre-aggregated derived table."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- CTE khi query có nhiều bước (lọc → aggregate → rank): mỗi bước một CTE, dễ đọc và dễ review.",
+            "- `EXISTS` cho semi/anti join; scalar subquery cho một giá trị phụ; derived table/CTE khi cần aggregate trước khi join.",
+            "- Recursive CTE cho hierarchy vừa phải; cây rất sâu hoặc đọc rất nhiều → cân nhắc closure table, materialized path hoặc `ltree`."
+          ],
+          "en": [
+            "- CTEs for multi-step queries (filter → aggregate → rank): one CTE per step, easy to read and review.",
+            "- `EXISTS` for semi/anti joins; a scalar subquery for one extra value; a derived table/CTE to aggregate before joining.",
+            "- Recursive CTEs for moderate hierarchies; very deep or read-heavy trees → consider a closure table, materialized path or `ltree`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tin rằng CTE luôn là 'table tạm tính một lần': SQL Server tính lại mỗi lần tham chiếu; PostgreSQL cũ thì ngược lại, chặn predicate pushdown làm query chậm.",
+            "- Recursive CTE không có điều kiện dừng hoặc dữ liệu có cycle: lặp vô hạn (PostgreSQL) hoặc lỗi max recursion (SQL Server).",
+            "- `UNION` thay cho `UNION ALL` trong recursive CTE: thêm bước khử trùng tốn kém (chỉ dùng khi cố ý chặn cycle).",
+            "- Correlated subquery trong `SELECT` cho mỗi row trên table lớn mà optimizer không unnest được: N+1 ngay trong SQL."
+          ],
+          "en": [
+            "- Believing a CTE is always a 'temp table computed once': SQL Server recomputes it per reference; old PostgreSQL did the opposite and blocked predicate pushdown.",
+            "- A recursive CTE without a stop condition, or cyclic data: infinite loop (PostgreSQL) or a max recursion error (SQL Server).",
+            "- `UNION` instead of `UNION ALL` in a recursive CTE: a costly dedup step (use it only to stop cycles on purpose).",
+            "- A correlated subquery in `SELECT` per row of a large table that the optimizer cannot unnest: N+1 inside SQL."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sql-window-functions",
+      "title": { "vi": "Window function: ranking, LAG/LEAD, running total", "en": "Window functions: ranking, LAG/LEAD, running totals" },
+      "priority": "must",
+      "requires": ["database-sql-grouping"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Window functions tutorial", "url": "https://www.postgresql.org/docs/current/tutorial-window.html" },
+        { "type": "docs", "title": "PostgreSQL · Window function list", "url": "https://www.postgresql.org/docs/current/functions-window.html" },
+        { "type": "docs", "title": "SQL Server · OVER clause", "url": "https://learn.microsoft.com/en-us/sql/t-sql/queries/select-over-clause-transact-sql" },
+        { "type": "docs", "title": "MariaDB · Window functions", "url": "https://mariadb.com/docs/server/reference/sql-functions/special-functions/window-functions" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Window function tính trên một 'cửa sổ' các row liên quan **mà không gộp row**: mỗi row giữ nguyên và có thêm một column kết quả. Cú pháp: `f(...) OVER (PARTITION BY ... ORDER BY ... frame)`.",
+            "- Ranking: `ROW_NUMBER()` (1, 2, 3, 4: luôn khác nhau), `RANK()` (1, 2, 2, 4: có gap), `DENSE_RANK()` (1, 2, 2, 3: không gap), `NTILE(n)`.",
+            "- Offset: `LAG(col, k, default)` / `LEAD(...)` lấy row trước/sau trong partition; `FIRST_VALUE`, `LAST_VALUE`, `NTH_VALUE`.",
+            "- Aggregate làm window: `SUM(amount) OVER (PARTITION BY customer_id ORDER BY issued_on)` là running total.",
+            "- **Frame**: có `ORDER BY` mà không ghi frame thì mặc định là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, nghĩa là các row cùng giá trị sort (peer) được cộng cùng lúc. Muốn tính từng row thì ghi `ROWS`."
+          ],
+          "en": [
+            "- A window function computes over a 'window' of related rows **without collapsing them**: every row stays and gains a result column. Syntax: `f(...) OVER (PARTITION BY ... ORDER BY ... frame)`.",
+            "- Ranking: `ROW_NUMBER()` (1, 2, 3, 4: always distinct), `RANK()` (1, 2, 2, 4: gaps), `DENSE_RANK()` (1, 2, 2, 3: no gaps), `NTILE(n)`.",
+            "- Offsets: `LAG(col, k, default)` / `LEAD(...)` read the previous/next row in the partition; `FIRST_VALUE`, `LAST_VALUE`, `NTH_VALUE`.",
+            "- Aggregates as windows: `SUM(amount) OVER (PARTITION BY customer_id ORDER BY issued_on)` is a running total.",
+            "- **Frame**: with `ORDER BY` and no frame, the default is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, so rows with equal sort values (peers) are added together. Write `ROWS` to go row by row."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "SELECT customer_id, issued_on, amount,",
+            "       ROW_NUMBER() OVER w                                                AS rn,",
+            "       SUM(amount)  OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,",
+            "       AVG(amount)  OVER (w ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)         AS moving_avg_7,",
+            "       amount - LAG(amount) OVER w                                        AS diff_prev,",
+            "       amount * 100.0 / SUM(amount) OVER (PARTITION BY customer_id)       AS pct_of_customer",
+            "FROM invoice",
+            "WINDOW w AS (PARTITION BY customer_id ORDER BY issued_on, id);",
+            "```",
+            "- Window function chạy sau `WHERE`/`GROUP BY`/`HAVING`, nên không lọc trực tiếp bằng nó trong `WHERE`: bọc vào subquery/CTE rồi lọc (`WHERE rn = 1`).",
+            "- Lồng được với aggregate: `SUM(SUM(amount)) OVER ()` là tổng toàn bộ sau `GROUP BY`, dùng để tính phần trăm.",
+            "- Thêm column duy nhất (`id`) vào `ORDER BY` của window để kết quả deterministic."
+          ],
+          "en": [
+            "```sql",
+            "SELECT customer_id, issued_on, amount,",
+            "       ROW_NUMBER() OVER w                                                AS rn,",
+            "       SUM(amount)  OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total,",
+            "       AVG(amount)  OVER (w ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)         AS moving_avg_7,",
+            "       amount - LAG(amount) OVER w                                        AS diff_prev,",
+            "       amount * 100.0 / SUM(amount) OVER (PARTITION BY customer_id)       AS pct_of_customer",
+            "FROM invoice",
+            "WINDOW w AS (PARTITION BY customer_id ORDER BY issued_on, id);",
+            "```",
+            "- Window functions run after `WHERE`/`GROUP BY`/`HAVING`, so you cannot filter on them in `WHERE`: wrap in a subquery/CTE, then filter (`WHERE rn = 1`).",
+            "- They nest over aggregates: `SUM(SUM(amount)) OVER ()` is the grand total after `GROUP BY`, handy for percentages.",
+            "- Add a unique column (`id`) to the window's `ORDER BY` for deterministic results."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cần cả chi tiết row lẫn giá trị tổng/hạng của nhóm: ranking, running total, so với kỳ trước (`LAG`), phần trăm đóng góp, moving average.",
+            "- Thay self join hay correlated subquery kiểu 'row trước đó' bằng `LAG`/`LEAD`: một lần scan + sort.",
+            "- Dedup: giữ bản ghi mới nhất mỗi key bằng `ROW_NUMBER() ... = 1`."
+          ],
+          "en": [
+            "- Need row detail and a group total or rank together: rankings, running totals, period-over-period (`LAG`), share of total, moving averages.",
+            "- Replace 'previous row' self joins or correlated subqueries with `LAG`/`LEAD`: one scan plus a sort.",
+            "- Dedup: keep the latest record per key with `ROW_NUMBER() ... = 1`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `LAST_VALUE` trả về chính row hiện tại vì frame mặc định dừng ở `CURRENT ROW`; cần `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.",
+            "- Running total với frame mặc định `RANGE`: các row trùng ngày được cộng cùng lúc, kết quả 'nhảy bậc'.",
+            "- `ROW_NUMBER` khi `ORDER BY` không duy nhất: thứ tự giữa các row hòa đổi giữa các lần chạy.",
+            "- Chọn sai hàm ranking: 'top 3 mức lương khác nhau' cần `DENSE_RANK`, không phải `ROW_NUMBER`.",
+            "- Window trên table lớn không có index theo `(partition columns, order columns)`: sort lớn, spill ra disk."
+          ],
+          "en": [
+            "- `LAST_VALUE` returns the current row because the default frame ends at `CURRENT ROW`; use `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.",
+            "- Running totals with the default `RANGE` frame: rows on the same day are added at once and the total jumps.",
+            "- `ROW_NUMBER` over a non-unique `ORDER BY`: ties come out in a different order between runs.",
+            "- The wrong ranking function: 'top 3 distinct salaries' needs `DENSE_RANK`, not `ROW_NUMBER`.",
+            "- Windows over a large table with no index on `(partition columns, order columns)`: a big sort that spills to disk."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sql-window-patterns",
+      "title": { "vi": "Top-N per group, gaps and islands, dedup", "en": "Top-N per group, gaps and islands, dedup" },
+      "priority": "important",
+      "requires": ["database-sql-subqueries-ctes", "database-sql-window-functions"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Use The Index, Luke · Top-N queries", "url": "https://use-the-index-luke.com/sql/partial-results/top-n-queries" },
+        { "type": "article", "title": "Use The Index, Luke · Window functions for pagination", "url": "https://use-the-index-luke.com/sql/partial-results/window-functions" },
+        { "type": "docs", "title": "SQL Server · ROW_NUMBER", "url": "https://learn.microsoft.com/en-us/sql/t-sql/functions/row-number-transact-sql" },
+        { "type": "practice", "title": "HackerRank · SQL", "url": "https://www.hackerrank.com/domains/sql" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Top-N per group**: N row đứng đầu mỗi nhóm (3 shipment giá trị cao nhất của mỗi customer). `ROW_NUMBER` cho đúng N row, `RANK` giữ cả row hòa (có thể hơn N), `DENSE_RANK` cho N giá trị khác nhau.",
+            "- **Gaps and islands**: tìm các đoạn liên tiếp (các ngày liên tiếp có booking, chuỗi trạng thái giống nhau). Mẹo: `value - ROW_NUMBER()` không đổi trong một island.",
+            "- **Dedup**: giữ một row mỗi key (bản mới nhất) bằng `ROW_NUMBER() OVER (PARTITION BY key ORDER BY updated_at DESC) = 1`.",
+            "- **Nth highest** (lương cao thứ N) và **cumulative** là các biến thể hay gặp trong bộ bài SQL của LeetCode."
+          ],
+          "en": [
+            "- **Top-N per group**: the first N rows of every group (each customer's 3 most valuable shipments). `ROW_NUMBER` gives exactly N, `RANK` keeps ties (may exceed N), `DENSE_RANK` gives N distinct values.",
+            "- **Gaps and islands**: find consecutive runs (consecutive booking days, runs of the same status). Trick: `value - ROW_NUMBER()` is constant within an island.",
+            "- **Dedup**: keep one row per key (the latest) with `ROW_NUMBER() OVER (PARTITION BY key ORDER BY updated_at DESC) = 1`.",
+            "- **Nth highest** (Nth salary) and **cumulative** queries are common variants in LeetCode's SQL sets."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- top 3 shipments by value per customer",
+            "SELECT * FROM (",
+            "  SELECT s.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY value DESC, id) AS rn",
+            "  FROM shipment s",
+            ") x WHERE rn <= 3;",
+            "",
+            "-- islands: runs of consecutive booking days per customer (PostgreSQL)",
+            "SELECT customer_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS days",
+            "FROM (",
+            "  SELECT customer_id, day,",
+            "         day - (ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY day))::int AS grp",
+            "  FROM (SELECT DISTINCT customer_id, booked_on AS day FROM booking) d",
+            ") t",
+            "GROUP BY customer_id, grp;",
+            "```",
+            "- Top-1 mỗi nhóm trong PostgreSQL: `SELECT DISTINCT ON (customer_id) ... ORDER BY customer_id, value DESC`. Ít nhóm, N nhỏ, có index `(customer_id, value DESC)`: `LATERAL (... LIMIT n)` (SQL Server: `CROSS APPLY` + `TOP`) chỉ đọc N row mỗi nhóm.",
+            "- Xóa duplicate: đánh `ROW_NUMBER` trong CTE rồi xóa các row `rn > 1` (SQL Server cho `DELETE` trực tiếp từ CTE)."
+          ],
+          "en": [
+            "```sql",
+            "-- top 3 shipments by value per customer",
+            "SELECT * FROM (",
+            "  SELECT s.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY value DESC, id) AS rn",
+            "  FROM shipment s",
+            ") x WHERE rn <= 3;",
+            "",
+            "-- islands: runs of consecutive booking days per customer (PostgreSQL)",
+            "SELECT customer_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS days",
+            "FROM (",
+            "  SELECT customer_id, day,",
+            "         day - (ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY day))::int AS grp",
+            "  FROM (SELECT DISTINCT customer_id, booked_on AS day FROM booking) d",
+            ") t",
+            "GROUP BY customer_id, grp;",
+            "```",
+            "- Top-1 per group in PostgreSQL: `SELECT DISTINCT ON (customer_id) ... ORDER BY customer_id, value DESC`. Few groups, small N, an index on `(customer_id, value DESC)`: `LATERAL (... LIMIT n)` (SQL Server: `CROSS APPLY` with `TOP`) reads only N rows per group.",
+            "- Deleting duplicates: number rows with `ROW_NUMBER` in a CTE, then delete `rn > 1` (SQL Server can `DELETE` straight from the CTE)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- 'Mỗi nhóm lấy N cái' → `ROW_NUMBER`/`RANK` trong subquery. 'Ngày hay số liên tiếp' → gaps and islands. 'Bản ghi mới nhất mỗi key' → dedup.",
+            "- Nhiều nhóm nhưng N nhỏ và có index phù hợp: `LATERAL`/`CROSS APPLY` thay vì sort cả table.",
+            "- Báo cáo thực tế: số ngày tàu trễ liên tiếp, chuỗi tháng doanh thu tăng, invoice mới nhất của mỗi customer."
+          ],
+          "en": [
+            "- 'N per group' → `ROW_NUMBER`/`RANK` in a subquery. 'Consecutive days or numbers' → gaps and islands. 'Latest record per key' → dedup.",
+            "- Many groups, small N and a matching index: `LATERAL`/`CROSS APPLY` instead of sorting the whole table.",
+            "- Real reports: consecutive days of vessel delay, streaks of growing monthly revenue, each customer's latest invoice."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `LIMIT` ở ngoài cùng để lấy top-N **mỗi nhóm**: chỉ ra N row của cả table.",
+            "- Nth highest bằng `ORDER BY ... OFFSET N-1` mà không `DISTINCT`: sai khi có giá trị trùng; và phải trả NULL khi không đủ N giá trị (bài Second Highest Salary).",
+            "- Gaps and islands với ngày trùng: phải `DISTINCT` trước, nếu không `ROW_NUMBER` tăng mà ngày không tăng.",
+            "- Thiếu tie-breaker: top-N khác nhau giữa các lần chạy, test flaky."
+          ],
+          "en": [
+            "- An outer `LIMIT` for top-N **per group**: returns N rows for the whole table.",
+            "- Nth highest via `ORDER BY ... OFFSET N-1` without `DISTINCT`: wrong with duplicates, and it must return NULL when fewer than N values exist (Second Highest Salary).",
+            "- Gaps and islands with duplicate days: `DISTINCT` first, or `ROW_NUMBER` grows while the day does not.",
+            "- No tie-breaker: top-N differs between runs and tests flake."
+          ]
+        }
+      }
+    }
+  ]
+}

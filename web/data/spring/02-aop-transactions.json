@@ -1,0 +1,353 @@
+{
+  "id": "spring-aop-tx",
+  "name": { "vi": "Giai đoạn 2 · AOP và transaction", "en": "Phase 2 · AOP and transactions" },
+  "items": [
+    {
+      "id": "spring-aop-proxies",
+      "title": { "vi": "AOP và proxy: JDK vs CGLIB, self-invocation", "en": "AOP and proxies: JDK vs CGLIB, self-invocation" },
+      "priority": "must",
+      "requires": ["spring-bean-lifecycle-scopes"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Aspect Oriented Programming with Spring", "url": "https://docs.spring.io/spring-framework/reference/core/aop.html" },
+        { "type": "docs", "title": "Proxying Mechanisms", "url": "https://docs.spring.io/spring-framework/reference/core/aop/proxying.html" },
+        { "type": "docs", "title": "Declaring Advice", "url": "https://docs.spring.io/spring-framework/reference/core/aop/ataspectj/advice.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Spring AOP dựa trên **proxy lúc runtime**: một `BeanPostProcessor` (auto-proxy creator) thay bean gốc bằng proxy; proxy chạy chuỗi advice (interceptor) rồi gọi target. Nó chỉ chặn được **lời gọi method đi qua proxy**, không sửa bytecode như AspectJ weaving.",
+            "- JDK dynamic proxy: implement các interface của target (`java.lang.reflect.Proxy`), chỉ cast được về interface. CGLIB: sinh subclass của target và override method. Spring Boot mặc định `spring.aop.proxy-target-class=true` → dùng CGLIB kể cả khi có interface.",
+            "- Thuật ngữ: aspect (module cross-cutting), advice (`@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`), pointcut (biểu thức chọn method: `execution(...)`, `@annotation(...)`, `within(...)`), join point (method đang được gọi).",
+            "- `@Transactional`, `@Cacheable`, `@Async`, `@PreAuthorize`, `@Retryable`, method validation với `@Validated` đều là AOP proxy: mọi bẫy của proxy áp dụng cho tất cả."
+          ],
+          "en": [
+            "- Spring AOP is **runtime proxy** based: a `BeanPostProcessor` (the auto-proxy creator) replaces the bean with a proxy that runs a chain of advice (interceptors) before calling the target. It only intercepts **method calls that go through the proxy**; it does not rewrite bytecode like AspectJ weaving.",
+            "- JDK dynamic proxy: implements the target's interfaces (`java.lang.reflect.Proxy`) and can only be cast to them. CGLIB: generates a subclass of the target and overrides its methods. Spring Boot defaults to `spring.aop.proxy-target-class=true`, so CGLIB is used even when interfaces exist.",
+            "- Vocabulary: aspect (a cross-cutting module), advice (`@Before`, `@AfterReturning`, `@AfterThrowing`, `@After`, `@Around`), pointcut (an expression selecting methods: `execution(...)`, `@annotation(...)`, `within(...)`), join point (the method being called).",
+            "- `@Transactional`, `@Cacheable`, `@Async`, `@PreAuthorize`, `@Retryable` and method validation with `@Validated` are all AOP proxies, so every proxy pitfall applies to all of them."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Self-invocation: `this.issue()` bên trong bean gọi thẳng target, không qua proxy, nên advice của `issue()` không chạy.",
+            "```java",
+            "@Service",
+            "class InvoiceService {",
+            "    public void issueAll(List<Long> ids) {",
+            "        ids.forEach(this::issue);                       // self-invocation: no new transaction per invoice",
+            "    }",
+            "",
+            "    @Transactional(propagation = Propagation.REQUIRES_NEW)",
+            "    public void issue(Long id) { /* ... */ }",
+            "}",
+            "```",
+            "- Cách sửa: tách `issue` sang bean khác (sạch nhất); dùng `TransactionTemplate` (lập trình); inject chính mình qua `ObjectProvider<InvoiceService>`; hoặc AspectJ weaving (compile-time hay load-time).",
+            "- Thứ tự nhiều aspect trên một method: `@Order`/`Ordered`, số nhỏ hơn chạy **ngoài** cùng. Ví dụ retry phải bọc ngoài transaction để mỗi lần thử là một transaction mới.",
+            "- `@Around` phải gọi `pjp.proceed()` và trả kết quả; nuốt exception trong advice làm caller tưởng là thành công."
+          ],
+          "en": [
+            "- Self-invocation: `this.issue()` inside the bean calls the target directly, not through the proxy, so the advice on `issue()` never runs.",
+            "```java",
+            "@Service",
+            "class InvoiceService {",
+            "    public void issueAll(List<Long> ids) {",
+            "        ids.forEach(this::issue);                       // self-invocation: no new transaction per invoice",
+            "    }",
+            "",
+            "    @Transactional(propagation = Propagation.REQUIRES_NEW)",
+            "    public void issue(Long id) { /* ... */ }",
+            "}",
+            "```",
+            "- Fixes: move `issue` to another bean (cleanest); use `TransactionTemplate` (programmatic); inject yourself through `ObjectProvider<InvoiceService>`; or use AspectJ weaving (compile time or load time).",
+            "- Several aspects on one method are ordered by `@Order`/`Ordered`; the lowest value runs **outermost**. A retry, for example, must wrap the transaction so that every attempt gets a new transaction.",
+            "- An `@Around` advice must call `pjp.proceed()` and return its result; swallowing an exception in advice makes the caller believe it succeeded."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Dùng aspect cho cross-cutting thật sự: đo thời gian, audit, metrics, kiểm tra quyền, idempotency qua annotation riêng.",
+            "- Không dùng AOP cho logic nghiệp vụ chính: luồng ẩn, khó đọc, khó debug.",
+            "- Phỏng vấn: JDK vs CGLIB, vì sao `@Transactional` trên private method không chạy, self-invocation và cách sửa, thứ tự advice."
+          ],
+          "en": [
+            "- Use aspects for genuinely cross-cutting concerns: timing, auditing, metrics, permission checks, idempotency through a custom annotation.",
+            "- Do not put core business logic in aspects: the flow becomes hidden, hard to read and hard to debug.",
+            "- Interview: JDK vs CGLIB, why `@Transactional` on a private method does nothing, self-invocation and its fixes, advice ordering."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Method `private`, `final`, `static` (hoặc class `final`) không override được → advice im lặng không chạy. Từ Spring 6, method `protected` và package-private đã được proxy với CGLIB.",
+            "- Proxy JDK nhưng inject theo class cụ thể → `BeanNotOfRequiredTypeException`.",
+            "- Pointcut quá rộng (`execution(* com.example..*(..))`) bọc cả bean hạ tầng: tốn CPU, log trùng, có thể gọi đệ quy chính aspect.",
+            "- Thứ tự aspect sai: retry nằm **trong** transaction thì lần thử lại dùng transaction đã bị đánh dấu rollback-only.",
+            "- Gọi method có annotation trong constructor hoặc `@PostConstruct`: proxy chưa tồn tại."
+          ],
+          "en": [
+            "- `private`, `final` or `static` methods (or a `final` class) cannot be overridden → the advice silently does not run. Since Spring 6, `protected` and package-private methods are proxied with CGLIB.",
+            "- A JDK proxy injected by its concrete class → `BeanNotOfRequiredTypeException`.",
+            "- An overly broad pointcut (`execution(* com.example..*(..))`) wraps infrastructure beans too: wasted CPU, duplicate logs, even recursion into the aspect itself.",
+            "- Wrong aspect order: a retry **inside** the transaction retries on a transaction already marked rollback-only.",
+            "- Calling an annotated method from a constructor or `@PostConstruct`: the proxy does not exist yet."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-transactional",
+      "title": { "vi": "@Transactional hoạt động thế nào", "en": "How @Transactional works" },
+      "priority": "must",
+      "requires": ["spring-aop-proxies"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Understanding the Declarative Transaction Implementation", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html" },
+        { "type": "docs", "title": "Using @Transactional", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html" },
+        { "type": "docs", "title": "Rolling Back a Declarative Transaction", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@Transactional` là AOP: `TransactionInterceptor` mở transaction qua một `PlatformTransactionManager` (`DataSourceTransactionManager` cho JDBC/MyBatis, `JpaTransactionManager` cho JPA, `KafkaTransactionManager` cho Kafka), gọi method, rồi commit hoặc rollback.",
+            "- Transaction gắn với **thread**: `TransactionSynchronizationManager` giữ connection trong `ThreadLocal`; `JdbcTemplate`, MyBatis `SqlSession`, `EntityManager` đều lấy connection đó. Code chạy ở thread khác (`@Async`, `CompletableFuture`, `parallelStream`) **không** nằm trong transaction.",
+            "- Rollback rule mặc định: `RuntimeException` và `Error` → rollback; checked exception → **commit**. Đổi bằng `rollbackFor`/`noRollbackFor`, hoặc cho cả app bằng `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)` (Spring 6.2+).",
+            "- Thuộc tính: `propagation`, `isolation`, `timeout`, `readOnly` (gợi ý cho driver và Hibernate: không flush, không dirty checking; có thể dùng để route sang replica), `transactionManager` khi có nhiều manager."
+          ],
+          "en": [
+            "- `@Transactional` is AOP: the `TransactionInterceptor` opens a transaction through a `PlatformTransactionManager` (`DataSourceTransactionManager` for JDBC/MyBatis, `JpaTransactionManager` for JPA, `KafkaTransactionManager` for Kafka), calls the method, then commits or rolls back.",
+            "- A transaction is bound to the **thread**: `TransactionSynchronizationManager` keeps the connection in a `ThreadLocal`, and `JdbcTemplate`, MyBatis's `SqlSession` and the `EntityManager` all pick it up. Code on another thread (`@Async`, `CompletableFuture`, `parallelStream`) is **not** in the transaction.",
+            "- Default rollback rules: `RuntimeException` and `Error` roll back; checked exceptions **commit**. Change this with `rollbackFor`/`noRollbackFor`, or application-wide with `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)` (Spring 6.2+).",
+            "- Attributes: `propagation`, `isolation`, `timeout`, `readOnly` (a hint to the driver and Hibernate: no flush, no dirty checking; can drive routing to a replica), `transactionManager` when several managers exist."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Luồng: proxy → `TransactionInterceptor.invokeWithinTransaction` → `getTransaction()` (mượn connection từ pool, `setAutoCommit(false)`) → method → exception khớp rollback rule thì `rollback()`, ngược lại `commit()` → trả connection về pool.",
+            "- Đặt `@Transactional` ở tầng service, đúng ranh giới một use case; không đặt ở controller hay rải ở từng repository. Một cách hay: `@Transactional(readOnly = true)` ở class, ghi đè bằng `@Transactional` ở method ghi.",
+            "- Transaction ngắn: không gọi HTTP, gửi Kafka hay gửi mail bên trong transaction DB; connection và lock bị giữ suốt thời gian chờ.",
+            "- Cần kiểm soát chi tiết (một phần method, từng batch trong vòng lặp): `TransactionTemplate`.",
+            "```java",
+            "transactionTemplate.executeWithoutResult(status -> {",
+            "    repository.saveAll(batch);",
+            "    if (!validator.isConsistent(batch)) status.setRollbackOnly();",
+            "});",
+            "```",
+            "- Kiểm tra có transaction thật không: `logging.level.org.springframework.transaction.interceptor=TRACE` (in \"Getting transaction for ...\"), hoặc `TransactionSynchronizationManager.isActualTransactionActive()` trong test."
+          ],
+          "en": [
+            "- Flow: proxy → `TransactionInterceptor.invokeWithinTransaction` → `getTransaction()` (borrow a pooled connection, `setAutoCommit(false)`) → the method → an exception matching the rollback rules triggers `rollback()`, otherwise `commit()` → the connection goes back to the pool.",
+            "- Put `@Transactional` on the service layer at the boundary of one use case; not on controllers and not scattered over repositories. A good pattern: `@Transactional(readOnly = true)` on the class, overridden by `@Transactional` on writing methods.",
+            "- Keep transactions short: no HTTP calls, Kafka sends or e-mails inside a database transaction; the connection and locks are held while waiting.",
+            "- For fine-grained control (part of a method, one batch per loop iteration): `TransactionTemplate`.",
+            "```java",
+            "transactionTemplate.executeWithoutResult(status -> {",
+            "    repository.saveAll(batch);",
+            "    if (!validator.isConsistent(batch)) status.setRollbackOnly();",
+            "});",
+            "```",
+            "- To check a transaction really exists: `logging.level.org.springframework.transaction.interceptor=TRACE` (prints \"Getting transaction for ...\"), or `TransactionSynchronizationManager.isActualTransactionActive()` in a test."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi use case thay đổi nhiều bảng phải atomic; nhiều query đọc cần cùng một snapshot (tuỳ isolation).",
+            "- Phỏng vấn gần như chắc chắn hỏi: vì sao `@Transactional` không rollback, vì sao không chạy, transaction có đi theo `@Async` không, checked exception thì sao."
+          ],
+          "en": [
+            "- Every use case that changes several tables atomically; several reads that must see one snapshot (depending on isolation).",
+            "- Interviews almost always ask: why `@Transactional` did not roll back, why it did not apply, whether a transaction follows `@Async`, what happens with checked exceptions."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Self-invocation hoặc method `private`/`final` → không có transaction, không báo lỗi gì.",
+            "- Bắt exception trong method, log rồi không ném lại → transaction commit dữ liệu dở dang.",
+            "- Ném checked exception (`IOException`, exception nghiệp vụ extends `Exception`) → commit dù tưởng là rollback.",
+            "- Method bên trong (`REQUIRED`) ném `RuntimeException`, method ngoài bắt lại và đi tiếp → transaction đã bị đánh dấu rollback-only, lúc commit ném `UnexpectedRollbackException`.",
+            "- Nhiều `DataSource` mà không chỉ định `transactionManager` → transaction mở trên DB khác với DB đang ghi.",
+            "- `@Transactional` trên test (mặc định ở `@DataJpaTest`) rollback cuối test, nên không bao giờ thấy lỗi chỉ xảy ra lúc flush/commit (constraint, `@Version`)."
+          ],
+          "en": [
+            "- Self-invocation or a `private`/`final` method → no transaction and no error.",
+            "- Catching the exception, logging it and not rethrowing → the transaction commits half-done work.",
+            "- Throwing a checked exception (`IOException`, a business exception extending `Exception`) → a commit where you expected a rollback.",
+            "- An inner `REQUIRED` method throws a `RuntimeException`, the outer method catches it and carries on → the transaction is already rollback-only and the commit throws `UnexpectedRollbackException`.",
+            "- Several `DataSource`s without naming the `transactionManager` → the transaction runs on a different database from the one being written.",
+            "- `@Transactional` on tests (the default in `@DataJpaTest`) rolls back at the end, so errors that only appear on flush or commit (constraints, `@Version`) are never seen."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-transaction-propagation-isolation",
+      "title": { "vi": "Propagation và isolation level", "en": "Propagation and isolation levels" },
+      "priority": "must",
+      "requires": ["spring-transactional"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Transaction Propagation", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html" },
+        { "type": "docs", "title": "PostgreSQL: Transaction Isolation", "url": "https://www.postgresql.org/docs/current/transaction-iso.html" },
+        { "type": "article", "title": "Isolation (database systems)", "url": "https://en.wikipedia.org/wiki/Isolation_(database_systems)" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Propagation trả lời: method transactional được gọi khi **đã có** transaction thì làm gì?",
+            "| Propagation | Đã có transaction | Chưa có |",
+            "| --- | --- | --- |",
+            "| `REQUIRED` (mặc định) | tham gia | tạo mới |",
+            "| `REQUIRES_NEW` | treo transaction ngoài, tạo mới (connection mới) | tạo mới |",
+            "| `NESTED` | savepoint trong transaction ngoài | tạo mới |",
+            "| `SUPPORTS` | tham gia | chạy không transaction |",
+            "| `MANDATORY` | tham gia | ném exception |",
+            "| `NOT_SUPPORTED` | treo transaction ngoài, chạy không transaction | chạy không transaction |",
+            "| `NEVER` | ném exception | chạy không transaction |",
+            "- Isolation chặn các hiện tượng: dirty read, non-repeatable read, phantom read (và lost update, write skew). `Isolation.DEFAULT` dùng mức của DB: PostgreSQL, Oracle, SQL Server là `READ COMMITTED`; MySQL InnoDB là `REPEATABLE READ`."
+          ],
+          "en": [
+            "- Propagation answers: what does a transactional method do when a transaction **already exists**?",
+            "| Propagation | Transaction exists | None exists |",
+            "| --- | --- | --- |",
+            "| `REQUIRED` (default) | joins it | creates one |",
+            "| `REQUIRES_NEW` | suspends it, creates a new one (new connection) | creates one |",
+            "| `NESTED` | savepoint inside the outer one | creates one |",
+            "| `SUPPORTS` | joins it | runs without one |",
+            "| `MANDATORY` | joins it | throws |",
+            "| `NOT_SUPPORTED` | suspends it, runs without one | runs without one |",
+            "| `NEVER` | throws | runs without one |",
+            "- Isolation prevents anomalies: dirty reads, non-repeatable reads, phantom reads (plus lost updates and write skew). `Isolation.DEFAULT` uses the database's level: `READ COMMITTED` on PostgreSQL, Oracle and SQL Server; `REPEATABLE READ` on MySQL InnoDB."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- `REQUIRES_NEW` cho việc phải được ghi dù transaction ngoài rollback: audit log, trạng thái `FAILED` của một lần xử lý, bản ghi idempotency của lần thử thất bại.",
+            "- `NESTED` dùng JDBC savepoint (`DataSourceTransactionManager`): rollback phần trong mà phần ngoài vẫn đi tiếp. `JpaTransactionManager` mặc định không cho `NESTED`, vì savepoint chỉ rollback phía JDBC, không rollback state trong persistence context.",
+            "- Isolation trên `@Transactional(isolation = ...)` chỉ có hiệu lực khi method **bắt đầu** transaction mới; tham gia transaction có sẵn thì bị bỏ qua.",
+            "- Lost update (hai người cùng đọc rồi cùng ghi) không bị `READ COMMITTED` chặn: dùng `@Version`, `SELECT ... FOR UPDATE`, hoặc update nguyên tử `UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty >= 1`.",
+            "- PostgreSQL `REPEATABLE READ`/`SERIALIZABLE` ném lỗi serialization khi xung đột (SQLState `40001`): code phải retry cả transaction."
+          ],
+          "en": [
+            "- `REQUIRES_NEW` is for writes that must survive an outer rollback: audit logs, a `FAILED` status for an attempt, the idempotency record of a failed try.",
+            "- `NESTED` uses a JDBC savepoint (`DataSourceTransactionManager`): roll back the inner part and let the outer part continue. `JpaTransactionManager` does not allow `NESTED` by default, because a savepoint only rolls back the JDBC side, not the state held in the persistence context.",
+            "- `@Transactional(isolation = ...)` only applies when the method **starts** a new transaction; it is ignored when joining an existing one.",
+            "- A lost update (two users read, then both write) is not stopped by `READ COMMITTED`: use `@Version`, `SELECT ... FOR UPDATE`, or an atomic update such as `UPDATE stock SET qty = qty - 1 WHERE id = ? AND qty >= 1`.",
+            "- PostgreSQL `REPEATABLE READ`/`SERIALIZABLE` raise serialization failures on conflict (SQLState `40001`): the code must retry the whole transaction."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Phỏng vấn: khác nhau giữa `REQUIRED`, `REQUIRES_NEW`, `NESTED`; vì sao có `UnexpectedRollbackException`; MySQL và PostgreSQL mặc định isolation gì; phantom read xảy ra ở mức nào.",
+            "- Giữ mặc định `READ COMMITTED` + lock tường minh ở chỗ cần; chỉ nâng isolation cho use case thật sự cần (báo cáo nhất quán, ràng buộc trên nhiều dòng)."
+          ],
+          "en": [
+            "- Interview: the difference between `REQUIRED`, `REQUIRES_NEW` and `NESTED`; where `UnexpectedRollbackException` comes from; the default isolation of MySQL and PostgreSQL; which level allows phantoms.",
+            "- Keep `READ COMMITTED` with explicit locks where needed; raise isolation only for the use cases that need it (consistent reports, constraints spanning several rows)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `REQUIRES_NEW` mượn connection thứ hai trong khi connection đầu vẫn bị giữ: dưới tải, mọi thread giữ một connection và chờ connection thứ hai → pool cạn, treo tới khi timeout.",
+            "- `REQUIRES_NEW` cập nhật dòng mà transaction ngoài đang lock → tự chờ chính mình tới khi lock timeout.",
+            "- Method trong `REQUIRED` ném exception, method ngoài bắt rồi đi tiếp → `UnexpectedRollbackException` lúc commit.",
+            "- Coi `REPEATABLE READ` là giống nhau giữa các DB: PostgreSQL là snapshot isolation (lỗi serialization, cần retry), MySQL dùng gap/next-key lock (dễ deadlock hơn).",
+            "- Đặt `isolation` trên method được gọi từ trong transaction khác và tưởng nó có hiệu lực."
+          ],
+          "en": [
+            "- `REQUIRES_NEW` borrows a second connection while the first is still held: under load every thread holds one and waits for another → the pool is exhausted and requests hang until timeout.",
+            "- `REQUIRES_NEW` updating a row the outer transaction has locked → it waits for itself until the lock timeout.",
+            "- An inner `REQUIRED` method throws, the outer one catches and continues → `UnexpectedRollbackException` at commit.",
+            "- Treating `REPEATABLE READ` as identical across databases: PostgreSQL uses snapshot isolation (serialization failures, retry needed), MySQL uses gap/next-key locks (more deadlocks).",
+            "- Setting `isolation` on a method called from inside another transaction and assuming it applies."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-transaction-events",
+      "title": { "vi": "Transaction-bound event và bài toán dual write", "en": "Transaction-bound events and the dual-write problem" },
+      "priority": "important",
+      "requires": ["spring-transactional"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Transaction-bound Events", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html" },
+        { "type": "article", "title": "Pattern: Transactional outbox", "url": "https://microservices.io/patterns/data/transactional-outbox.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Dual write: một use case ghi DB **và** gửi message hay gọi service khác. Hai hệ thống không chung transaction (không XA), nên có thể xảy ra: DB commit mà message mất, hoặc message đã đi mà DB rollback.",
+            "- `@TransactionalEventListener` nhận event được publish trong transaction và chỉ chạy ở một phase: `AFTER_COMMIT` (mặc định), `AFTER_ROLLBACK`, `AFTER_COMPLETION`, `BEFORE_COMMIT`. Publish khi không có transaction thì listener **không chạy**, trừ khi `fallbackExecution = true`.",
+            "- Bên dưới là `TransactionSynchronization` (`beforeCommit`, `afterCommit`, `afterCompletion`) đăng ký vào transaction hiện tại."
+          ],
+          "en": [
+            "- Dual write: one use case writes to the database **and** sends a message or calls another service. The two systems share no transaction (no XA), so the database can commit while the message is lost, or the message can go out while the database rolls back.",
+            "- `@TransactionalEventListener` receives events published inside a transaction and runs in one phase only: `AFTER_COMMIT` (default), `AFTER_ROLLBACK`, `AFTER_COMPLETION`, `BEFORE_COMMIT`. An event published with no transaction does **not** reach it unless `fallbackExecution = true`.",
+            "- Underneath is a `TransactionSynchronization` (`beforeCommit`, `afterCommit`, `afterCompletion`) registered on the current transaction."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Transactional",
+            "public void placeOrder(PlaceOrder cmd) {",
+            "    Order order = orders.save(Order.from(cmd));",
+            "    events.publishEvent(new OrderPlaced(order.getId()));        // held until the outcome is known",
+            "}",
+            "",
+            "@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)",
+            "void on(OrderPlaced e) {",
+            "    kafkaTemplate.send(\"orders\", e.orderId().toString(), e);",
+            "}",
+            "```",
+            "- `AFTER_COMMIT` loại được trường hợp \"message đi mà DB rollback\", nhưng **không** loại \"DB commit mà message mất\" (app chết ngay sau commit, broker lỗi). Khi mất message là sai nghiệp vụ: dùng transactional outbox.",
+            "- Listener `AFTER_COMMIT` chạy khi transaction đã commit nhưng resource vẫn còn gắn với thread: muốn ghi DB trong đó phải dùng `@Transactional(propagation = REQUIRES_NEW)`, nếu không thay đổi không được commit."
+          ],
+          "en": [
+            "```java",
+            "@Transactional",
+            "public void placeOrder(PlaceOrder cmd) {",
+            "    Order order = orders.save(Order.from(cmd));",
+            "    events.publishEvent(new OrderPlaced(order.getId()));        // held until the outcome is known",
+            "}",
+            "",
+            "@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)",
+            "void on(OrderPlaced e) {",
+            "    kafkaTemplate.send(\"orders\", e.orderId().toString(), e);",
+            "}",
+            "```",
+            "- `AFTER_COMMIT` removes \"message sent but database rolled back\", but **not** \"database committed but message lost\" (the app dies right after commit, the broker fails). When a lost message is a business error, use a transactional outbox.",
+            "- An `AFTER_COMMIT` listener runs after the commit while resources are still bound to the thread: a database write in it needs `@Transactional(propagation = REQUIRES_NEW)`, otherwise it is never committed."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Gửi email/notification, cập nhật cache, publish event \"best effort\" sau khi chắc chắn dữ liệu đã commit.",
+            "- Thanh toán, trạng thái đơn hàng hay vận đơn giữa các service: dùng outbox thay vì chỉ `AFTER_COMMIT`.",
+            "- Câu hỏi \"làm sao cập nhật DB và gửi Kafka nhất quán?\" là lối vào các câu hỏi về outbox, CDC và saga."
+          ],
+          "en": [
+            "- Sending e-mails or notifications, refreshing caches, publishing best-effort events once the data is surely committed.",
+            "- Payments and order or shipment status between services: use an outbox, not `AFTER_COMMIT` alone.",
+            "- \"How do you update the database and publish to Kafka consistently?\" opens the outbox, CDC and saga questions."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Gửi Kafka ngay trong `@Transactional` rồi transaction rollback → consumer xử lý một đơn không tồn tại.",
+            "- Dùng `@EventListener` thường thay vì `@TransactionalEventListener`: chạy ngay lúc publish, trước commit.",
+            "- Listener `AFTER_COMMIT` ném exception: transaction đã commit, caller không biết; exception chỉ được log.",
+            "- Ghi DB trong listener `AFTER_COMMIT` mà không `REQUIRES_NEW` → thay đổi mất im lặng.",
+            "- Listener chạy đồng bộ trong thread của request làm request chậm; thêm `@Async` thì mất thứ tự và cần executor riêng."
+          ],
+          "en": [
+            "- Sending to Kafka inside `@Transactional` and then rolling back → the consumer processes an order that does not exist.",
+            "- A plain `@EventListener` instead of `@TransactionalEventListener`: it runs at publish time, before the commit.",
+            "- An `AFTER_COMMIT` listener throws: the transaction is already committed and the caller never knows; the exception is only logged.",
+            "- A database write in an `AFTER_COMMIT` listener without `REQUIRES_NEW` → the change is silently lost.",
+            "- A synchronous listener runs on the request thread and slows the request; adding `@Async` loses ordering and needs its own executor."
+          ]
+        }
+      }
+    }
+  ]
+}

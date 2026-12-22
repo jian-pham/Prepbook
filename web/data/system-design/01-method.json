@@ -1,0 +1,246 @@
+{
+  "id": "system-design-method",
+  "name": { "vi": "Giai đoạn 1 · Phương pháp", "en": "Phase 1 · Method" },
+  "items": [
+    {
+      "id": "system-design-framework",
+      "title": { "vi": "Khung trả lời một bài system design", "en": "The system design interview framework" },
+      "priority": "must",
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "System Design Primer: How to approach a system design interview question", "url": "https://github.com/donnemartin/system-design-primer#how-to-approach-a-system-design-interview-question" },
+        { "type": "article", "title": "Amazon Builders' Library: Challenges with distributed systems", "url": "https://aws.amazon.com/builders-library/challenges-with-distributed-systems/" },
+        { "type": "book", "title": "Designing Data-Intensive Applications (Martin Kleppmann)", "url": "https://dataintensive.net/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Bài system design là 45–60 phút thiết kế một hệ thống từ một đề rất ngắn (“thiết kế Twitter”). Interviewer chấm cách bạn **dẫn dắt**: làm rõ bài toán, ra quyết định có lý do, thấy trước failure mode. Không có đáp án đúng duy nhất, nhưng có thiết kế không trả lời được câu “tại sao”.",
+            "",
+            "Bước đầu (5–8 phút) là làm rõ yêu cầu:",
+            "- **Functional requirements**: 3–5 use case chính, viết thành câu “user có thể…”. Nói rõ cái **không** làm (out of scope).",
+            "- **Non-functional requirements**: scale (DAU, QPS), latency (p99), availability (99.9% hay 99.99%), consistency (đọc lại thấy ngay hay chấp nhận trễ), durability (mất dữ liệu được không), bảo mật, chi phí.",
+            "- Hỏi những điều làm đổi thiết kế: read-heavy hay write-heavy, một region hay nhiều, client là ai (mobile, service nội bộ), dữ liệu lớn cỡ nào."
+          ],
+          "en": [
+            "A system design round is 45–60 minutes of designing a system from a very short prompt (“design Twitter”). The interviewer scores how you **lead**: clarify the problem, make reasoned decisions, anticipate failure modes. There is no single right answer, but there are designs that cannot answer “why”.",
+            "",
+            "The first step (5–8 minutes) is clarifying requirements:",
+            "- **Functional requirements**: 3–5 core use cases, written as “a user can…”. State what is **not** built (out of scope).",
+            "- **Non-functional requirements**: scale (DAU, QPS), latency (p99), availability (99.9% or 99.99%), consistency (read your write immediately or accept lag), durability (can data be lost), security, cost.",
+            "- Ask what changes the design: read-heavy or write-heavy, one region or many, who the clients are (mobile, internal services), how big the data is."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "Ước lượng chỉ để ra **quyết định**: một DB có chịu nổi không, cache có vừa RAM không, có cần shard không. Làm tròn mạnh và nói to giả định.",
+            "- QPS trung bình = request mỗi ngày ÷ ~10⁵ (1 ngày = 86 400 s); peak = 2–5 × trung bình.",
+            "- Storage = bản ghi mỗi ngày × kích thước × số ngày giữ × replication factor.",
+            "- Bandwidth = QPS × kích thước request hoặc response.",
+            "",
+            "Cách tính chi tiết và các con số latency ở mục Back-of-the-envelope estimates."
+          ],
+          "en": [
+            "Estimates exist only to drive **decisions**: can one DB take it, does the cache fit in RAM, do we need to shard. Round aggressively and say the assumptions out loud.",
+            "- Average QPS = requests per day ÷ ~10⁵ (1 day = 86,400 s); peak = 2–5 × average.",
+            "- Storage = records per day × size × retention days × replication factor.",
+            "- Bandwidth = QPS × request or response size.",
+            "",
+            "The detailed method and latency numbers are in the Back-of-the-envelope estimates item."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Chia thời gian cho một buổi 45 phút:",
+            "```text",
+            " 0– 5'  Clarify: functional, non-functional, scope",
+            " 5–10'  Estimates: QPS, storage, bandwidth → các con số quyết định",
+            "10–15'  API + data model (entity, key, access pattern)",
+            "15–25'  High-level design: client → LB → service → cache / DB / queue",
+            "25–40'  Deep dive 2–3 chỗ khó (interviewer chọn hoặc bạn đề xuất)",
+            "40–45'  Trade-offs, failure modes, bước tiếp theo",
+            "```",
+            "- **API**: 3–5 endpoint với method, input, output; thao tác ghi tiền hay đơn hàng thì kèm idempotency key.",
+            "- **Data model**: entity, primary key và **access pattern** (truy vấn nào chạy nhiều nhất) trước khi chọn SQL hay NoSQL.",
+            "- **High-level design**: vẽ đường đi của một request ghi và một request đọc; đủ để chạy được, chưa tối ưu."
+          ],
+          "en": [
+            "Time budget for a 45-minute round:",
+            "```text",
+            " 0– 5'  Clarify: functional, non-functional, scope",
+            " 5–10'  Estimates: QPS, storage, bandwidth → the numbers that decide",
+            "10–15'  API + data model (entities, keys, access patterns)",
+            "15–25'  High-level design: client → LB → service → cache / DB / queue",
+            "25–40'  Deep dive into 2–3 hard parts (interviewer picks or you propose)",
+            "40–45'  Trade-offs, failure modes, next steps",
+            "```",
+            "- **API**: 3–5 endpoints with method, input, output; writes that move money or orders carry an idempotency key.",
+            "- **Data model**: entities, primary keys and **access patterns** (which queries run most) before choosing SQL or NoSQL.",
+            "- **High-level design**: draw the path of one write and one read; enough to work, not yet optimised."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "Deep dive là chỗ phân biệt senior: chọn chỗ rủi ro nhất (hot partition, message trùng, cache stampede, mất dữ liệu khi failover) và đi tới cùng.",
+            "",
+            "Với mỗi component, tự hỏi bốn câu:",
+            "1. Nó chết thì sao? (failover, retry, việc đang làm dở)",
+            "2. Nó chậm thì sao? (timeout, backpressure, cascading failure)",
+            "3. Tải tăng 10× thì cái gì vỡ trước? (bottleneck)",
+            "4. Nó chạy hai lần thì sao? (idempotency, duplicate)",
+            "",
+            "Nói theo khung: vấn đề → 2 phương án → chọn cái nào, vì sao, mất gì."
+          ],
+          "en": [
+            "Deep dives separate seniors: pick the riskiest part (hot partition, duplicate messages, cache stampede, data loss on failover) and follow it all the way.",
+            "",
+            "For every component, ask four questions:",
+            "1. What if it dies? (failover, retry, in-flight work)",
+            "2. What if it is slow? (timeouts, backpressure, cascading failure)",
+            "3. What breaks first at 10× load? (bottleneck)",
+            "4. What if it runs twice? (idempotency, duplicates)",
+            "",
+            "Speak in a fixed shape: problem → 2 options → which one, why, what it costs."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Lỗi hay gặp: vẽ Kafka và Redis trước khi biết yêu cầu; thiết kế cho 1 tỷ user khi đề là 10 nghìn; im lặng suy nghĩ quá lâu; không chốt quyết định nào.",
+            "- Mỗi lựa chọn nói kèm cái giá: “Chọn eventual consistency cho feed vì latency, chấp nhận user thấy bài mới trễ vài giây.”",
+            "- 2 phút cuối: tóm tắt yêu cầu → thiết kế → rủi ro còn lại → bước tiếp theo (monitoring, multi-region).",
+            "- **Chuẩn bị từ kinh nghiệm:** chọn 1–2 hệ thống bạn đã làm và tập kể theo đúng khung này (yêu cầu, con số, kiến trúc, sự cố, trade-off). Interviewer senior hay hỏi “hệ thống lớn nhất bạn từng làm”."
+          ],
+          "en": [
+            "- Common mistakes: drawing Kafka and Redis before knowing the requirements; designing for a billion users when the prompt says ten thousand; silent thinking for too long; never committing to a decision.",
+            "- State the cost of every choice: “Eventual consistency for the feed because of latency; users may see new posts a few seconds late.”",
+            "- Last 2 minutes: summarise requirements → design → remaining risks → next steps (monitoring, multi-region).",
+            "- **Prepare from experience:** pick 1–2 systems you built and practise telling them in exactly this shape (requirements, numbers, architecture, incidents, trade-offs). Senior interviewers often ask about “the largest system you have worked on”."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-estimation",
+      "title": { "vi": "Back-of-the-envelope estimates và latency numbers", "en": "Back-of-the-envelope estimates and latency numbers" },
+      "priority": "must",
+      "requires": ["system-design-framework"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Latency numbers every programmer should know", "url": "https://gist.github.com/jboner/2841832" },
+        { "type": "visual", "title": "Interactive latency numbers by year (Colin Scott)", "url": "https://colin-scott.github.io/personal_website/research/interactive_latency.html" },
+        { "type": "article", "title": "System Design Primer: Appendix (powers of two, latency numbers)", "url": "https://github.com/donnemartin/system-design-primer#appendix" },
+        { "type": "article", "title": "The Tail at Scale (Dean, Barroso)", "url": "https://research.google/pubs/the-tail-at-scale/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Quy mô quyết định kiến trúc: 100 QPS thì một Postgres là đủ, 100k write QPS thì phải shard hoặc dùng log. Ước lượng trả lời câu “cần gì” **trước** khi vẽ, và cho mỗi quyết định sau đó một lý do.",
+            "",
+            "Luôn tính ba con số: **QPS** (read và write tách riêng, trung bình và peak), **storage** (theo năm), **bandwidth** (vào và ra). Có cache thì tính thêm **memory**."
+          ],
+          "en": [
+            "Scale decides architecture: at 100 QPS one Postgres is enough; at 100k write QPS you must shard or use a log. Estimates answer “what do we need” **before** drawing, and give every later decision a reason.",
+            "",
+            "Always compute three numbers: **QPS** (reads and writes separately, average and peak), **storage** (per year), **bandwidth** (in and out). With a cache, also compute **memory**."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "Quy đổi nhanh:",
+            "| Đại lượng | Giá trị |",
+            "| --- | --- |",
+            "| 1 ngày | 86 400 s ≈ 10⁵ s |",
+            "| 1 tháng | ≈ 2.5 × 10⁶ s |",
+            "| 1 triệu request/ngày | ≈ 12 QPS |",
+            "| 100 triệu request/ngày | ≈ 1 200 QPS |",
+            "| KB / MB / GB / TB | 10³ / 10⁶ / 10⁹ / 10¹² byte |",
+            "",
+            "Latency theo bậc độ lớn (đủ để so sánh, không cần thuộc chính xác):",
+            "| Thao tác | Thời gian |",
+            "| --- | --- |",
+            "| L1 cache | ~1 ns |",
+            "| Main memory | ~100 ns |",
+            "| Đọc ngẫu nhiên SSD | ~100 µs |",
+            "| Round trip trong một datacenter | ~0.5 ms |",
+            "| Disk seek HDD | ~10 ms |",
+            "| Round trip Mỹ ↔ châu Âu | ~150 ms |",
+            "",
+            "Throughput một node (chỉ để kiểm tra nhanh, đo lại trên hệ thống thật): Postgres vài nghìn tới vài chục nghìn query đơn giản/s; Redis ~100k op/s; một Kafka partition vài chục MB/s."
+          ],
+          "en": [
+            "Quick conversions:",
+            "| Quantity | Value |",
+            "| --- | --- |",
+            "| 1 day | 86,400 s ≈ 10⁵ s |",
+            "| 1 month | ≈ 2.5 × 10⁶ s |",
+            "| 1 million requests/day | ≈ 12 QPS |",
+            "| 100 million requests/day | ≈ 1,200 QPS |",
+            "| KB / MB / GB / TB | 10³ / 10⁶ / 10⁹ / 10¹² bytes |",
+            "",
+            "Latency by order of magnitude (enough to compare, no need to memorise exactly):",
+            "| Operation | Time |",
+            "| --- | --- |",
+            "| L1 cache | ~1 ns |",
+            "| Main memory | ~100 ns |",
+            "| SSD random read | ~100 µs |",
+            "| Round trip within a datacenter | ~0.5 ms |",
+            "| HDD disk seek | ~10 ms |",
+            "| Round trip US ↔ Europe | ~150 ms |",
+            "",
+            "Single-node throughput (for sanity checks only; measure your own system): Postgres a few thousand to tens of thousands of simple queries/s; Redis ~100k ops/s; one Kafka partition tens of MB/s."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Ví dụ: dịch vụ rút gọn link, 100M link mới mỗi tháng, read:write = 100:1, mỗi bản ghi ~500 B.",
+            "```text",
+            "Write:   100M / 2.5M s           ≈ 40 QPS,     peak ×3 ≈ 120 QPS",
+            "Read:    40 × 100                = 4 000 QPS,  peak    ≈ 12 000 QPS",
+            "Storage: 100M × 12 tháng × 5 năm = 6B bản ghi × 500 B ≈ 3 TB",
+            "Cache:   20% lượt đọc một ngày   = 4 000 × 86 400 × 0.2 × 500 B ≈ 35 GB",
+            "```",
+            "Nói kết luận ngay sau con số: “3 TB trong 5 năm: một cluster DB vừa, chưa bắt buộc shard. 12k read QPS: cần cache. 35 GB: vừa một cụm Redis nhỏ.”"
+          ],
+          "en": [
+            "Example: a URL shortener, 100M new links per month, read:write = 100:1, ~500 B per record.",
+            "```text",
+            "Write:   100M / 2.5M s             ≈ 40 QPS,     peak ×3 ≈ 120 QPS",
+            "Read:    40 × 100                  = 4,000 QPS,  peak    ≈ 12,000 QPS",
+            "Storage: 100M × 12 months × 5 yrs  = 6B records × 500 B ≈ 3 TB",
+            "Cache:   20% of a day's reads      = 4,000 × 86,400 × 0.2 × 500 B ≈ 35 GB",
+            "```",
+            "State the conclusion right after the numbers: “3 TB over 5 years: a moderate DB cluster, no sharding required yet. 12k read QPS: needs a cache. 35 GB: fits a small Redis cluster.”"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Trung bình che giấu peak**: traffic theo giờ, đợt khuyến mại, retry storm sau sự cố có thể gấp 10× trung bình. Capacity tính theo peak.",
+            "- **Tail latency**: một request fan-out tới 100 server, mỗi server có 1% request chậm hơn 1 s, thì xác suất ít nhất một lời gọi chậm là 1 − 0.99¹⁰⁰ ≈ 63%. Ở hệ thống fan-out, p99 của từng service quyết định latency của cả request (The Tail at Scale).",
+            "- **Latency cộng dồn theo chuỗi gọi tuần tự**: 5 lần gọi service nội bộ × 2 ms + 1 query DB 5 ms = 15 ms trước khi làm việc thật. Gọi song song khi không phụ thuộc nhau.",
+            "- **Replication và overhead**: storage thật = dữ liệu × replication factor (thường 3) × overhead của index và định dạng."
+          ],
+          "en": [
+            "- **Averages hide peaks**: hourly patterns, promotions and retry storms after an incident can reach 10× average. Size capacity for peak.",
+            "- **Tail latency**: if one request fans out to 100 servers and each server is slower than 1 s for 1% of requests, the chance that at least one call is slow is 1 − 0.99¹⁰⁰ ≈ 63%. In fan-out systems, each service's p99 decides the latency of the whole request (The Tail at Scale).",
+            "- **Sequential calls add up**: 5 internal calls × 2 ms + one 5 ms DB query = 15 ms before any real work. Call in parallel when there is no dependency.",
+            "- **Replication and overhead**: real storage = data × replication factor (usually 3) × index and format overhead."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Đừng tính chính xác tới chữ số thứ ba: interviewer chấm giả định hợp lý và kết luận, không chấm phép nhân.",
+            "- Đừng bỏ ước lượng: thiếu nó thì các quyết định shard, cache, queue không có lý do.",
+            "- Đề không cho số thì tự đề xuất rồi hỏi xác nhận: “Giả sử 10M DAU, mỗi user 10 request/ngày, được không?”",
+            "- **Từ kinh nghiệm:** thuộc vài con số thật của hệ thống bạn từng vận hành (event/ngày, QPS peak, dung lượng DB, số node) để làm mốc khi ước lượng."
+          ],
+          "en": [
+            "- Do not compute to the third digit: interviewers grade sensible assumptions and conclusions, not multiplication.",
+            "- Do not skip estimates: without them, sharding, caching and queueing decisions have no reason.",
+            "- If the prompt gives no numbers, propose them and confirm: “Assume 10M DAU, 10 requests per user per day, OK?”",
+            "- **From experience:** know a few real numbers from systems you ran (events/day, peak QPS, DB size, node count) and use them as reference points."
+          ]
+        }
+      }
+    }
+  ]
+}

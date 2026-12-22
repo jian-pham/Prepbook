@@ -1,0 +1,554 @@
+{
+  "id": "system-design-data-at-scale",
+  "name": { "vi": "Giai đoạn 3 · Dữ liệu ở quy mô lớn", "en": "Phase 3 · Data at scale" },
+  "items": [
+    {
+      "id": "system-design-replication",
+      "title": { "vi": "Replication và read replica", "en": "Replication and read replicas" },
+      "priority": "must",
+      "requires": ["system-design-stateless-scaling"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL: High Availability, Load Balancing, and Replication", "url": "https://www.postgresql.org/docs/current/high-availability.html" },
+        { "type": "article", "title": "Patterns of Distributed Systems: Leader and Followers", "url": "https://martinfowler.com/articles/patterns-of-distributed-systems/leader-follower.html" },
+        { "type": "docs", "title": "Redis: Replication", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/replication/" },
+        { "type": "book", "title": "Designing Data-Intensive Applications, chapter 5: Replication", "url": "https://dataintensive.net/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Replication giữ nhiều bản dữ liệu trên nhiều node để: chịu lỗi (một node chết vẫn còn dữ liệu và vẫn phục vụ), scale read (read replica), và đặt dữ liệu gần user (nhiều region).",
+            "",
+            "Ba kiểu:",
+            "- **Single-leader**: mọi write vào một leader (Postgres, MySQL, Redis, mỗi Kafka partition).",
+            "- **Multi-leader**: nhiều node (thường mỗi region một) cùng nhận write rồi đồng bộ cho nhau.",
+            "- **Leaderless**: client ghi và đọc trên nhiều replica theo quorum (Dynamo, Cassandra)."
+          ],
+          "en": [
+            "Replication keeps copies of data on several nodes to: tolerate failure (a node dies, data is still there and still served), scale reads (read replicas), and place data near users (multiple regions).",
+            "",
+            "Three kinds:",
+            "- **Single-leader**: every write goes to one leader (Postgres, MySQL, Redis, each Kafka partition).",
+            "- **Multi-leader**: several nodes (often one per region) accept writes and sync with each other.",
+            "- **Leaderless**: clients write and read several replicas by quorum (Dynamo, Cassandra)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Lag của async replica trong một region thường dưới 1 s, nhưng tăng vọt khi replica bận (query nặng, vacuum) hoặc mạng nghẽn. Đo và alert, đừng giả định.",
+            "- Synchronous commit thêm một round trip tới replica cho mỗi commit: dưới 1 ms trong một zone, hàng chục ms giữa các region.",
+            "- Quorum (leaderless): N replica, write chờ W ack, read hỏi R node. W + R > N thì mỗi lần đọc chạm ít nhất một bản có write mới nhất. Ví dụ N = 3, W = 2, R = 2."
+          ],
+          "en": [
+            "- Async replica lag within a region is usually under 1 s, but spikes when the replica is busy (heavy queries, vacuum) or the network is congested. Measure and alert; do not assume.",
+            "- Synchronous commit adds a round trip to a replica per commit: under 1 ms within a zone, tens of ms across regions.",
+            "- Quorum (leaderless): N replicas, writes wait for W acks, reads ask R nodes. With W + R > N every read touches at least one copy holding the latest write. Example: N = 3, W = 2, R = 2."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "            write                      WAL stream",
+            "client ───────────► primary ─────────────────────► replica-1 (sync)",
+            "   │                           └───────────────────► replica-2 (async)",
+            "   └── read chấp nhận trễ ──► replica-1 / replica-2",
+            "```",
+            "- Primary gửi log (WAL, binlog) cho replica. Sync replica: không mất commit khi failover, write chậm hơn. Async: write không chờ, nhưng failover có thể mất vài giây dữ liệu. Thường chọn 1 replica sync, còn lại async.",
+            "- **Failover**: phát hiện primary chết (timeout), chọn replica mới nhất, chuyển write sang nó, báo client qua DNS hoặc proxy (Patroni, PgBouncer, RDS endpoint)."
+          ],
+          "en": [
+            "```text",
+            "            write                      WAL stream",
+            "client ───────────► primary ─────────────────────► replica-1 (sync)",
+            "   │                           └───────────────────► replica-2 (async)",
+            "   └── reads that tolerate lag ──► replica-1 / replica-2",
+            "```",
+            "- The primary ships its log (WAL, binlog) to replicas. A sync replica means no committed write is lost on failover, at the cost of slower writes. Async means writes do not wait, but failover may lose seconds of data. A common choice: one sync replica, the rest async.",
+            "- **Failover**: detect the dead primary (timeout), pick the most up-to-date replica, move writes to it, redirect clients via DNS or a proxy (Patroni, PgBouncer, an RDS endpoint)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Read-your-writes**: user ghi xong đọc ngay ở replica chưa kịp nhận → thấy dữ liệu cũ. Giải: đọc dữ liệu của chính mình từ primary trong vài giây sau khi ghi, hoặc chỉ đọc replica đã replay tới LSN của lần ghi.",
+            "- **Monotonic reads**: hai lần đọc vào hai replica lệch nhau làm dữ liệu “đi lùi”. Gắn một user với một replica.",
+            "- **Split brain**: mạng chia đôi, hai node cùng nghĩ mình là primary và cùng nhận write. Cần quorum hoặc consensus để bầu leader và fencing để chặn leader cũ.",
+            "- **Mất write khi failover async**: write chưa sang replica bị mất; leader cũ quay lại với các write “mồ côi” phải bỏ. Id tự tăng bị cấp lại có thể làm cache hay hệ thống khác trỏ nhầm bản ghi."
+          ],
+          "en": [
+            "- **Read-your-writes**: a user writes, then reads from a replica that has not caught up → sees old data. Fix: read your own data from the primary for a few seconds after writing, or only read replicas that have replayed past the write's LSN.",
+            "- **Monotonic reads**: two reads hitting two replicas with different lag make data “go back in time”. Pin a user to one replica.",
+            "- **Split brain**: a network partition leaves two nodes both believing they are primary and both accepting writes. Leader election needs a quorum or consensus, and fencing to stop the old leader.",
+            "- **Lost writes on async failover**: writes not yet on the replica are gone; the old leader returns with “orphan” writes that must be discarded. Reissued auto-increment ids can make caches or other systems point at the wrong row."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Read replica không giúp write-heavy: mọi write vẫn qua một primary. Write nhiều thì phải partition hoặc shard.",
+            "- Multi-leader cho ghi ở mọi region nhưng phải giải conflict (last-write-wins làm mất dữ liệu, CRDT, hay merge theo nghiệp vụ). Tránh nếu không thật cần.",
+            "- Leaderless chịu lỗi tốt, không cần failover, nhưng vẫn là eventual consistency ở các trường hợp biên (sloppy quorum, ghi đồng thời)."
+          ],
+          "en": [
+            "- Read replicas do not help write-heavy loads: every write still goes through one primary. Many writes require partitioning or sharding.",
+            "- Multi-leader allows writes in every region but needs conflict resolution (last-write-wins loses data, CRDTs, or domain merges). Avoid unless truly needed.",
+            "- Leaderless tolerates failure well with no failover, but is still eventually consistent in edge cases (sloppy quorums, concurrent writes)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-sharding",
+      "title": { "vi": "Partitioning, sharding và consistent hashing", "en": "Partitioning, sharding and consistent hashing" },
+      "priority": "must",
+      "requires": ["system-design-replication"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL: Table Partitioning", "url": "https://www.postgresql.org/docs/current/ddl-partitioning.html" },
+        { "type": "article", "title": "Dynamo: Amazon's Highly Available Key-value Store (SOSP 2007)", "url": "https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf" },
+        { "type": "docs", "title": "Azure Architecture Center: Sharding pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding" },
+        { "type": "article", "title": "Figma: How Figma's databases team lived to tell the scale", "url": "https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Partitioning (sharding) chia dữ liệu thành nhiều phần, mỗi phần ở một node, khi một node không còn chứa nổi dữ liệu hoặc chịu nổi lượng **write**. Mỗi bản ghi thuộc đúng một partition, xác định bằng **partition key**.",
+            "",
+            "Phân biệt: partitioning **trong một DB** (Postgres declarative partitioning theo thời gian hay tenant: một node, nhiều bảng con, để prune và xoá dữ liệu cũ) và sharding **qua nhiều node** (để scale write và dung lượng)."
+          ],
+          "en": [
+            "Partitioning (sharding) splits data into parts, each on its own node, when one node can no longer hold the data or absorb the **writes**. Every record belongs to exactly one partition, chosen by the **partition key**.",
+            "",
+            "Distinguish partitioning **inside one DB** (Postgres declarative partitioning by time or tenant: one node, many child tables, for pruning and dropping old data) from sharding **across nodes** (to scale writes and capacity)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Số shard ≈ max(tổng dữ liệu ÷ dung lượng thoải mái của một node, write QPS peak ÷ write QPS một node), rồi dư 2–4× để không phải reshard sớm.",
+            "- Ví dụ: 20 TB, mỗi node giữ thoải mái 2 TB → 10 shard vật lý. Chọn 64 hoặc 256 partition logic ngay từ đầu, map nhiều partition vào một node; sau này chỉ di chuyển partition, không chia lại dữ liệu."
+          ],
+          "en": [
+            "- Shards ≈ max(total data ÷ comfortable capacity per node, peak write QPS ÷ write QPS per node), then 2–4× headroom to avoid an early reshard.",
+            "- Example: 20 TB, each node comfortably holds 2 TB → 10 physical shards. Pick 64 or 256 logical partitions from day one and map several to each node; later you move whole partitions instead of re-splitting data."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- **Range partitioning**: theo khoảng key (thời gian, A–M / N–Z). Range scan tốt; dễ hot spot (mọi write mới vào partition cuối).",
+            "- **Hash partitioning**: `hash(key) mod N`. Phân bố đều; mất range scan; đổi N thì gần như mọi key đổi chỗ.",
+            "- **Consistent hashing**: node và key cùng nằm trên một vòng hash; key thuộc node đầu tiên theo chiều kim đồng hồ. Thêm hay bớt một node chỉ chuyển ~1/N số key. **Virtual nodes** (mỗi node nhiều điểm trên vòng) làm phân bố đều hơn và chia tải của node chết cho nhiều node.",
+            "- **Directory (lookup)**: bảng map key → shard. Linh hoạt nhất (di chuyển từng tenant), nhưng bảng map là dependency phải HA và cache được.",
+            "```text",
+            "      hash ring với virtual nodes",
+            "   A1 ── B1 ── C1 ── A2 ── B2 ── C2 ── (quay lại A1)",
+            "   hash(k) rơi giữa B1 và C1 → key k thuộc node C",
+            "   thêm node D giữa B1 và C1 → chỉ các key trong (B1, D] chuyển sang D",
+            "```"
+          ],
+          "en": [
+            "- **Range partitioning**: by key range (time, A–M / N–Z). Good range scans; prone to hot spots (all new writes hit the last partition).",
+            "- **Hash partitioning**: `hash(key) mod N`. Even spread; no range scans; changing N moves almost every key.",
+            "- **Consistent hashing**: nodes and keys share a hash ring; a key belongs to the first node clockwise. Adding or removing a node moves only ~1/N of the keys. **Virtual nodes** (many points per node) even out the spread and share a dead node's load across many nodes.",
+            "- **Directory (lookup)**: a key → shard map. Most flexible (move one tenant at a time), but the map is a dependency that must be highly available and cacheable.",
+            "```text",
+            "      hash ring with virtual nodes",
+            "   A1 ── B1 ── C1 ── A2 ── B2 ── C2 ── (back to A1)",
+            "   hash(k) falls between B1 and C1 → key k belongs to node C",
+            "   add node D between B1 and C1 → only keys in (B1, D] move to D",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Chọn partition key** theo access pattern chính: query phổ biến nhất phải chạm **một** shard. Chat: `conversation_id`; hệ thống nhiều tenant: `tenant_id`; IoT: `device_id` (kèm thời gian).",
+            "- **Hot partition**: tenant lớn, celebrity, key theo thời gian. Giải: thêm salt (`key#0..#9`) rồi gộp khi đọc, tách tenant lớn ra shard riêng, hoặc composite key.",
+            "- **Cross-shard query và transaction**: join và transaction qua nhiều shard đắt hoặc không có. Thiết kế để mỗi transaction nằm trong một shard; phần còn lại dùng Saga hoặc scatter-gather.",
+            "- **Secondary index**: local (mỗi shard tự index, đọc phải hỏi mọi shard) hay global (index partition theo giá trị được index, ghi phải cập nhật nhiều nơi, thường async).",
+            "- **Resharding**: di chuyển nguyên partition logic; hoặc double-write + backfill + đối chiếu, rồi mới chuyển read, cuối cùng chuyển write."
+          ],
+          "en": [
+            "- **Choose the partition key** from the main access pattern: the most common query must touch **one** shard. Chat: `conversation_id`; multi-tenant systems: `tenant_id`; IoT: `device_id` (plus time).",
+            "- **Hot partitions**: large tenants, celebrities, time-based keys. Fix: add a salt (`key#0..#9`) and merge on read, move big tenants to their own shard, or use a composite key.",
+            "- **Cross-shard queries and transactions**: joins and transactions across shards are expensive or unavailable. Design so each transaction stays within one shard; use a Saga or scatter-gather for the rest.",
+            "- **Secondary indexes**: local (each shard indexes its own rows, reads ask every shard) or global (the index is partitioned by the indexed value, writes update several places, usually async).",
+            "- **Resharding**: move whole logical partitions; or double-write + backfill + verify, then switch reads, then switch writes."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Shard càng muộn càng tốt: trước đó dùng vertical scaling, read replica, partition theo thời gian trong một DB, archive dữ liệu cũ. Shard xong thì join, unique constraint toàn cục và transaction đều khó.",
+            "- Range khi cần quét theo thời gian (kèm biện pháp chống hot spot); hash khi cần phân bố đều.",
+            "- DB tự shard (Cassandra, DynamoDB, Vitess, Citus, CockroachDB) thay vì tự làm ở tầng ứng dụng: ít việc vận hành hơn, đổi lại mô hình dữ liệu bị ràng buộc.",
+            "- **Từ kinh nghiệm:** nếu bạn từng partition bảng Postgres theo thời gian, nói rõ khác biệt với sharding: partition pruning, xoá dữ liệu cũ bằng `DROP` partition, nhưng vẫn là một node."
+          ],
+          "en": [
+            "- Shard as late as possible: before that, vertical scaling, read replicas, time partitioning in one DB, archiving old data. After sharding, joins, global unique constraints and transactions all get hard.",
+            "- Range when you scan by time (plus hot-spot mitigation); hash when you need an even spread.",
+            "- A self-sharding DB (Cassandra, DynamoDB, Vitess, Citus, CockroachDB) instead of application-level sharding: less operational work, but the data model is constrained.",
+            "- **From experience:** if you partitioned Postgres tables by time, be clear how that differs from sharding: partition pruning, dropping old data with `DROP` partition, but still one node."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-consistency-cap",
+      "title": { "vi": "Consistency models, CAP và PACELC", "en": "Consistency models, CAP and PACELC" },
+      "priority": "must",
+      "requires": ["system-design-replication"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Jepsen: Consistency Models", "url": "https://jepsen.io/consistency" },
+        { "type": "article", "title": "Werner Vogels: Eventually Consistent, Revisited", "url": "https://www.allthingsdistributed.com/2008/12/eventually_consistent.html" },
+        { "type": "article", "title": "Martin Kleppmann: Please stop calling databases CP or AP", "url": "https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html" },
+        { "type": "article", "title": "Daniel Abadi: Consistency Tradeoffs in Modern Distributed Database System Design (PACELC)", "url": "https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Khi dữ liệu có nhiều bản (replica, cache, region), câu hỏi là: một lần đọc thấy giá trị nào? **Consistency model** là hợp đồng giữa hệ thống và client về điều đó.",
+            "",
+            "Chọn sai model sinh bug khó tái hiện: bán vượt tồn kho, trừ tiền hai lần, user không thấy bài mình vừa đăng. Chọn quá mạnh thì trả giá bằng latency và availability."
+          ],
+          "en": [
+            "Once data has several copies (replicas, caches, regions), the question is: which value does a read see? A **consistency model** is the contract between the system and its clients about that.",
+            "",
+            "The wrong model creates hard-to-reproduce bugs: overselling stock, charging twice, users not seeing the post they just made. A model that is too strong costs latency and availability."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Giá của consistency mạnh là latency: mỗi write chờ quorum. Trong một region thêm khoảng 1 ms; giữa hai region cách nhau 70–150 ms RTT thì mỗi write chịu từng ấy.",
+            "- Eventual consistency trong thực tế thường hội tụ dưới 1 s, nhưng **không có cận trên**: lúc sự cố, lag có thể là phút."
+          ],
+          "en": [
+            "- Strong consistency costs latency: every write waits for a quorum. About 1 ms extra within a region; across two regions 70–150 ms apart, every write pays that RTT.",
+            "- Eventual consistency usually converges in under 1 s in practice, but has **no upper bound**: during incidents lag can be minutes."
+          ]
+        },
+        "design": {
+          "vi": [
+            "| Model | Đảm bảo | Ví dụ dùng |",
+            "| --- | --- | --- |",
+            "| Linearizable (strong) | Mọi đọc thấy write mới nhất đã commit, như chỉ có một bản | lock, leader election, số dư, tồn kho |",
+            "| Causal | Giữ thứ tự nhân quả (câu trả lời luôn sau câu hỏi) | comment, chat |",
+            "| Read-your-writes | Bạn luôn thấy write của chính bạn | sửa profile, đăng bài |",
+            "| Monotonic reads | Không đọc ra giá trị cũ hơn lần đọc trước | timeline |",
+            "| Eventual | Ngừng ghi thì cuối cùng mọi bản giống nhau | like count, view count, feed |",
+            "",
+            "- **CAP**: khi có network partition (P), hệ thống phải chọn **C** (từ chối hoặc chờ để không trả dữ liệu sai) hoặc **A** (vẫn trả lời, có thể dữ liệu cũ). Không có partition thì không phải chọn giữa hai cái này.",
+            "- **PACELC**: nếu có **P**artition thì chọn **A** hoặc **C**; **E**lse, lúc bình thường, chọn **L**atency hoặc **C**onsistency. Dynamo, Cassandra mặc định là PA/EL; hệ thống dựa trên consensus như etcd là PC/EC."
+          ],
+          "en": [
+            "| Model | Guarantee | Typical use |",
+            "| --- | --- | --- |",
+            "| Linearizable (strong) | Every read sees the latest committed write, as if there were one copy | locks, leader election, balances, stock |",
+            "| Causal | Cause-and-effect order is kept (an answer always after its question) | comments, chat |",
+            "| Read-your-writes | You always see your own writes | profile edits, posting |",
+            "| Monotonic reads | A read never returns an older value than a previous read | timelines |",
+            "| Eventual | Once writes stop, all copies converge | like counts, view counts, feeds |",
+            "",
+            "- **CAP**: during a network partition (P), a system must choose **C** (refuse or wait rather than return wrong data) or **A** (answer anyway, possibly stale). Without a partition there is no such choice to make.",
+            "- **PACELC**: if there is a **P**artition, choose **A** or **C**; **E**lse, in normal operation, choose **L**atency or **C**onsistency. Dynamo and Cassandra are PA/EL by default; consensus-based systems such as etcd are PC/EC."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- CAP hay bị hiểu sai: C trong CAP là linearizability, A là mọi node không lỗi đều phải trả lời. Phần lớn DB thật không thoả trọn vẹn cả hai định nghĩa, nên nói “DB X là CP” ít ý nghĩa; hãy nói theo từng thao tác và từng cấu hình (Kleppmann).",
+            "- Consistency chọn theo **từng thao tác**: cùng một hệ thống, trừ tồn kho cần strong (`SELECT … FOR UPDATE` trên primary), hiển thị số tồn chỉ cần eventual.",
+            "- Session guarantees (read-your-writes, monotonic reads) rẻ hơn linearizability nhiều mà đủ cho phần lớn UX: dùng sticky routing hoặc token phiên bản (LSN, version).",
+            "- Đừng nhầm với **C trong ACID** (giữ ràng buộc nghiệp vụ) và **isolation level** (Read Committed, Repeatable Read, Serializable: các transaction đồng thời thấy nhau thế nào trong một DB)."
+          ],
+          "en": [
+            "- CAP is often misread: C in CAP means linearizability, A means every non-failing node must answer. Most real databases fully satisfy neither definition, so “database X is CP” says little; talk per operation and per configuration (Kleppmann).",
+            "- Choose consistency **per operation**: in one system, decrementing stock needs strong consistency (`SELECT … FOR UPDATE` on the primary) while displaying stock only needs eventual.",
+            "- Session guarantees (read-your-writes, monotonic reads) are far cheaper than linearizability and enough for most UX: sticky routing or a version token (LSN, version).",
+            "- Do not confuse this with the **C in ACID** (keeping business invariants) or with **isolation levels** (Read Committed, Repeatable Read, Serializable: how concurrent transactions see each other inside one DB)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Chọn strong khi sai một lần là mất tiền hay vi phạm bất biến (double booking, số dư âm, lock). Chọn eventual khi trễ vài giây chỉ làm UX kém đi một chút (feed, like, analytics).",
+            "- Strong consistency đa region rất đắt (latency mỗi write, chịu lỗi kém khi mất region): thường chỉ giữ cho dữ liệu nhỏ và quan trọng, phần còn lại async.",
+            "- **Câu trả lời mẫu:** “Ledger cần linearizable trong phạm vi một account, nên mọi write của account đi qua primary của shard chứa nó; số dư hiển thị trên app đọc replica, chấp nhận trễ.”"
+          ],
+          "en": [
+            "- Choose strong when a single error loses money or breaks an invariant (double booking, negative balance, locks). Choose eventual when a few seconds of lag only makes UX slightly worse (feeds, likes, analytics).",
+            "- Multi-region strong consistency is expensive (latency on every write, poor tolerance of region loss): usually reserved for small, critical data, with the rest async.",
+            "- **Sample answer:** “The ledger needs linearizability per account, so every write for an account goes through the primary of its shard; the balance shown in the app reads a replica and tolerates lag.”"
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-consensus",
+      "title": { "vi": "Consensus: Raft và leader election", "en": "Consensus: Raft and leader election" },
+      "priority": "important",
+      "requires": ["system-design-consistency-cap"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "The Raft Consensus Algorithm", "url": "https://raft.github.io/" },
+        { "type": "visual", "title": "The Secret Lives of Data: Raft", "url": "https://thesecretlivesofdata.com/raft/" },
+        { "type": "book", "title": "Google SRE Book: Managing Critical State (distributed consensus)", "url": "https://sre.google/sre-book/managing-critical-state/" },
+        { "type": "docs", "title": "etcd: Why etcd", "url": "https://etcd.io/docs/v3.5/learning/why/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Consensus cho nhiều node đồng ý cùng một giá trị (hay cùng một chuỗi log) dù vài node chết hoặc mạng chập chờn. Nó là nền của: bầu leader không split brain, lưu config và metadata (etcd, ZooKeeper, Kafka KRaft), lock có đảm bảo.",
+            "",
+            "Bạn hiếm khi tự cài Raft; bạn **dùng** hệ thống có Raft hay Paxos (etcd, ZooKeeper, Consul, Kafka KRaft, CockroachDB) và phải biết nó đảm bảo gì, khi nào nó ngừng nhận write."
+          ],
+          "en": [
+            "Consensus lets several nodes agree on one value (or one log) even when some nodes die or the network misbehaves. It underpins leader election without split brain, config and metadata stores (etcd, ZooKeeper, Kafka KRaft), and locks with real guarantees.",
+            "",
+            "You rarely implement Raft; you **use** systems built on Raft or Paxos (etcd, ZooKeeper, Consul, Kafka KRaft, CockroachDB) and must know what they guarantee and when they stop accepting writes."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Cluster 2f + 1 node chịu được f node chết: 3 node chịu 1, 5 node chịu 2. 4 node vẫn chỉ chịu 1 (quorum là 3), nên số node thường lẻ.",
+            "- Mỗi write cần quorum ack và fsync: vài ms trong một region. Throughput bị giới hạn bởi leader (một node), nên etcd và ZooKeeper chỉ dành cho **metadata nhỏ**, không cho dữ liệu nghiệp vụ lớn.",
+            "- Bầu lại leader mất cỡ election timeout cộng thời gian phát hiện: bài báo Raft dùng 150–300 ms; etcd mặc định 1 s."
+          ],
+          "en": [
+            "- A cluster of 2f + 1 nodes tolerates f failures: 3 nodes tolerate 1, 5 tolerate 2. 4 nodes still tolerate only 1 (quorum is 3), so clusters are usually odd-sized.",
+            "- Every write needs quorum acks and fsync: a few ms within a region. Throughput is bounded by the leader (one node), so etcd and ZooKeeper are for **small metadata**, not bulk business data.",
+            "- Re-electing a leader takes roughly the election timeout plus detection: the Raft paper uses 150–300 ms; etcd defaults to 1 s."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "Raft: mỗi node là follower, candidate hoặc leader",
+            "follower  ──(hết election timeout, không nghe heartbeat)──► candidate",
+            "candidate ──(được đa số vote trong term mới)────────────────► leader",
+            "leader: nhận write → append vào log → AppendEntries tới follower",
+            "        → đa số đã ghi → commit → apply vào state machine",
+            "```",
+            "- **Term**: số tăng dần; mỗi term có nhiều nhất một leader. Message mang term cũ bị từ chối: đây là cơ chế chặn leader cũ.",
+            "- **Log replication**: một entry được commit khi đa số node đã ghi nó; entry đã commit không bao giờ mất.",
+            "- **Election restriction**: chỉ node có log ít nhất mới bằng đa số mới được vote, nên leader mới luôn có mọi entry đã commit."
+          ],
+          "en": [
+            "```text",
+            "Raft: each node is a follower, a candidate or the leader",
+            "follower  ──(election timeout, no heartbeat heard)──► candidate",
+            "candidate ──(majority of votes in a new term)───────► leader",
+            "leader: accept write → append to log → AppendEntries to followers",
+            "        → stored on a majority → commit → apply to the state machine",
+            "```",
+            "- **Term**: a monotonically increasing number; at most one leader per term. Messages carrying an old term are rejected: this is how an old leader is stopped.",
+            "- **Log replication**: an entry is committed once a majority stores it; committed entries are never lost.",
+            "- **Election restriction**: only a node whose log is at least as up to date as a majority can win votes, so a new leader always holds every committed entry."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Mất quorum** (2 trong 3 node chết, hoặc mạng chia 1–1–1): cluster **ngừng nhận write**. Đúng theo CAP: chọn C. Đặt node ở 3 zone khác nhau để mất một zone vẫn còn quorum.",
+            "- **Leader cũ bị cô lập** vẫn tưởng mình là leader tới khi nghe term mới: đọc từ nó có thể ra dữ liệu cũ. Linearizable read cần ReadIndex, lease read, hoặc đi qua log.",
+            "- **Đổi thành viên** (thêm hay bớt node) phải đi qua consensus (joint consensus hay thêm từng node một), không sửa config bằng tay.",
+            "- **Leader flapping**: disk chậm (fsync) hoặc GC pause dài làm leader lỡ heartbeat, cluster bầu lại liên tục. Theo dõi số lần đổi leader và latency fsync.",
+            "- ZooKeeper dùng ZAB, ý tưởng tương tự (leader, epoch, quorum). Paxos là nền lý thuyết; Raft được thiết kế để dễ hiểu và dễ cài đúng hơn."
+          ],
+          "en": [
+            "- **Lost quorum** (2 of 3 nodes down, or a 1–1–1 split): the cluster **stops accepting writes**. That is CAP choosing C. Place nodes in 3 different zones so losing one zone keeps a quorum.",
+            "- **An isolated old leader** still believes it leads until it hears a newer term: reading from it can return stale data. Linearizable reads need ReadIndex, lease reads, or going through the log.",
+            "- **Membership changes** (adding or removing nodes) must go through consensus (joint consensus or one node at a time), never by editing config by hand.",
+            "- **Leader flapping**: slow disks (fsync) or long GC pauses make the leader miss heartbeats and the cluster re-elects constantly. Monitor leader changes and fsync latency.",
+            "- ZooKeeper uses ZAB, a similar idea (leader, epoch, quorum). Paxos is the theoretical foundation; Raft was designed to be easier to understand and to implement correctly."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Không cần consensus riêng khi một DB có primary và failover managed là đủ, hoặc khi eventual consistency chấp nhận được.",
+            "- Thay vì tự làm leader election: dùng lease trong etcd, ZooKeeper, Kubernetes Lease, hoặc lock trong DB (`pg_advisory_lock`, row lock) nếu chính DB đó là nguồn sự thật.",
+            "- Cluster 5 hay 7 node chịu lỗi nhiều hơn nhưng write chậm hơn (quorum lớn hơn) và tốn hơn."
+          ],
+          "en": [
+            "- No separate consensus is needed when a DB with a managed primary and failover is enough, or when eventual consistency is acceptable.",
+            "- Instead of building leader election: use a lease in etcd, ZooKeeper, a Kubernetes Lease, or a DB lock (`pg_advisory_lock`, a row lock) if that DB is the source of truth anyway.",
+            "- 5- or 7-node clusters tolerate more failures but write more slowly (larger quorum) and cost more."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-object-storage-cdn",
+      "title": { "vi": "Object storage và CDN", "en": "Object storage and CDNs" },
+      "priority": "important",
+      "requires": ["system-design-caching"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Amazon S3: Optimizing performance (design patterns)", "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html" },
+        { "type": "docs", "title": "Azure Architecture Center: Valet Key pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/valet-key" },
+        { "type": "docs", "title": "MDN: HTTP caching", "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching" },
+        { "type": "docs", "title": "MinIO documentation", "url": "https://docs.min.io/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Object storage** (S3, GCS, MinIO) lưu blob (ảnh, video, file, backup, log) theo key trong bucket, qua HTTP API. Rẻ, gần như vô hạn, durability rất cao. Nhưng không phải filesystem: không sửa một phần object, rename không rẻ, mỗi request hàng chục ms.",
+            "",
+            "**CDN** (CloudFront, Cloudflare, Akamai) cache nội dung ở edge gần user: giảm latency, giảm egress từ origin, hấp thụ spike và một phần DDoS."
+          ],
+          "en": [
+            "**Object storage** (S3, GCS, MinIO) stores blobs (images, video, files, backups, logs) by key in buckets, over an HTTP API. Cheap, practically unlimited, extremely durable. But it is not a filesystem: no partial updates, renames are not cheap, each request takes tens of ms.",
+            "",
+            "A **CDN** (CloudFront, Cloudflare, Akamai) caches content at edges near users: lower latency, less origin egress, absorbs spikes and some DDoS."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- S3 được thiết kế cho 11 số 9 (99.999999999%) durability. Throughput: ít nhất 3 500 PUT/COPY/POST/DELETE và 5 500 GET/HEAD mỗi giây trên mỗi prefix; cần nhiều hơn thì rải key qua nhiều prefix.",
+            "- Multipart upload: mỗi part 5 MiB–5 GiB, tối đa 10 000 part; upload song song và gửi lại từng part khi lỗi.",
+            "- CDN cho static asset thường đạt hit ratio trên 90%; mỗi % miss là egress và tải origin."
+          ],
+          "en": [
+            "- S3 is designed for 11 nines (99.999999999%) of durability. Throughput: at least 3,500 PUT/COPY/POST/DELETE and 5,500 GET/HEAD per second per prefix; spread keys over more prefixes for more.",
+            "- Multipart upload: parts of 5 MiB–5 GiB, at most 10,000 parts; upload in parallel and retry single parts on failure.",
+            "- A CDN for static assets usually exceeds a 90% hit ratio; every % of misses is egress and origin load."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "upload:   client ── POST /uploads ──► API (kiểm tra quyền, tạo presigned PUT URL)",
+            "          client ── PUT (presigned, multipart) ──► S3 / MinIO   (byte không qua API)",
+            "          bucket ── event ──► queue ──► worker (scan virus, thumbnail, metadata)",
+            "download: client ──► CDN edge ──(miss)──► origin: bucket private, chỉ CDN đọc được",
+            "```",
+            "- Metadata (owner, tên, kích thước, quyền, trạng thái) nằm trong DB; blob nằm trong object storage với key không đoán được (UUID, hash nội dung).",
+            "- **Presigned URL** (Valet Key pattern): API ký một URL ngắn hạn cho đúng một thao tác trên đúng một key.",
+            "- CDN: asset có hash trong tên (`app.3f9a.js`) + `Cache-Control: max-age=31536000, immutable`; nội dung đổi thì đổi tên, không cần purge."
+          ],
+          "en": [
+            "```text",
+            "upload:   client ── POST /uploads ──► API (checks permissions, creates a presigned PUT URL)",
+            "          client ── PUT (presigned, multipart) ──► S3 / MinIO   (bytes never pass the API)",
+            "          bucket ── event ──► queue ──► worker (virus scan, thumbnails, metadata)",
+            "download: client ──► CDN edge ──(miss)──► origin: private bucket readable only by the CDN",
+            "```",
+            "- Metadata (owner, name, size, permissions, status) lives in a DB; the blob lives in object storage under an unguessable key (UUID, content hash).",
+            "- **Presigned URL** (Valet Key pattern): the API signs a short-lived URL for one operation on one key.",
+            "- CDN: assets with a hash in the name (`app.3f9a.js`) + `Cache-Control: max-age=31536000, immutable`; when content changes the name changes, no purge needed."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Upload dở**: multipart chưa complete vẫn tính tiền lưu trữ; đặt lifecycle rule huỷ sau N ngày. DB ghi `PENDING` trước, chuyển `READY` khi nhận event hoàn tất; job dọn bản ghi treo.",
+            "- **Hai hệ thống, không có transaction chung**: S3 có strong read-after-write cho PUT và DELETE, MinIO cũng vậy, nhưng DB và bucket vẫn có thể lệch nhau. Xử lý thứ tự (blob trước, metadata sau) và dọn object mồ côi.",
+            "- **CDN cache nhầm nội dung riêng tư**: response cá nhân phải `Cache-Control: private` (hoặc cache key gồm user). Purge mất giây tới phút, đừng dựa vào purge cho dữ liệu nhạy cảm.",
+            "- **Thundering herd vào origin** khi nhiều edge cùng miss: bật request collapsing hoặc origin shield (một tầng cache giữa)."
+          ],
+          "en": [
+            "- **Abandoned uploads**: incomplete multipart uploads still incur storage cost; add a lifecycle rule to abort them after N days. Record `PENDING` in the DB first, flip to `READY` on the completion event; a job cleans up stuck rows.",
+            "- **Two systems, no shared transaction**: S3 has strong read-after-write for PUT and DELETE, as does MinIO, yet the DB and the bucket can still disagree. Order the steps (blob first, metadata second) and clean up orphaned objects.",
+            "- **The CDN caching private content**: personalised responses must be `Cache-Control: private` (or the cache key must include the user). Purges take seconds to minutes; never rely on them for sensitive data.",
+            "- **Thundering herd on the origin** when many edges miss at once: enable request collapsing or an origin shield (a middle cache tier)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Không dùng object storage cho dữ liệu cần query, sửa từng phần, hoặc latency vài ms: dùng DB hoặc block storage.",
+            "- Hàng tỷ file rất nhỏ (vài KB): chi phí theo request và overhead lớn; gom lại (pack) hoặc để trong DB.",
+            "- CDN không giúp nội dung cá nhân hoá hay đổi liên tục; khi đó cache ở tầng ứng dụng.",
+            "- Tự host MinIO: kiểm soát dữ liệu, không phí egress của cloud; đổi lại tự lo erasure coding, disk hỏng, nâng cấp."
+          ],
+          "en": [
+            "- Do not use object storage for data you query, update in place, or need in a few ms: use a DB or block storage.",
+            "- Billions of tiny files (a few KB): per-request cost and overhead dominate; pack them or keep them in a DB.",
+            "- A CDN does not help personalised or constantly changing content; cache at the application layer instead.",
+            "- Self-hosting MinIO: control over data, no cloud egress fees; in exchange you own erasure coding, failed disks and upgrades."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-search-index",
+      "title": { "vi": "Search index: inverted index và Elasticsearch", "en": "Search indexes: inverted index and Elasticsearch" },
+      "priority": "optional",
+      "requires": ["system-design-sharding"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Elastic: Elasticsearch index fundamentals", "url": "https://www.elastic.co/docs/manage-data/data-store/index-basics" },
+        { "type": "docs", "title": "Elastic: Near real-time search (segments and refresh)", "url": "https://www.elastic.co/docs/manage-data/data-store/near-real-time-search" },
+        { "type": "docs", "title": "Elastic: Size your Elasticsearch shards", "url": "https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards" },
+        { "type": "docs", "title": "PostgreSQL: Full Text Search, introduction", "url": "https://www.postgresql.org/docs/current/textsearch-intro.html" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "Khi cần tìm theo **nội dung** (full-text, gõ sai vẫn ra, nhiều bộ lọc, xếp theo độ liên quan) mà B-tree index của DB không làm hiệu quả (`LIKE '%từ%'` phải quét toàn bảng), dùng search engine như Elasticsearch / OpenSearch (trên Lucene).",
+            "",
+            "Search index là **bản sao dẫn xuất** từ nguồn sự thật (DB), không phải nơi lưu chính."
+          ],
+          "en": [
+            "When you search by **content** (full text, typo tolerance, many filters, relevance ranking) and the DB's B-tree indexes cannot do it efficiently (`LIKE '%word%'` scans the whole table), use a search engine such as Elasticsearch / OpenSearch (built on Lucene).",
+            "",
+            "A search index is a **derived copy** of the source of truth (the DB), not the primary store."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Kích thước index phụ thuộc mapping (field nào được index, có lưu `_source` không): đo trên mẫu dữ liệu thật rồi nhân số replica.",
+            "- Elastic khuyến nghị mỗi shard cỡ 10–50 GB; quá nhiều shard nhỏ tốn heap và làm chậm cluster.",
+            "- Near real-time: document mới tìm thấy được sau một lần refresh, mặc định 1 s."
+          ],
+          "en": [
+            "- Index size depends on the mapping (which fields are indexed, whether `_source` is stored): measure on a real data sample, then multiply by replicas.",
+            "- Elastic recommends shards of roughly 10–50 GB; many tiny shards waste heap and slow the cluster.",
+            "- Near real-time: a new document becomes searchable after a refresh, every 1 s by default."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "term       → posting list (doc id, vị trí)",
+            "\"kafka\"    → [3, 8, 42]",
+            "\"outbox\"   → [8, 19]",
+            "query \"kafka outbox\" → giao hai list → doc 8, xếp hạng bằng BM25",
+            "```",
+            "- **Inverted index**: term → danh sách document chứa nó. Analyzer biến văn bản thành term: tokenize, lowercase, bỏ dấu, stemming, n-gram.",
+            "- Lucene ghi index thành các **segment** bất biến; refresh mở segment mới để tìm được; merge gộp segment nhỏ ở nền.",
+            "- Đồng bộ từ DB: dual write (dễ lệch, tránh), hoặc **CDC / Outbox → Kafka → indexer** (có thứ tự theo key, retry được, dựng lại được bằng replay)."
+          ],
+          "en": [
+            "```text",
+            "term       → posting list (doc id, positions)",
+            "\"kafka\"    → [3, 8, 42]",
+            "\"outbox\"   → [8, 19]",
+            "query \"kafka outbox\" → intersect both lists → doc 8, ranked by BM25",
+            "```",
+            "- **Inverted index**: term → list of documents containing it. An analyzer turns text into terms: tokenize, lowercase, strip accents, stemming, n-grams.",
+            "- Lucene writes the index as immutable **segments**; a refresh opens new segments for search; merges combine small segments in the background.",
+            "- Syncing from the DB: dual writes (drift easily, avoid), or **CDC / Outbox → Kafka → indexer** (ordered per key, retryable, rebuildable by replay)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Index lệch với DB** (message mất, indexer lỗi): lưu version trong document để bỏ update cũ hơn, job đối chiếu định kỳ, và dựng lại được toàn bộ (index mới chạy song song, đổi alias khi xong).",
+            "- **Deep pagination** (`from` lớn) tốn bộ nhớ trên mọi shard: dùng `search_after`.",
+            "- **Mapping explosion**: field động không kiểm soát (log JSON tuỳ ý) làm cluster chậm; khai báo mapping tường minh.",
+            "- **Master node**: chạy master riêng, số lẻ, để bầu master theo quorum; data node bận không được kéo theo master."
+          ],
+          "en": [
+            "- **Index drifting from the DB** (lost messages, indexer bugs): store a version in each document to drop older updates, run periodic reconciliation, and be able to rebuild everything (a new index built alongside, then swap the alias).",
+            "- **Deep pagination** (large `from`) costs memory on every shard: use `search_after`.",
+            "- **Mapping explosion**: uncontrolled dynamic fields (arbitrary JSON logs) slow the cluster; declare explicit mappings.",
+            "- **Master nodes**: run dedicated masters, an odd number, so the master is elected by quorum; busy data nodes must not drag the master down."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Dữ liệu nhỏ, query đơn giản: full-text search của Postgres (`tsvector`, GIN) hoặc `pg_trgm` là đủ, không thêm hệ thống.",
+            "- Search engine không thay được DB chính: không transaction, gần real-time, có thể mất document khi lỗi; nguồn sự thật luôn ở DB.",
+            "- Log và observability (ELK) là use case khác: write cực nhiều, index theo ngày, xoá theo ILM. Đừng dùng chung cluster với search nghiệp vụ."
+          ],
+          "en": [
+            "- Small data, simple queries: Postgres full-text search (`tsvector`, GIN) or `pg_trgm` is enough, with no extra system.",
+            "- A search engine cannot replace the primary DB: no transactions, near real-time, documents can be lost on failure; the source of truth stays in the DB.",
+            "- Logs and observability (ELK) are a different use case: very heavy writes, daily indices, deletion by ILM. Do not share a cluster with business search."
+          ]
+        }
+      }
+    }
+  ]
+}

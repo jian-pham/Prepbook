@@ -1,0 +1,608 @@
+{
+  "id": "behavioral-people-stories",
+  "name": { "vi": "Giai đoạn 3 · Story về con người", "en": "Phase 3 · People stories" },
+  "items": [
+    {
+      "id": "behavioral-disagreement",
+      "title": { "vi": "Bất đồng với lead hoặc đồng nghiệp", "en": "Disagreeing with a lead or a peer" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "resources": [
+        { "type": "docs", "title": "Amazon Leadership Principles (Have Backbone; Disagree and Commit)", "url": "https://www.amazon.jobs/content/en/our-workplace/leadership-principles" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một bất đồng **về công việc**, không phải về tính cách: cách thiết kế, thứ tự ưu tiên, estimate, có nên release hay chưa. Tốt nhất là bất đồng với người có quyền hơn bạn (lead, senior, architect) hoặc ngang cấp.",
+            "- Mỗi bên muốn gì, và vì sao cả hai đều có lý",
+            "- Điều gì bị đe doạ nếu chọn sai",
+            "",
+            "**Mạnh:** “My lead wanted to ship the new payment API by Friday; I believed that without idempotency keys, client retries would create duplicate charges.”",
+            "",
+            "**Yếu:** “My coworker was difficult to work with.”"
+          ],
+          "en": [
+            "A disagreement **about the work**, not about personalities: a design, priorities, an estimate, whether to release. Best if it was with someone more senior (lead, senior engineer, architect) or a peer.",
+            "- What each side wanted, and why both had a point",
+            "- What was at stake if the wrong option won",
+            "",
+            "**Strong:** “My lead wanted to ship the new payment API by Friday; I believed that without idempotency keys, client retries would create duplicate charges.”",
+            "",
+            "**Weak:** “My coworker was difficult to work with.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu của bạn: kết quả tốt cho sản phẩm, không phải thắng cuộc tranh luận",
+            "- Ràng buộc: deadline, quan hệ làm việc, bạn không có quyền quyết định",
+            "",
+            "**Mạnh:** “I didn't want to block the launch; I wanted the risk to be a conscious decision rather than a surprise in production.”",
+            "",
+            "**Yếu:** “I needed to prove I was right.”"
+          ],
+          "en": [
+            "- Your goal: a good outcome for the product, not winning the argument",
+            "- Constraints: the deadline, the working relationship, no authority to decide",
+            "",
+            "**Strong:** “I didn't want to block the launch; I wanted the risk to be a conscious decision rather than a surprise in production.”",
+            "",
+            "**Weak:** “I needed to prove I was right.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Hiểu lý do của bên kia trước: hỏi, rồi nhắc lại cho đúng ý họ",
+            "2. Đưa dữ liệu thay vì ý kiến: số liệu, prototype, test, một ví dụ lỗi cụ thể",
+            "3. Đề xuất phương án ở giữa nếu có, ví dụ ship đúng hạn với phạm vi nhỏ hơn",
+            "4. Nói chuyện riêng trước, không tranh luận trước cả team",
+            "5. Khi đã quyết, **disagree and commit**: làm hết sức theo quyết định chung, kể cả khi không phải ý bạn",
+            "",
+            "Câu dùng được: “Help me understand what worries you about…”, “Here's the data I'm looking at…”, “Could we try X for one sprint and measure it?”",
+            "",
+            "**Mạnh:** “I wrote a short test that showed a duplicate charge on retry, then proposed shipping on time with idempotency only on the payment endpoint.”",
+            "",
+            "**Yếu:** “I told him he was wrong, and eventually he agreed.”"
+          ],
+          "en": [
+            "1. Understand the other side first: ask, then restate their view accurately",
+            "2. Bring data, not opinions: numbers, a prototype, a test, one concrete failure",
+            "3. Offer a middle path if there is one, for example ship on time with a smaller scope",
+            "4. Talk one to one first, do not argue in front of the whole team",
+            "5. Once decided, **disagree and commit**: give the decision your full effort, even if it was not yours",
+            "",
+            "Useful phrases: “Help me understand what worries you about…”, “Here's the data I'm looking at…”, “Could we try X for one sprint and measure it?”",
+            "",
+            "**Strong:** “I wrote a short test that showed a duplicate charge on retry, then proposed shipping on time with idempotency only on the payment endpoint.”",
+            "",
+            "**Weak:** “I told him he was wrong, and eventually he agreed.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Quyết định cuối cùng và kết quả của nó, kể cả khi không theo ý bạn",
+            "- Quan hệ sau đó: tốt hơn, hay ít nhất vẫn làm việc tốt",
+            "- Learning: bạn bất đồng khác đi thế nào từ đó",
+            "",
+            "Một story bạn **sai** hoặc phải nhượng bộ cũng rất tốt: nó cho thấy bạn biết nghe.",
+            "",
+            "**Mạnh:** “We shipped on time; the retry test caught a real duplicate in staging, and my lead asked me to add the same check to two other endpoints.”",
+            "",
+            "**Yếu:** “In the end I was right.”"
+          ],
+          "en": [
+            "- The final decision and how it turned out, even if it was not your option",
+            "- The relationship afterwards: better, or at least still working well",
+            "- Learning: how you disagree differently since",
+            "",
+            "A story where you were **wrong** or had to give way is also very good: it shows you listen.",
+            "",
+            "**Strong:** “We shipped on time; the retry test caught a real duplicate in staging, and my lead asked me to add the same check to two other endpoints.”",
+            "",
+            "**Weak:** “In the end I was right.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you disagreed with your manager or lead.",
+            "- Tell me about a conflict with a coworker. How did you resolve it?",
+            "- Tell me about a time you pushed back on a decision.",
+            "- Tell me about a time you were wrong.",
+            "",
+            "Follow-up hay gặp:",
+            "- What if they still hadn't agreed?",
+            "- How did you feel about the final decision?",
+            "- What would you do if your manager made a call you thought was unsafe?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you disagreed with your manager or lead.",
+            "- Tell me about a conflict with a coworker. How did you resolve it?",
+            "- Tell me about a time you pushed back on a decision.",
+            "- Tell me about a time you were wrong.",
+            "",
+            "Likely follow-ups:",
+            "- What if they still hadn't agreed?",
+            "- How did you feel about the final decision?",
+            "- What would you do if your manager made a call you thought was unsafe?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-influence",
+      "title": { "vi": "Thuyết phục khi không có quyền", "en": "Influencing without authority" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "resources": [
+        { "type": "article", "title": "StaffEng: Staying aligned with authority", "url": "https://staffeng.com/guides/staying-aligned-with-authority" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Bạn muốn một thay đổi mà bạn không có quyền ra lệnh: team khác đổi API, cả team theo một convention mới, product cho thời gian trả tech debt, DevOps đổi cấu hình pipeline.",
+            "- Thay đổi là gì và vì sao nó quan trọng",
+            "- Ai cần đồng ý, và vì sao ban đầu họ không muốn: bận, sợ rủi ro, không thấy lợi",
+            "",
+            "**Mạnh:** “I wanted every service to propagate trace IDs, but each team owned its own service and had its own roadmap.”",
+            "",
+            "**Yếu:** “I had a good idea.”"
+          ],
+          "en": [
+            "You wanted a change you could not order: another team changing an API, the whole team adopting a convention, product giving time for tech debt, DevOps changing a pipeline.",
+            "- What the change was and why it mattered",
+            "- Who had to agree, and why they did not want to at first: busy, worried about risk, no visible benefit",
+            "",
+            "**Strong:** “I wanted every service to propagate trace IDs, but each team owned its own service and had its own roadmap.”",
+            "",
+            "**Weak:** “I had a good idea.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu đo được: bao nhiêu team hay service áp dụng, trong bao lâu",
+            "- Ràng buộc: không ai báo cáo cho bạn, mỗi bên có ưu tiên riêng",
+            "",
+            "**Mạnh:** “My aim was to get the services on the checkout path instrumented within a quarter, without asking any team to drop planned work.”",
+            "",
+            "**Yếu:** “I wanted everyone to use it.”"
+          ],
+          "en": [
+            "- A measurable goal: how many teams or services, within what time",
+            "- Constraints: nobody reports to you, everyone has their own priorities",
+            "",
+            "**Strong:** “My aim was to get the services on the checkout path instrumented within a quarter, without asking any team to drop planned work.”",
+            "",
+            "**Weak:** “I wanted everyone to use it.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Các cách thuyết phục interviewer muốn nghe:",
+            "1. Nói theo lợi ích của **họ**, không phải của bạn: ít bị gọi đêm hơn, debug nhanh hơn",
+            "2. Bằng chứng: số liệu, một incident có thật, một prototype chạy được",
+            "3. Làm cho việc chấp nhận thật dễ: thư viện, template, PR mẫu, bạn tự làm phần đầu",
+            "4. Tìm người ủng hộ sớm (một team, một lead), rồi dùng kết quả của họ để thuyết phục người tiếp theo",
+            "5. Viết ra: design doc hay RFC ngắn, để mọi người góp ý và quyết định có chỗ dựa",
+            "",
+            "**Mạnh:** “I opened the PRs for the first two teams myself and showed the before-and-after debugging time at the next engineering meeting.”",
+            "",
+            "**Yếu:** “I sent an email asking everyone to do it.”"
+          ],
+          "en": [
+            "The persuasion moves interviewers want to hear:",
+            "1. Frame it in **their** interest, not yours: fewer night pages, faster debugging",
+            "2. Evidence: numbers, a real incident, a working prototype",
+            "3. Make adopting it easy: a library, a template, a sample PR, doing the first one yourself",
+            "4. Find an early ally (one team, one lead), then use their results to convince the next",
+            "5. Write it down: a short design doc or RFC, so people can comment and the decision has a record",
+            "",
+            "**Strong:** “I opened the PRs for the first two teams myself and showed the before-and-after debugging time at the next engineering meeting.”",
+            "",
+            "**Weak:** “I sent an email asking everyone to do it.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Mức độ áp dụng: bao nhiêu team, sau bao lâu",
+            "- Tác động: thời gian debug, số incident, tốc độ release",
+            "- Phần không thành và vì sao",
+            "",
+            "**Mạnh:** “Within a quarter, N of M services adopted it, and finding the failing service during an incident went from hours to minutes.”",
+            "",
+            "**Yếu:** “People liked the idea.”"
+          ],
+          "en": [
+            "- Adoption: how many teams, after how long",
+            "- Impact: debugging time, incidents, release speed",
+            "- What did not work, and why",
+            "",
+            "**Strong:** “Within a quarter, N of M services adopted it, and finding the failing service during an incident went from hours to minutes.”",
+            "",
+            "**Weak:** “People liked the idea.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you influenced a decision without formal authority.",
+            "- Tell me about a time you convinced your team to adopt a new tool or practice.",
+            "- Tell me about a time you needed buy-in from another team.",
+            "- How do you drive a change across teams?",
+            "",
+            "Follow-up hay gặp:",
+            "- Who resisted the most, and how did you handle them?",
+            "- What did you do about the teams that never adopted it?",
+            "- How did you know it was worth their time?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you influenced a decision without formal authority.",
+            "- Tell me about a time you convinced your team to adopt a new tool or practice.",
+            "- Tell me about a time you needed buy-in from another team.",
+            "- How do you drive a change across teams?",
+            "",
+            "Likely follow-ups:",
+            "- Who resisted the most, and how did you handle them?",
+            "- What did you do about the teams that never adopted it?",
+            "- How did you know it was worth their time?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-mentoring",
+      "title": { "vi": "Mentoring, giúp đồng nghiệp tiến bộ", "en": "Mentoring and helping a teammate" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một người cụ thể bạn đã giúp tiến bộ: junior mới vào, đồng nghiệp chuyển mảng, intern. Hoặc một lần bạn nâng cả team: hướng dẫn code review, buổi chia sẻ, tài liệu onboarding.",
+            "- Họ gặp khó ở đâu, và điều đó ảnh hưởng tới team thế nào",
+            "",
+            "**Mạnh:** “A new teammate's PRs kept bouncing back for weeks, and he had started avoiding the riskier tickets.”",
+            "",
+            "**Yếu:** “I like helping people.”"
+          ],
+          "en": [
+            "One specific person you helped grow: a new junior, a colleague switching areas, an intern. Or a time you raised the whole team: code review guidelines, knowledge-sharing sessions, onboarding docs.",
+            "- Where they struggled, and how that affected the team",
+            "",
+            "**Strong:** “A new teammate's PRs kept bouncing back for weeks, and he had started avoiding the riskier tickets.”",
+            "",
+            "**Weak:** “I like helping people.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu: họ tự làm được, không phải bạn làm thay",
+            "- Vai trò của bạn: được giao làm mentor, hay tự nhận",
+            "- Ràng buộc: bạn vẫn có việc và deadline của mình",
+            "",
+            "**Mạnh:** “I wanted him to own a feature on his own within two months.”",
+            "",
+            "**Yếu:** “I had to help him.”"
+          ],
+          "en": [
+            "- Goal: they can do it themselves, not you doing it for them",
+            "- Your role: assigned as mentor, or you stepped in",
+            "- Constraint: you still had your own work and deadlines",
+            "",
+            "**Strong:** “I wanted him to own a feature on his own within two months.”",
+            "",
+            "**Weak:** “I had to help him.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Tìm đúng chỗ hổng: hỏi, đọc PR của họ, pair programming",
+            "2. Kế hoạch nhỏ: việc tăng dần độ khó, buổi 1-1 đều đặn",
+            "3. Dạy cách nghĩ, không chỉ đáp án: hỏi “what would you check first?” trước khi gợi ý",
+            "4. Feedback cụ thể và kịp thời; khen trước mọi người, góp ý riêng",
+            "5. Trao dần ownership: cho họ dẫn một tính năng, bạn chỉ review",
+            "",
+            "**Mạnh:** “Instead of rewriting his PR, I paired with him on the first one, then asked him to turn what we checked into a checklist and apply it himself.”",
+            "",
+            "**Yếu:** “I answered all his questions.”"
+          ],
+          "en": [
+            "1. Find the real gap: ask, read their PRs, pair program",
+            "2. A small plan: tasks of growing difficulty, regular one-to-ones",
+            "3. Teach how to think, not just answers: ask “what would you check first?” before hinting",
+            "4. Specific, timely feedback; praise in public, correct in private",
+            "5. Hand over ownership step by step: they lead a feature, you only review",
+            "",
+            "**Strong:** “Instead of rewriting his PR, I paired with him on the first one, then asked him to turn what we checked into a checklist and apply it himself.”",
+            "",
+            "**Weak:** “I answered all his questions.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Thay đổi của người đó: tự làm tính năng gì, số vòng review giảm, được giao việc lớn hơn",
+            "- Tác động lên team: bớt phụ thuộc vào bạn, tài liệu người sau dùng lại",
+            "- Learning: bạn mentor khác đi thế nào",
+            "",
+            "**Mạnh:** “Two months later he owned a feature end to end, and his checklist became part of our onboarding.”",
+            "",
+            "**Yếu:** “He improved a lot.”"
+          ],
+          "en": [
+            "- How the person changed: which feature they shipped alone, fewer review rounds, bigger assignments",
+            "- Effect on the team: less dependence on you, docs that later joiners reuse",
+            "- Learning: how you mentor differently now",
+            "",
+            "**Strong:** “Two months later he owned a feature end to end, and his checklist became part of our onboarding.”",
+            "",
+            "**Weak:** “He improved a lot.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you mentored someone.",
+            "- How have you helped your teammates grow?",
+            "- Tell me about a time you helped a struggling teammate.",
+            "- How do you give feedback in code reviews?",
+            "",
+            "Follow-up hay gặp:",
+            "- How did you balance mentoring with your own deadlines?",
+            "- What did you do when your advice didn't land?",
+            "- How did you know it worked?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you mentored someone.",
+            "- How have you helped your teammates grow?",
+            "- Tell me about a time you helped a struggling teammate.",
+            "- How do you give feedback in code reviews?",
+            "",
+            "Likely follow-ups:",
+            "- How did you balance mentoring with your own deadlines?",
+            "- What did you do when your advice didn't land?",
+            "- How did you know it worked?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-failure",
+      "title": { "vi": "Thất bại, sai lầm và điều thay đổi sau đó", "en": "A failure or mistake, and what changed" },
+      "priority": "must",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "resources": [
+        { "type": "article", "title": "Atlassian: How to run a blameless postmortem", "url": "https://www.atlassian.com/incident-management/postmortem/blameless" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một sai lầm **thật của bạn**, có hậu quả thật, nhưng không phải chuyện về đạo đức hay làm lộ dữ liệu. Ví dụ: migration làm chậm production, estimate sai làm trễ release, deploy thiếu config, bỏ sót một edge case.",
+            "- Chuyện gì xảy ra và ai bị ảnh hưởng",
+            "- Đừng chọn failure giả (“I work too hard”, “I'm a perfectionist”): interviewer nhận ra ngay",
+            "",
+            "**Mạnh:** “I ran a schema migration during business hours that locked a large table, and checkout failed for several minutes.”",
+            "",
+            "**Yếu:** “My biggest failure is that I care too much about quality.”"
+          ],
+          "en": [
+            "A **real mistake of yours** with real consequences, but not one about ethics or leaking data. Examples: a migration that slowed production, a wrong estimate that delayed a release, a deploy missing a config, a missed edge case.",
+            "- What happened and who was affected",
+            "- Do not pick a fake failure (“I work too hard”, “I'm a perfectionist”): interviewers see through it at once",
+            "",
+            "**Strong:** “I ran a schema migration during business hours that locked a large table, and checkout failed for several minutes.”",
+            "",
+            "**Weak:** “My biggest failure is that I care too much about quality.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Nói rõ phần lỗi của bạn, không đẩy cho team hay process",
+            "- Việc của bạn khi phát hiện: báo, sửa, giảm thiệt hại",
+            "",
+            "**Mạnh:** “It was my change and my call to run it then, so it was on me to fix it and explain it.”",
+            "",
+            "**Yếu:** “Nobody told me it was risky.”"
+          ],
+          "en": [
+            "- State your part of the mistake clearly, do not push it onto the team or the process",
+            "- Your job once you noticed: report, fix, limit the damage",
+            "",
+            "**Strong:** “It was my change and my call to run it then, so it was on me to fix it and explain it.”",
+            "",
+            "**Weak:** “Nobody told me it was risky.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Phản ứng ngay: bạn báo ai, xử lý thế nào, trong bao lâu",
+            "2. Nhận trách nhiệm rõ ràng: “That was my mistake: I didn't check how that ALTER would lock the table.”",
+            "3. Phân tích vì sao lỗi lọt qua, theo tinh thần blameless: process nào thiếu",
+            "4. Thay đổi cụ thể để không lặp lại, cho bạn và cho team: checklist, review, công cụ, test",
+            "",
+            "**Mạnh:** “I rolled it back, posted updates in the incident channel, and wrote the postmortem myself.”",
+            "",
+            "**Yếu:** “The DBA should have warned me.”"
+          ],
+          "en": [
+            "1. Immediate response: who you told, how you fixed it, how fast",
+            "2. Own it plainly: “That was my mistake: I didn't check how that ALTER would lock the table.”",
+            "3. Analyse why it got through, blamelessly: which part of the process was missing",
+            "4. A concrete change so it does not recur, for you and the team: checklist, review, tooling, tests",
+            "",
+            "**Strong:** “I rolled it back, posted updates in the incident channel, and wrote the postmortem myself.”",
+            "",
+            "**Weak:** “The DBA should have warned me.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "Phần quan trọng nhất của story failure là **điều đã thay đổi**:",
+            "- Thay đổi về process hay công cụ, và nó đã chặn được lỗi gì sau đó",
+            "- Thói quen mới của bạn",
+            "- Chia thời gian: kể lỗi ngắn, kể phần sửa và học dài",
+            "",
+            "**Mạnh:** “Since then I test every migration's locking on a production-size copy, and we adopted an online migration tool; we haven't had a migration outage since.”",
+            "",
+            "**Yếu:** “I learned to be more careful.”"
+          ],
+          "en": [
+            "The most important part of a failure story is **what changed**:",
+            "- The process or tooling change, and what it has caught since",
+            "- Your new habit",
+            "- Time split: tell the mistake briefly, the fix and the learning at length",
+            "",
+            "**Strong:** “Since then I test every migration's locking on a production-size copy, and we adopted an online migration tool; we haven't had a migration outage since.”",
+            "",
+            "**Weak:** “I learned to be more careful.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you failed.",
+            "- Tell me about a mistake you made and how you handled it.",
+            "- Tell me about a time you received critical feedback.",
+            "- Tell me about a project that didn't go as planned.",
+            "- What is your biggest weakness? (kể một điểm yếu thật mà bạn đang sửa, cùng tinh thần)",
+            "",
+            "Follow-up hay gặp:",
+            "- What would you do differently?",
+            "- How did your manager react?",
+            "- How do you know you've actually changed?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you failed.",
+            "- Tell me about a mistake you made and how you handled it.",
+            "- Tell me about a time you received critical feedback.",
+            "- Tell me about a project that didn't go as planned.",
+            "- What is your biggest weakness? (a real weakness you are working on, in the same spirit)",
+            "",
+            "Likely follow-ups:",
+            "- What would you do differently?",
+            "- How did your manager react?",
+            "- How do you know you've actually changed?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-cross-team",
+      "title": { "vi": "Phối hợp với team khác: DevOps, QA, product", "en": "Cross-team work: DevOps, QA, product" },
+      "priority": "important",
+      "requires": ["behavioral-story-bank"],
+      "minutes": 45,
+      "notes": {
+        "situation": {
+          "vi": [
+            "Một việc bạn không làm xong một mình: release cần DevOps đổi pipeline hay cấu hình Kubernetes, QA cần môi trường và dữ liệu test, product cần đổi yêu cầu, team khác cần đổi API.",
+            "- Các bên, mục tiêu của từng bên, và chỗ các bên lệch nhau",
+            "",
+            "**Mạnh:** “Our new service needed its own deployment pipeline and secrets, and the platform team had a two-week queue.”",
+            "",
+            "**Yếu:** “I worked with many teams.”"
+          ],
+          "en": [
+            "Work you could not finish alone: a release that needed DevOps to change a pipeline or Kubernetes config, QA needing test environments and data, product needing to change requirements, another team changing an API.",
+            "- The parties, what each wanted, and where they did not line up",
+            "",
+            "**Strong:** “Our new service needed its own deployment pipeline and secrets, and the platform team had a two-week queue.”",
+            "",
+            "**Weak:** “I worked with many teams.”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu chung và phần của bạn",
+            "- Ràng buộc: ưu tiên khác nhau, ngôn ngữ khác nhau (product nói về user, DevOps nói về hạ tầng), deadline",
+            "",
+            "**Mạnh:** “I owned getting the service live by the launch date, which meant getting time from a team that didn't report to my manager.”",
+            "",
+            "**Yếu:** “I needed DevOps to do their job.”"
+          ],
+          "en": [
+            "- The shared goal and your part of it",
+            "- Constraints: different priorities, different vocabularies (product talks about users, DevOps about infrastructure), a deadline",
+            "",
+            "**Strong:** “I owned getting the service live by the launch date, which meant getting time from a team that didn't report to my manager.”",
+            "",
+            "**Weak:** “I needed DevOps to do their job.”"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Hiểu ràng buộc của bên kia trước khi yêu cầu",
+            "2. Làm phần việc của mình thật dễ cho họ: chuẩn bị sẵn manifest, config, test plan, tài liệu",
+            "3. Thống nhất rõ ai làm gì, khi nào; ghi lại và cập nhật đều",
+            "4. Khi bị chặn: báo sớm, đưa phương án, escalate có dữ liệu và lịch sự",
+            "",
+            "**Mạnh:** “I drafted the Helm chart and pipeline config following their template, so their review took an hour instead of a week.”",
+            "",
+            "**Yếu:** “I created a ticket for DevOps and waited.”"
+          ],
+          "en": [
+            "1. Understand the other team's constraints before asking",
+            "2. Make your request easy to say yes to: manifests, config, a test plan, docs prepared in advance",
+            "3. Agree clearly who does what by when; write it down and update regularly",
+            "4. When blocked: say so early, bring options, escalate with data and courtesy",
+            "",
+            "**Strong:** “I drafted the Helm chart and pipeline config following their template, so their review took an hour instead of a week.”",
+            "",
+            "**Weak:** “I created a ticket for DevOps and waited.”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "- Kết quả của việc chung: release đúng hạn, ít lỗi lọt qua QA",
+            "- Quan hệ và cách làm lâu dài: template, checklist, kênh liên lạc các team sau dùng lại",
+            "- Learning: bạn bắt đầu một việc liên team thế nào từ đó",
+            "",
+            "**Mạnh:** “We launched on schedule, and the template I wrote became the default for the next N services.”",
+            "",
+            "**Yếu:** “Everyone was happy with the release.”"
+          ],
+          "en": [
+            "- The outcome of the shared work: on-time release, fewer bugs slipping past QA",
+            "- The lasting relationship and practice: templates, checklists, channels later teams reused",
+            "- Learning: how you start cross-team work since",
+            "",
+            "**Strong:** “We launched on schedule, and the template I wrote became the default for the next N services.”",
+            "",
+            "**Weak:** “Everyone was happy with the release.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi story này trả lời:",
+            "- Tell me about a time you worked with another team to deliver something.",
+            "- Tell me about a time a dependency on another team was blocking you.",
+            "- How do you work with QA, product or DevOps?",
+            "- Tell me about a time you explained a technical issue to a non-technical person.",
+            "",
+            "Follow-up hay gặp:",
+            "- What did you do when they missed their date?",
+            "- How did you handle conflicting priorities between teams?",
+            "- How did you keep everyone informed?"
+          ],
+          "en": [
+            "Questions this story answers:",
+            "- Tell me about a time you worked with another team to deliver something.",
+            "- Tell me about a time a dependency on another team was blocking you.",
+            "- How do you work with QA, product or DevOps?",
+            "- Tell me about a time you explained a technical issue to a non-technical person.",
+            "",
+            "Likely follow-ups:",
+            "- What did you do when they missed their date?",
+            "- How did you handle conflicting priorities between teams?",
+            "- How did you keep everyone informed?"
+          ]
+        }
+      }
+    }
+  ]
+}

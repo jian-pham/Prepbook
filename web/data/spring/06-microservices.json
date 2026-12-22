@@ -1,0 +1,403 @@
+{
+  "id": "spring-microservices",
+  "name": { "vi": "Giai đoạn 6 · Microservices với Spring Cloud", "en": "Phase 6 · Microservices with Spring Cloud" },
+  "items": [
+    {
+      "id": "spring-http-clients",
+      "title": { "vi": "HTTP client: OpenFeign, RestClient và timeout", "en": "HTTP clients: OpenFeign, RestClient and timeouts" },
+      "priority": "optional",
+      "requires": ["spring-rest-api-design"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "REST Clients (RestClient, HTTP interfaces)", "url": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html" },
+        { "type": "docs", "title": "Spring Cloud OpenFeign", "url": "https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Các lựa chọn: `RestTemplate` (cũ, chỉ bảo trì), `RestClient` (Spring 6.1, API fluent đồng bộ), `WebClient` (reactive), HTTP interface (`@HttpExchange` trên interface, Spring sinh proxy chạy trên `RestClient`/`WebClient`), Spring Cloud OpenFeign (`@FeignClient`).",
+            "- Spring Cloud OpenFeign đã được coi là feature-complete (chỉ còn sửa lỗi); tài liệu của nó khuyên chuyển sang HTTP service client của Spring (`@HttpExchange`).",
+            "- Mọi lời gọi mạng có thể chậm, lỗi, hoặc thành công mà client không biết (timeout xảy ra sau khi server đã xử lý xong)."
+          ],
+          "en": [
+            "- The options: `RestTemplate` (old, maintenance only), `RestClient` (Spring 6.1, a synchronous fluent API), `WebClient` (reactive), HTTP interfaces (`@HttpExchange` on an interface, a Spring-generated proxy over `RestClient`/`WebClient`), Spring Cloud OpenFeign (`@FeignClient`).",
+            "- Spring Cloud OpenFeign is considered feature-complete (bug fixes only); its documentation recommends moving to Spring's HTTP service clients (`@HttpExchange`).",
+            "- Any network call can be slow, fail, or succeed without the client knowing (the timeout fires after the server already did the work)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@HttpExchange(\"/api/customers\")",
+            "interface CustomerClient {",
+            "    @GetExchange(\"/{id}\")",
+            "    CustomerDto get(@PathVariable long id);",
+            "}",
+            "",
+            "@Bean",
+            "CustomerClient customerClient(RestClient.Builder builder) {            // Boot's builder: observation and tracing included",
+            "    var factory = new SimpleClientHttpRequestFactory();",
+            "    factory.setConnectTimeout(Duration.ofSeconds(2));",
+            "    factory.setReadTimeout(Duration.ofSeconds(3));",
+            "    RestClient restClient = builder.baseUrl(\"http://customer-service\").requestFactory(factory).build();",
+            "    return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient)).build()",
+            "            .createClient(CustomerClient.class);",
+            "}",
+            "```",
+            "- Luôn đặt timeout tường minh: connect timeout ngắn (1–2s), read timeout theo SLA của downstream; tổng thời gian (kể cả retry) phải nhỏ hơn timeout của caller phía trên (timeout budget).",
+            "- Feign: `ErrorDecoder` map 4xx/5xx thành exception có nghĩa (404 → not found nghiệp vụ, 503 → lỗi tạm thời, retry được). Spring Cloud OpenFeign mặc định `Retryer.NEVER_RETRY`.",
+            "- Dùng `RestClient.Builder` do Boot cung cấp thay vì `RestClient.create()` để header tracing được truyền tự động."
+          ],
+          "en": [
+            "```java",
+            "@HttpExchange(\"/api/customers\")",
+            "interface CustomerClient {",
+            "    @GetExchange(\"/{id}\")",
+            "    CustomerDto get(@PathVariable long id);",
+            "}",
+            "",
+            "@Bean",
+            "CustomerClient customerClient(RestClient.Builder builder) {            // Boot's builder: observation and tracing included",
+            "    var factory = new SimpleClientHttpRequestFactory();",
+            "    factory.setConnectTimeout(Duration.ofSeconds(2));",
+            "    factory.setReadTimeout(Duration.ofSeconds(3));",
+            "    RestClient restClient = builder.baseUrl(\"http://customer-service\").requestFactory(factory).build();",
+            "    return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient)).build()",
+            "            .createClient(CustomerClient.class);",
+            "}",
+            "```",
+            "- Always set timeouts explicitly: a short connect timeout (1–2s) and a read timeout matching the downstream SLA; the total (retries included) must fit inside the caller's own timeout (a timeout budget).",
+            "- Feign: an `ErrorDecoder` maps 4xx/5xx to meaningful exceptions (404 → a business not-found, 503 → a retryable temporary failure). Spring Cloud OpenFeign defaults to `Retryer.NEVER_RETRY`.",
+            "- Build clients from Boot's `RestClient.Builder` rather than `RestClient.create()` so tracing headers propagate automatically."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Gọi đồng bộ khi cần kết quả ngay để trả lời request; việc không cần ngay thì chuyển sang message (Kafka) để giảm coupling giữa service.",
+            "- Code mới: HTTP interface trên `RestClient`; code cũ đang dùng Feign thì giữ, không cần viết lại gấp."
+          ],
+          "en": [
+            "- Call synchronously when the answer is needed to respond; work that can wait goes through messaging (Kafka) to reduce coupling between services.",
+            "- New code: HTTP interfaces over `RestClient`; existing Feign clients can stay, no rush to rewrite."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Không đặt timeout: `HttpURLConnection` mặc định chờ vô hạn → thread treo khi downstream treo.",
+            "- Retry `POST` không idempotent → tạo bản ghi trùng ở downstream.",
+            "- Tạo client mới cho mỗi request → không tái dùng connection, mất tracing và metrics.",
+            "- Log toàn bộ request/response → lộ token và dữ liệu cá nhân.",
+            "- Ném nguyên exception của client (`FeignException`, `HttpClientErrorException`) lên tới controller → lộ chi tiết downstream, status code sai."
+          ],
+          "en": [
+            "- No timeout: `HttpURLConnection` waits forever by default → threads hang when the downstream hangs.",
+            "- Retrying a non-idempotent `POST` → duplicate records downstream.",
+            "- A new client per request → no connection reuse, no tracing, no metrics.",
+            "- Logging full requests and responses → leaked tokens and personal data.",
+            "- Letting client exceptions (`FeignException`, `HttpClientErrorException`) bubble up to controllers → downstream details leak and the status code is wrong."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-resilience4j",
+      "title": { "vi": "Resilience4j: circuit breaker, retry, bulkhead, rate limiter", "en": "Resilience4j: circuit breaker, retry, bulkhead, rate limiter" },
+      "priority": "must",
+      "requires": ["spring-http-clients", "spring-aop-proxies"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "CircuitBreaker (Resilience4j)", "url": "https://resilience4j.readme.io/docs/circuitbreaker" },
+        { "type": "docs", "title": "Retry (Resilience4j)", "url": "https://resilience4j.readme.io/docs/retry" },
+        { "type": "docs", "title": "Bulkhead (Resilience4j)", "url": "https://resilience4j.readme.io/docs/bulkhead" },
+        { "type": "docs", "title": "Getting Started with Spring Boot 3 (Resilience4j)", "url": "https://resilience4j.readme.io/docs/getting-started-3" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Mục tiêu: một downstream chậm hay lỗi không kéo sập cả hệ thống (cascading failure), và hệ thống tự hồi phục khi downstream ổn lại.",
+            "- **Circuit breaker**: `CLOSED` (cho qua, đếm kết quả trong một sliding window theo số lời gọi hoặc theo thời gian) → tỉ lệ lỗi hoặc tỉ lệ gọi chậm vượt ngưỡng (mặc định `failureRateThreshold` 50%, chỉ tính sau `minimumNumberOfCalls`) → `OPEN` (từ chối ngay bằng `CallNotPermittedException`) → hết `waitDurationInOpenState` → `HALF_OPEN` (cho vài lời gọi thử) → đóng lại hoặc mở tiếp.",
+            "- **Retry**: thử lại lỗi tạm thời với backoff (exponential + jitter), giới hạn số lần, chỉ với exception retry được.",
+            "- **Bulkhead**: giới hạn số lời gọi đồng thời tới một downstream (`SemaphoreBulkhead` hoặc `FixedThreadPoolBulkhead`) để nó không chiếm hết thread. **RateLimiter**: giới hạn số lời gọi mỗi chu kỳ. **TimeLimiter**: timeout cho lời gọi async.",
+            "- Spring Framework 7 có thêm `@Retryable` và `@ConcurrencyLimit` trong core (bật bằng `@EnableResilientMethods`); Resilience4j vẫn là bộ đầy đủ khi cần circuit breaker và metrics."
+          ],
+          "en": [
+            "- The goal: one slow or failing downstream must not take the whole system down (cascading failure), and the system must recover by itself once the downstream is healthy.",
+            "- **Circuit breaker**: `CLOSED` (calls pass, outcomes are counted in a count- or time-based sliding window) → the failure rate or slow-call rate crosses a threshold (default `failureRateThreshold` 50%, only after `minimumNumberOfCalls`) → `OPEN` (calls rejected at once with `CallNotPermittedException`) → after `waitDurationInOpenState` → `HALF_OPEN` (a few trial calls) → back to closed or open again.",
+            "- **Retry**: retry transient failures with backoff (exponential plus jitter), a capped number of attempts, only for retryable exceptions.",
+            "- **Bulkhead**: caps concurrent calls to one downstream (`SemaphoreBulkhead` or `FixedThreadPoolBulkhead`) so it cannot take every thread. **RateLimiter**: caps calls per period. **TimeLimiter**: a timeout for async calls.",
+            "- Spring Framework 7 adds `@Retryable` and `@ConcurrencyLimit` in core (enabled with `@EnableResilientMethods`); Resilience4j remains the complete toolkit when you need circuit breakers and metrics."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@CircuitBreaker(name = \"pricing\", fallbackMethod = \"lastKnownPrice\")",
+            "@Retry(name = \"pricing\")",
+            "public Price price(String sku) {",
+            "    return pricingClient.get(sku);",
+            "}",
+            "",
+            "private Price lastKnownPrice(String sku, CallNotPermittedException ex) {",
+            "    return priceCache.last(sku);                       // only when the circuit is open",
+            "}",
+            "```",
+            "```yaml",
+            "resilience4j:",
+            "  circuitbreaker.instances.pricing:",
+            "    sliding-window-type: COUNT_BASED",
+            "    sliding-window-size: 50",
+            "    minimum-number-of-calls: 20",
+            "    failure-rate-threshold: 50",
+            "    slow-call-duration-threshold: 2s",
+            "    wait-duration-in-open-state: 30s",
+            "  retry.instances.pricing:",
+            "    max-attempts: 3",
+            "    wait-duration: 200ms",
+            "    enable-exponential-backoff: true",
+            "    retry-exceptions: [java.io.IOException, java.util.concurrent.TimeoutException]",
+            "```",
+            "- Thứ tự aspect mặc định: `Retry ( CircuitBreaker ( RateLimiter ( TimeLimiter ( Bulkhead ( Function ) ) ) ) )`. Retry bọc ngoài cùng, nên mỗi lần thử đều qua circuit breaker; khi mạch mở, retry nhận `CallNotPermittedException`, vì vậy đừng để exception này trong danh sách retry.",
+            "- Resilience4j xuất trạng thái mạch và tỉ lệ lỗi qua Micrometer; đặt alert khi mạch mở."
+          ],
+          "en": [
+            "```java",
+            "@CircuitBreaker(name = \"pricing\", fallbackMethod = \"lastKnownPrice\")",
+            "@Retry(name = \"pricing\")",
+            "public Price price(String sku) {",
+            "    return pricingClient.get(sku);",
+            "}",
+            "",
+            "private Price lastKnownPrice(String sku, CallNotPermittedException ex) {",
+            "    return priceCache.last(sku);                       // only when the circuit is open",
+            "}",
+            "```",
+            "```yaml",
+            "resilience4j:",
+            "  circuitbreaker.instances.pricing:",
+            "    sliding-window-type: COUNT_BASED",
+            "    sliding-window-size: 50",
+            "    minimum-number-of-calls: 20",
+            "    failure-rate-threshold: 50",
+            "    slow-call-duration-threshold: 2s",
+            "    wait-duration-in-open-state: 30s",
+            "  retry.instances.pricing:",
+            "    max-attempts: 3",
+            "    wait-duration: 200ms",
+            "    enable-exponential-backoff: true",
+            "    retry-exceptions: [java.io.IOException, java.util.concurrent.TimeoutException]",
+            "```",
+            "- Default aspect order: `Retry ( CircuitBreaker ( RateLimiter ( TimeLimiter ( Bulkhead ( Function ) ) ) ) )`. Retry is outermost, so every attempt passes the circuit breaker; once the circuit is open the retry sees `CallNotPermittedException`, so keep that exception out of the retry list.",
+            "- Resilience4j publishes circuit state and failure rates through Micrometer; alert when a circuit opens."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi lời gọi đồng bộ sang hệ thống khác: payment gateway, service nội bộ, API của đối tác.",
+            "- Fallback chỉ khi có câu trả lời thay thế có nghĩa (giá trong cache, giá trị mặc định an toàn); không có thì fail fast với lỗi rõ ràng tốt hơn trả dữ liệu sai.",
+            "- Phỏng vấn: vẽ state machine của circuit breaker, retry storm, kết hợp retry + circuit breaker + timeout, retry đặt ở tầng nào."
+          ],
+          "en": [
+            "- Every synchronous call to another system: payment gateways, internal services, partner APIs.",
+            "- Fall back only when a meaningful substitute exists (a cached price, a safe default); otherwise failing fast with a clear error beats returning wrong data.",
+            "- Interview: draw the circuit breaker state machine, retry storms, combining retry + circuit breaker + timeout, which layer should retry."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Retry ở mọi tầng (client, gateway, service, SDK) → 3 × 3 × 3 = 27 lời gọi dội vào downstream đang quá tải (retry storm).",
+            "- Retry lỗi không tạm thời (400, validation) hoặc thao tác không idempotent.",
+            "- Backoff không có jitter → mọi instance retry đúng cùng một nhịp.",
+            "- Fallback nuốt mọi exception (kể cả bug) và trả dữ liệu mặc định → lỗi bị che.",
+            "- `minimumNumberOfCalls` quá nhỏ → mạch mở vì 2 lỗi lúc ít traffic; quá lớn → mạch không bao giờ mở.",
+            "- Không có timeout: circuit breaker chỉ ghi nhận khi lời gọi kết thúc, lời gọi treo không bao giờ được đếm.",
+            "- Annotation trên method gọi nội bộ (self-invocation) → không có tác dụng."
+          ],
+          "en": [
+            "- Retrying at every layer (client, gateway, service, SDK) → 3 × 3 × 3 = 27 calls hitting an already overloaded downstream (a retry storm).",
+            "- Retrying non-transient errors (400, validation) or non-idempotent operations.",
+            "- Backoff without jitter → every instance retries in lockstep.",
+            "- A fallback that swallows every exception (bugs included) and returns defaults → failures hidden.",
+            "- `minimumNumberOfCalls` too small → the circuit opens after 2 errors at low traffic; too large → it never opens.",
+            "- No timeout: the circuit breaker only records a call when it finishes, so hanging calls are never counted.",
+            "- Annotations on internally called methods (self-invocation) → no effect."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-cloud-gateway",
+      "title": { "vi": "API Gateway với Spring Cloud Gateway", "en": "API gateway with Spring Cloud Gateway" },
+      "priority": "important",
+      "requires": ["spring-resilience4j", "spring-security-jwt"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Spring Cloud Gateway Reference", "url": "https://docs.spring.io/spring-cloud-gateway/reference/index.html" },
+        { "type": "docs", "title": "Spring Cloud Gateway Server WebFlux", "url": "https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webflux.html" },
+        { "type": "docs", "title": "Spring Cloud Gateway Server Web MVC", "url": "https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway-server-webmvc.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Gateway là điểm vào duy nhất từ bên ngoài: định tuyến tới service, và gom việc cross-cutting ở biên: xác thực token, rate limiting, CORS, thêm/xoá header, correlation id, rewrite path, circuit breaker, giới hạn kích thước request.",
+            "- Mô hình: **route** = id + URI đích + **predicate** (khớp `Path`, `Method`, `Header`, `Host`...) + **filter** (sửa request/response: `StripPrefix`, `RewritePath`, `AddRequestHeader`, `RequestRateLimiter`, `CircuitBreaker`, `Retry`, `TokenRelay`).",
+            "- Hai biến thể: Server WebFlux (Netty, reactive, non-blocking) và Server Web MVC (servlet, hợp với virtual threads). Filter tự viết phải hợp với stack đã chọn."
+          ],
+          "en": [
+            "- The gateway is the single entry point from outside: it routes to services and centralizes edge concerns: token validation, rate limiting, CORS, header manipulation, correlation ids, path rewriting, circuit breakers, request size limits.",
+            "- Model: a **route** = id + target URI + **predicates** (match `Path`, `Method`, `Header`, `Host`...) + **filters** (change request/response: `StripPrefix`, `RewritePath`, `AddRequestHeader`, `RequestRateLimiter`, `CircuitBreaker`, `Retry`, `TokenRelay`).",
+            "- Two flavors: Server WebFlux (Netty, reactive, non-blocking) and Server Web MVC (servlet, fits virtual threads). Custom filters must match the chosen stack."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```yaml",
+            "spring:",
+            "  cloud:",
+            "    gateway:",
+            "      server:",
+            "        webflux:                     # older releases: spring.cloud.gateway.routes",
+            "          routes:",
+            "            - id: orders",
+            "              uri: lb://order-service",
+            "              predicates:",
+            "                - Path=/api/orders/**",
+            "              filters:",
+            "                - StripPrefix=1",
+            "                - name: RequestRateLimiter",
+            "                  args:",
+            "                    redis-rate-limiter.replenishRate: 50",
+            "                    redis-rate-limiter.burstCapacity: 100",
+            "                - name: CircuitBreaker",
+            "                  args:",
+            "                    name: orders",
+            "                    fallbackUri: forward:/fallback/orders",
+            "```",
+            "- `RequestRateLimiter` dùng Redis (token bucket) theo một `KeyResolver` (user id, API key, IP): giới hạn chung cho mọi instance gateway, vượt thì trả 429.",
+            "- Xác thực ở gateway để chặn sớm, nhưng service phía sau vẫn verify chữ ký và tự phân quyền: gateway không phải ranh giới tin cậy duy nhất.",
+            "- Gateway phải xoá các header nội bộ do client gửi lên (`X-User-Id`...) rồi tự đặt lại từ token đã verify."
+          ],
+          "en": [
+            "```yaml",
+            "spring:",
+            "  cloud:",
+            "    gateway:",
+            "      server:",
+            "        webflux:                     # older releases: spring.cloud.gateway.routes",
+            "          routes:",
+            "            - id: orders",
+            "              uri: lb://order-service",
+            "              predicates:",
+            "                - Path=/api/orders/**",
+            "              filters:",
+            "                - StripPrefix=1",
+            "                - name: RequestRateLimiter",
+            "                  args:",
+            "                    redis-rate-limiter.replenishRate: 50",
+            "                    redis-rate-limiter.burstCapacity: 100",
+            "                - name: CircuitBreaker",
+            "                  args:",
+            "                    name: orders",
+            "                    fallbackUri: forward:/fallback/orders",
+            "```",
+            "- `RequestRateLimiter` uses Redis (a token bucket) keyed by a `KeyResolver` (user id, API key, IP): one limit across all gateway instances, 429 when exceeded.",
+            "- Authenticate at the gateway to reject early, but downstream services still verify the signature and authorize: the gateway is not the only trust boundary.",
+            "- The gateway must strip internal headers sent by clients (`X-User-Id`...) and set them itself from the verified token."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Nhiều service, nhiều loại client (web, mobile, đối tác) cần chung một domain và một chính sách bảo mật.",
+            "- Không đặt logic nghiệp vụ, truy cập DB hay ghép dữ liệu phức tạp ở gateway; việc đó thuộc về BFF riêng.",
+            "- Trên Kubernetes, Ingress/Gateway API hoặc service mesh cũng làm được routing và TLS; Spring Cloud Gateway hợp khi cần filter viết bằng Java."
+          ],
+          "en": [
+            "- Many services and client types (web, mobile, partners) that need one domain and one security policy.",
+            "- Keep business logic, database access and complex aggregation out of the gateway; that belongs in a dedicated BFF.",
+            "- On Kubernetes, Ingress/Gateway API or a service mesh can also route and terminate TLS; Spring Cloud Gateway fits when you need filters written in Java."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Gọi blocking (JDBC, `RestTemplate`, `.block()`) trong filter của Gateway WebFlux → chặn event loop, cả gateway đứng.",
+            "- Gateway là single point of failure và bottleneck: cần nhiều instance, timeout cho từng route, giới hạn kích thước body.",
+            "- Retry ở gateway cho request không idempotent (`POST`).",
+            "- Không xoá header nội bộ từ client → client tự giả danh user khác.",
+            "- Rewrite path sai làm lộ endpoint nội bộ (`/actuator`) ra ngoài."
+          ],
+          "en": [
+            "- Blocking calls (JDBC, `RestTemplate`, `.block()`) in a Gateway WebFlux filter → the event loop stalls and the whole gateway freezes.",
+            "- The gateway is a single point of failure and a bottleneck: run several instances, set per-route timeouts, cap body size.",
+            "- Gateway retries for non-idempotent requests (`POST`).",
+            "- Internal headers from clients not stripped → clients impersonate other users.",
+            "- A wrong path rewrite exposes internal endpoints (`/actuator`)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-cloud-config-discovery",
+      "title": { "vi": "Config Server, service discovery và load balancing", "en": "Config Server, service discovery and load balancing" },
+      "priority": "optional",
+      "requires": ["spring-boot-externalized-config", "spring-http-clients"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Spring Cloud Config", "url": "https://docs.spring.io/spring-cloud-config/reference/index.html" },
+        { "type": "docs", "title": "Spring Cloud LoadBalancer", "url": "https://docs.spring.io/spring-cloud-commons/reference/spring-cloud-commons/loadbalancer.html" },
+        { "type": "docs", "title": "Spring Cloud Netflix (Eureka)", "url": "https://docs.spring.io/spring-cloud-netflix/reference/" },
+        { "type": "docs", "title": "Spring Cloud Kubernetes", "url": "https://docs.spring.io/spring-cloud-kubernetes/reference/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Spring Cloud Config Server phục vụ cấu hình từ Git, Vault hoặc JDBC cho nhiều service theo `{application}/{profile}/{label}`. Client đọc bằng `spring.config.import=configserver:http://config:8888`.",
+            "- Đổi cấu hình lúc chạy: bean `@RefreshScope` được tạo lại khi gọi `/actuator/refresh` (hoặc Spring Cloud Bus phát tới mọi instance); `@ConfigurationProperties` được bind lại.",
+            "- Service discovery: instance tự đăng ký (Eureka) hoặc nền tảng biết sẵn (Kubernetes Service, DNS). Client-side load balancing: Spring Cloud LoadBalancer chọn instance (mặc định round-robin) cho URI `lb://service-name` hoặc client `@LoadBalanced`."
+          ],
+          "en": [
+            "- Spring Cloud Config Server serves configuration from Git, Vault or JDBC to many services by `{application}/{profile}/{label}`. Clients read it with `spring.config.import=configserver:http://config:8888`.",
+            "- Runtime changes: `@RefreshScope` beans are recreated on `/actuator/refresh` (or Spring Cloud Bus broadcasts to every instance); `@ConfigurationProperties` are rebound.",
+            "- Service discovery: instances register themselves (Eureka) or the platform already knows them (Kubernetes Services, DNS). Client-side load balancing: Spring Cloud LoadBalancer picks an instance (round-robin by default) for `lb://service-name` URIs or `@LoadBalanced` clients."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Trên Kubernetes: thường dùng ConfigMap/Secret + env var thay Config Server, và Kubernetes Service thay Eureka; Spring Cloud Kubernetes đọc ConfigMap và discovery qua API của Kubernetes khi cần.",
+            "- Cấu hình nhạy cảm để trong Vault hoặc secret của nền tảng, không để plain text trong repo Git của Config Server.",
+            "- Config Server chết lúc khởi động: `optional:configserver:` để vẫn lên với cấu hình local, hoặc `spring.cloud.config.fail-fast=true` + retry nếu thiếu cấu hình là không chấp nhận được."
+          ],
+          "en": [
+            "- On Kubernetes: ConfigMaps/Secrets with environment variables usually replace Config Server, and Kubernetes Services replace Eureka; Spring Cloud Kubernetes reads ConfigMaps and does discovery through the Kubernetes API when needed.",
+            "- Keep sensitive values in Vault or platform secrets, never as plain text in the Config Server's Git repository.",
+            "- Config Server down at startup: `optional:configserver:` starts with local configuration, or `spring.cloud.config.fail-fast=true` with retry when missing configuration is unacceptable."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Chạy trên VM hoặc không có Kubernetes, nhiều service cần cấu hình tập trung có version (Git) và audit.",
+            "- Phỏng vấn: \"service A tìm service B thế nào?\", \"đổi cấu hình không cần redeploy?\"; trả lời được cả cách của Spring Cloud lẫn cách của Kubernetes."
+          ],
+          "en": [
+            "- Running on VMs or without Kubernetes, with many services that need central, versioned (Git) and audited configuration.",
+            "- Interview: \"how does service A find service B?\", \"how do you change configuration without a redeploy?\"; answer both the Spring Cloud way and the Kubernetes way."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `@RefreshScope` trên bean giữ state hoặc connection (`DataSource`) → refresh làm mất state hoặc tạo pool mới giữa chừng.",
+            "- Chỉ refresh một instance → các instance lệch cấu hình nhau.",
+            "- Registry của Eureka được cache: instance đã chết vẫn được chọn trong vài chục giây; client cần retry và health check.",
+            "- Dùng cả Eureka lẫn Kubernetes Service → hai lớp load balancing, khó debug.",
+            "- Config Server thành single point of failure khi hàng loạt pod khởi động cùng lúc."
+          ],
+          "en": [
+            "- `@RefreshScope` on beans holding state or connections (`DataSource`) → a refresh drops state or builds a new pool mid-flight.",
+            "- Refreshing a single instance → instances disagree on configuration.",
+            "- Eureka's registry is cached: a dead instance can still be picked for tens of seconds; clients need retries and health checks.",
+            "- Eureka on top of Kubernetes Services → two layers of load balancing, hard to debug.",
+            "- Config Server becomes a single point of failure when many pods start at once."
+          ]
+        }
+      }
+    }
+  ]
+}

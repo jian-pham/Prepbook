@@ -1,0 +1,610 @@
+{
+  "id": "database-scaling",
+  "name": { "vi": "Giai đoạn 6 · Scaling và vận hành", "en": "Phase 6 · Scaling and operations" },
+  "items": [
+    {
+      "id": "database-partitioning",
+      "title": { "vi": "Partitioning: range, list, hash và partition pruning", "en": "Partitioning: range, list, hash and partition pruning" },
+      "priority": "must",
+      "requires": ["database-explain-plans"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Table partitioning", "url": "https://www.postgresql.org/docs/current/ddl-partitioning.html" },
+        { "type": "docs", "title": "SQL Server · Partitioned tables and indexes", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/partitions/partitioned-tables-and-indexes" },
+        { "type": "docs", "title": "MariaDB · Partition pruning and selection", "url": "https://mariadb.com/docs/server/server-usage/partitioning-tables/partition-pruning-and-selection" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Partitioning chia **một table logic** thành nhiều table vật lý trong **cùng một DB** theo partition key; app vẫn query một table.",
+            "- **Range** (theo thời gian: mỗi ngày hay mỗi tháng một partition), **list** (theo giá trị rời rạc: region, tenant lớn), **hash** (chia đều theo hash của key khi không có trục tự nhiên).",
+            "- **Partition pruning**: planner (hoặc executor, với tham số chỉ biết lúc chạy) bỏ qua các partition không thể chứa row thỏa điều kiện → query chỉ đọc partition liên quan.",
+            "- Lợi ích chính là **vận hành**: xóa dữ liệu cũ bằng `DROP`/`DETACH PARTITION` (tức thì, không bloat), VACUUM và index nhỏ theo từng partition, archive dễ. Query chỉ nhanh hơn khi có lọc theo partition key.",
+            "- Ràng buộc PostgreSQL: PK/UNIQUE phải chứa partition key; index tạo trên table cha thành index cục bộ trên từng partition (không có global index)."
+          ],
+          "en": [
+            "- Partitioning splits **one logical table** into several physical tables in the **same database** by a partition key; the app still queries one table.",
+            "- **Range** (by time: one partition per day or month), **list** (by discrete values: region, large tenants), **hash** (even spread by key hash when there is no natural axis).",
+            "- **Partition pruning**: the planner (or the executor, for parameters known only at run time) skips partitions that cannot hold matching rows → the query reads only relevant partitions.",
+            "- The main benefit is **operational**: old data goes with `DROP`/`DETACH PARTITION` (instant, no bloat), per-partition VACUUM and smaller indexes, easy archiving. Queries get faster only when they filter on the partition key.",
+            "- PostgreSQL constraints: PK/UNIQUE must include the partition key; an index on the parent becomes a local index on each partition (no global indexes)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "CREATE TABLE tracking_event (",
+            "  id          bigserial,",
+            "  shipment_id bigint      NOT NULL,",
+            "  event_at    timestamptz NOT NULL,",
+            "  payload     jsonb,",
+            "  PRIMARY KEY (id, event_at)               -- must include the partition key",
+            ") PARTITION BY RANGE (event_at);",
+            "",
+            "CREATE TABLE tracking_event_2026_11_18 PARTITION OF tracking_event",
+            "  FOR VALUES FROM ('2026-11-18') TO ('2026-11-19');",
+            "",
+            "-- retention: instant, no dead tuples",
+            "ALTER TABLE tracking_event DETACH PARTITION tracking_event_2026_08_01 CONCURRENTLY;",
+            "DROP TABLE tracking_event_2026_08_01;",
+            "```",
+            "- Tạo partition trước (job hằng ngày hoặc `pg_partman`), có `DEFAULT` partition để không lỗi khi thiếu; kiểm tra pruning trong plan (chỉ partition cần thiết xuất hiện, hoặc dòng `Subplans Removed`).",
+            "- SQL Server: partition function + partition scheme; `SWITCH` partition để load hay archive tức thì; `LOCK_ESCALATION = AUTO` cho escalation ở mức partition."
+          ],
+          "en": [
+            "```sql",
+            "CREATE TABLE tracking_event (",
+            "  id          bigserial,",
+            "  shipment_id bigint      NOT NULL,",
+            "  event_at    timestamptz NOT NULL,",
+            "  payload     jsonb,",
+            "  PRIMARY KEY (id, event_at)               -- must include the partition key",
+            ") PARTITION BY RANGE (event_at);",
+            "",
+            "CREATE TABLE tracking_event_2026_11_18 PARTITION OF tracking_event",
+            "  FOR VALUES FROM ('2026-11-18') TO ('2026-11-19');",
+            "",
+            "-- retention: instant, no dead tuples",
+            "ALTER TABLE tracking_event DETACH PARTITION tracking_event_2026_08_01 CONCURRENTLY;",
+            "DROP TABLE tracking_event_2026_08_01;",
+            "```",
+            "- Create partitions ahead of time (a daily job or `pg_partman`) with a `DEFAULT` partition as a safety net; check pruning in the plan (only needed partitions appear, or a `Subplans Removed` line).",
+            "- SQL Server: a partition function plus a partition scheme; `SWITCH` partitions for instant loading or archiving; `LOCK_ESCALATION = AUTO` escalates at partition level."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Table chỉ tăng theo thời gian với hàng triệu row mỗi ngày (tracking event, EDI log, audit), có retention, query hầu hết theo khoảng thời gian.",
+            "- Không partition table vài triệu row 'cho nhanh': index tốt là đủ; partition sai trục làm mọi query phải chạm mọi partition.",
+            "- Phân biệt với sharding: partitioning vẫn trên một server (một CPU/RAM/disk, một ranh giới transaction); sharding chia sang nhiều server."
+          ],
+          "en": [
+            "- Tables growing with time by millions of rows per day (tracking events, EDI logs, audit), with retention, queried mostly by time range.",
+            "- Do not partition a few-million-row table 'for speed': good indexes suffice; partitioning on the wrong axis makes every query touch every partition.",
+            "- Versus sharding: partitioning stays on one server (one CPU/RAM/disk, one transaction boundary); sharding spreads data across servers."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Query không lọc theo partition key (lọc theo `shipment_id`) → chạm mọi partition, mỗi partition một lần index lookup.",
+            "- Quá nhiều partition (hàng chục nghìn): planning chậm, nhiều file, nhiều lock khi query chạm nhiều partition.",
+            "- Lọc bằng biểu thức trên partition key (`date(event_at) = ...`) hoặc khác kiểu → không prune.",
+            "- Cần UNIQUE toàn cục không chứa partition key: không tạo được; phải đổi thiết kế key hoặc kiểm tra ở chỗ khác.",
+            "- Quên tạo partition tương lai và không có `DEFAULT` partition → insert lỗi lúc nửa đêm."
+          ],
+          "en": [
+            "- Queries not filtering on the partition key (by `shipment_id`) → every partition is touched, one index lookup each.",
+            "- Too many partitions (tens of thousands): slow planning, many files, many locks when a query touches many partitions.",
+            "- Filtering with an expression on the partition key (`date(event_at) = ...`) or a different type → no pruning.",
+            "- Needing global uniqueness without the partition key: impossible; redesign the key or enforce it elsewhere.",
+            "- Forgetting to create future partitions with no `DEFAULT` partition → inserts fail at midnight."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-sharding",
+      "title": { "vi": "Sharding: chọn shard key và cái giá phải trả", "en": "Sharding: choosing a shard key and its cost" },
+      "priority": "important",
+      "requires": ["database-partitioning"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Azure Architecture · Sharding pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/sharding" },
+        { "type": "article", "title": "Citus · Principles of sharding for relational databases", "url": "https://www.citusdata.com/blog/2017/08/09/principles-of-sharding-for-relational-databases/" },
+        { "type": "docs", "title": "DynamoDB · Designing partition keys", "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html" },
+        { "type": "book", "title": "Designing Data-Intensive Applications (Kleppmann)", "url": "https://dataintensive.net/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Sharding** (horizontal partitioning qua nhiều node): mỗi shard là một DB độc lập giữ một phần dữ liệu theo **shard key**. Scale được cả ghi lẫn dung lượng, khác read replica chỉ scale đọc.",
+            "- Chiến lược: **range** (range scan dễ, dễ bị hotspot), **hash** (phân bố đều, mất range scan), **directory/lookup** (table ánh xạ key → shard, linh hoạt, thêm một bước tra), **theo tenant/vùng** (tenant lớn có shard riêng).",
+            "- **Consistent hashing** hoặc số slot ảo cố định (ví dụ 1 024 slot, như 16 384 hash slot của Redis Cluster) để thêm node chỉ phải di chuyển một phần dữ liệu.",
+            "- Cái giá: join và transaction xuyên shard (2PC hoặc saga), unique và sequence toàn cục, rebalancing, query fan-out, vận hành N database."
+          ],
+          "en": [
+            "- **Sharding** (horizontal partitioning across nodes): each shard is an independent database holding part of the data by **shard key**. It scales writes and storage, unlike read replicas, which scale only reads.",
+            "- Strategies: **range** (easy range scans, prone to hotspots), **hash** (even spread, no range scans), **directory/lookup** (a key → shard map: flexible, one extra lookup), **by tenant or region** (large tenants get their own shard).",
+            "- **Consistent hashing** or a fixed number of virtual slots (e.g. 1,024, like Redis Cluster's 16,384 hash slots) so adding a node moves only part of the data.",
+            "- The cost: cross-shard joins and transactions (2PC or sagas), global uniqueness and sequences, rebalancing, query fan-out, operating N databases."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Chọn shard key: có mặt trong **hầu hết** query (để route tới một shard), phân bố đều, ít thay đổi. SaaS multi-tenant: `tenant_id` là lựa chọn tự nhiên; mọi table liên quan dùng cùng shard key để join cục bộ (co-location).",
+            "- Id toàn cục: UUIDv7 hoặc id kiểu Snowflake thay cho sequence của từng shard.",
+            "- Thứ tự trước khi shard: tối ưu query + index → read replica + cache → partitioning → tách theo chức năng (vertical split) → sharding.",
+            "- Công cụ: Citus (PostgreSQL), Vitess (MySQL), hoặc DB phân tán sẵn (CockroachDB, YugabyteDB, Spanner)."
+          ],
+          "en": [
+            "- Choosing the shard key: present in **most** queries (to route to one shard), evenly distributed, rarely changing. Multi-tenant SaaS: `tenant_id` is the natural choice; related tables share the shard key so joins stay local (co-location).",
+            "- Global ids: UUIDv7 or Snowflake-style ids instead of per-shard sequences.",
+            "- Order of moves before sharding: query and index tuning → read replicas and caching → partitioning → functional (vertical) split → sharding.",
+            "- Tools: Citus (PostgreSQL), Vitess (MySQL), or natively distributed databases (CockroachDB, YugabyteDB, Spanner)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Ghi hoặc dung lượng vượt quá một node lớn nhất hợp lý, sau khi đã tối ưu; hoặc có yêu cầu cô lập dữ liệu theo vùng hay tenant.",
+            "- Không shard khi một primary + replica còn chịu được: độ phức tạp của vận hành và của app tăng rất nhiều.",
+            "- Liên hệ thực tế: ERP multi-tenant có thể bắt đầu bằng 'DB riêng cho tenant lớn', một dạng shard theo tenant."
+          ],
+          "en": [
+            "- Writes or storage exceed the largest reasonable single node after tuning, or data must be isolated by region or tenant.",
+            "- Do not shard while one primary plus replicas copes: operational and application complexity rise sharply.",
+            "- In practice: a multi-tenant ERP can start with 'a separate database for big tenants', a form of sharding by tenant."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Shard key theo thời gian (range) → mọi ghi mới dồn vào shard mới nhất (hotspot).",
+            "- Shard key không có trong query phổ biến → scatter-gather tới mọi shard.",
+            "- Tenant 'cá voi' lớn hơn cả một shard: cần chiến lược riêng (tách tenant, sub-shard).",
+            "- Dùng `hash(key) % N`: thêm node đổi N → gần như mọi key phải di chuyển.",
+            "- Shard quá sớm và tự viết routing trong app: resharding về sau rất đau."
+          ],
+          "en": [
+            "- A time-based (range) shard key → all new writes hit the newest shard (hotspot).",
+            "- A shard key missing from common queries → scatter-gather across every shard.",
+            "- A 'whale' tenant bigger than a shard: needs its own strategy (dedicated cluster, sub-sharding).",
+            "- `hash(key) % N`: adding a node changes N → nearly every key moves.",
+            "- Sharding too early with hand-written routing in the app: resharding later is very painful."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-replication",
+      "title": { "vi": "Replication, read replica và replication lag", "en": "Replication, read replicas and replication lag" },
+      "priority": "must",
+      "requires": ["database-acid-transactions"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · High availability, load balancing and replication", "url": "https://www.postgresql.org/docs/current/high-availability.html" },
+        { "type": "docs", "title": "PostgreSQL · Log-shipping standby servers (streaming and synchronous replication)", "url": "https://www.postgresql.org/docs/current/warm-standby.html" },
+        { "type": "docs", "title": "MariaDB · Semisynchronous replication", "url": "https://mariadb.com/docs/server/ha-and-performance/standard-replication/semisynchronous-replication" },
+        { "type": "docs", "title": "SQL Server · Always On availability groups", "url": "https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/overview-of-always-on-availability-groups-sql-server" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Physical (streaming) replication** (PostgreSQL): standby nhận và replay WAL, là bản sao từng byte, chỉ đọc (hot standby). **Logical replication**: gửi thay đổi ở mức row theo publication/subscription, cho phép khác version và chọn table.",
+            "- **Async**: primary commit không chờ replica → nhanh, nhưng failover có thể **mất** các giao dịch cuối (RPO > 0). **Sync**: commit chờ ít nhất một replica xác nhận → không mất dữ liệu khi failover, nhưng mỗi commit thêm một network round trip và primary bị kẹt nếu replica sync chết.",
+            "- PostgreSQL `synchronous_commit` có các mức `remote_write`, `on` (replica đã flush), `remote_apply` (replica đã apply, đọc trên replica thấy ngay).",
+            "- MySQL/MariaDB: replication qua binlog (statement/row/mixed); **semi-sync** chờ replica nhận event chứ chưa apply. SQL Server: Always On availability group với synchronous hoặc asynchronous commit.",
+            "- **Replication lag**: replica chậm hơn primary từ vài ms tới vài phút (query dài trên replica, tải ghi lớn, network)."
+          ],
+          "en": [
+            "- **Physical (streaming) replication** (PostgreSQL): the standby receives and replays WAL; a byte-for-byte, read-only copy (hot standby). **Logical replication** ships row-level changes by publication/subscription, across versions and for chosen tables.",
+            "- **Async**: the primary commits without waiting → fast, but a failover can **lose** the last transactions (RPO > 0). **Sync**: commits wait for at least one replica → no loss on failover, but each commit adds a network round trip and the primary stalls if the sync replica dies.",
+            "- PostgreSQL `synchronous_commit` levels: `remote_write`, `on` (the replica flushed), `remote_apply` (the replica applied it, so reads there see it).",
+            "- MySQL/MariaDB: binlog replication (statement/row/mixed); **semi-sync** waits until a replica has received the event, not applied it. SQL Server: Always On availability groups with synchronous or asynchronous commit.",
+            "- **Replication lag**: a replica trails the primary by milliseconds to minutes (long queries on the replica, heavy write load, network)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- on the primary: how far behind is each standby?",
+            "SELECT application_name, state, sync_state, write_lag, flush_lag, replay_lag",
+            "FROM pg_stat_replication;",
+            "-- on a standby",
+            "SELECT now() - pg_last_xact_replay_timestamp() AS replay_delay;",
+            "```",
+            "- **Read-your-writes**: sau khi người dùng ghi, đọc từ primary trong một khoảng (vài giây), hoặc chỉ đọc replica khi nó đã replay tới LSN của lần ghi (lưu LSN trong session). Spring: route `@Transactional(readOnly = true)` sang replica bằng `AbstractRoutingDataSource`.",
+            "- **Monotonic reads**: gắn người dùng/session với một replica để không 'quay ngược thời gian' giữa hai lần đọc.",
+            "- Query dài trên hot standby xung đột với replay (cleanup từ primary) → bị hủy; chỉnh `max_standby_streaming_delay` hoặc bật `hot_standby_feedback` (đổi lại bloat trên primary)."
+          ],
+          "en": [
+            "```sql",
+            "-- on the primary: how far behind is each standby?",
+            "SELECT application_name, state, sync_state, write_lag, flush_lag, replay_lag",
+            "FROM pg_stat_replication;",
+            "-- on a standby",
+            "SELECT now() - pg_last_xact_replay_timestamp() AS replay_delay;",
+            "```",
+            "- **Read-your-writes**: after a user writes, read from the primary for a short window (seconds), or read a replica only once it has replayed past the write's LSN (keep the LSN in the session). Spring: route `@Transactional(readOnly = true)` to replicas with an `AbstractRoutingDataSource`.",
+            "- **Monotonic reads**: pin a user/session to one replica so reads never 'go back in time'.",
+            "- Long queries on a hot standby conflict with replay (cleanup from the primary) and get cancelled; tune `max_standby_streaming_delay` or enable `hot_standby_feedback` (at the cost of bloat on the primary)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Read replica: gánh báo cáo, tìm kiếm, màn hình list đọc nhiều; không dùng cho dữ liệu vừa ghi mà phải thấy ngay.",
+            "- HA: async + failover tự động (Patroni, availability group) chấp nhận mất vài giây dữ liệu; dữ liệu tiền/invoice quan trọng → sync tới ít nhất một replica cùng region.",
+            "- Logical replication/CDC: nâng cấp version ít downtime, đồng bộ sang hệ khác (search, analytics)."
+          ],
+          "en": [
+            "- Read replicas: offload reports, search and read-heavy list screens; never for data that must be visible right after writing.",
+            "- HA: async plus automatic failover (Patroni, availability groups) accepts losing seconds of data; critical money/invoice data → synchronous to at least one replica in the region.",
+            "- Logical replication/CDC: low-downtime version upgrades and feeding other systems (search, analytics)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Ghi rồi đọc ngay từ replica: người dùng không thấy dữ liệu vừa lưu, tưởng lỗi và bấm lưu lần nữa.",
+            "- Coi replica là backup: `DELETE` nhầm cũng được replicate ngay.",
+            "- Sync replication với một replica duy nhất: replica chết → primary không commit được (dùng `ANY 1 (r1, r2)` trong `synchronous_standby_names`).",
+            "- Failover mà app vẫn ghi vào primary cũ (split brain) hoặc pool giữ connection chết; cần fencing và DNS/proxy chuyển hướng.",
+            "- Replication slot của consumer đã chết giữ WAL mãi → đầy disk primary (đặt `max_slot_wal_keep_size`)."
+          ],
+          "en": [
+            "- Writing, then reading from a replica: users do not see what they just saved and click save again.",
+            "- Treating a replica as a backup: an accidental `DELETE` is replicated immediately.",
+            "- Synchronous replication with a single replica: when it dies the primary cannot commit (use `ANY 1 (r1, r2)` in `synchronous_standby_names`).",
+            "- After failover the app still writes to the old primary (split brain), or the pool keeps dead connections; you need fencing and DNS/proxy redirection.",
+            "- A dead consumer's replication slot retains WAL forever → the primary's disk fills (set `max_slot_wal_keep_size`)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-backup-pitr",
+      "title": { "vi": "Backup và point-in-time recovery", "en": "Backup and point-in-time recovery" },
+      "priority": "optional",
+      "requires": ["database-replication"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Continuous archiving and PITR", "url": "https://www.postgresql.org/docs/current/continuous-archiving.html" },
+        { "type": "docs", "title": "PostgreSQL · pg_basebackup", "url": "https://www.postgresql.org/docs/current/app-pgbasebackup.html" },
+        { "type": "docs", "title": "SQL Server · Restore to a point in time", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/restore-a-sql-server-database-to-a-point-in-time-full-recovery-model" },
+        { "type": "docs", "title": "MariaDB · mariadb-backup overview", "url": "https://mariadb.com/docs/server/server-usage/backup-and-restore/mariadb-backup/mariadb-backup-overview" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **RPO** (recovery point objective): được phép mất tối đa bao nhiêu dữ liệu. **RTO** (recovery time objective): được phép ngừng bao lâu. Hai con số này quyết định chiến lược backup.",
+            "- **Logical backup** (`pg_dump`, `mysqldump`): xuất SQL hoặc định dạng riêng, linh hoạt, chậm với DB lớn, chỉ là một thời điểm. **Physical backup** (`pg_basebackup`, `mariadb-backup`, full backup của SQL Server): sao chép file dữ liệu, restore nhanh.",
+            "- **PITR**: base backup + archive WAL liên tục (SQL Server: full + differential + log backup, cần full recovery model) → restore về **bất kỳ thời điểm** nào, ví dụ ngay trước câu `DELETE` nhầm.",
+            "- Replica không thay được backup: lỗi logic (xóa nhầm, bug) được replicate ngay."
+          ],
+          "en": [
+            "- **RPO** (recovery point objective): the most data you may lose. **RTO** (recovery time objective): how long you may be down. These two numbers drive the backup strategy.",
+            "- **Logical backups** (`pg_dump`, `mysqldump`) export SQL or a custom format: flexible, slow on large databases, a single point in time. **Physical backups** (`pg_basebackup`, `mariadb-backup`, SQL Server full backups) copy data files and restore fast.",
+            "- **PITR**: a base backup plus continuously archived WAL (SQL Server: full + differential + log backups under the full recovery model) → restore to **any moment**, e.g. just before an accidental `DELETE`.",
+            "- A replica is no backup: logical errors (accidental deletes, bugs) replicate at once."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- PostgreSQL: bật `archive_mode` và `archive_command` (hoặc công cụ như pgBackRest, WAL-G), base backup định kỳ; restore bằng `restore_command` + `recovery_target_time`.",
+            "```text",
+            "# postgresql.conf of the server being restored (PostgreSQL 12+)",
+            "restore_command = 'cp /archive/%f %p'",
+            "recovery_target_time = '2026-11-18 09:59:00+07'",
+            "recovery_target_action = 'promote'",
+            "# plus an empty recovery.signal file in the data directory",
+            "```",
+            "- SQL Server: `RESTORE DATABASE ... WITH NORECOVERY`, rồi `RESTORE LOG ... WITH STOPAT = '...'`, cuối cùng `WITH RECOVERY`.",
+            "- **Diễn tập restore định kỳ** vào môi trường riêng và đo thời gian: backup chưa từng restore thử coi như chưa có.",
+            "- Mã hóa backup, lưu ở region/tài khoản khác (quy tắc 3-2-1), retention theo quy định (dữ liệu invoice thường giữ nhiều năm)."
+          ],
+          "en": [
+            "- PostgreSQL: enable `archive_mode` and `archive_command` (or a tool such as pgBackRest or WAL-G), take periodic base backups; restore with `restore_command` plus `recovery_target_time`.",
+            "```text",
+            "# postgresql.conf of the server being restored (PostgreSQL 12+)",
+            "restore_command = 'cp /archive/%f %p'",
+            "recovery_target_time = '2026-11-18 09:59:00+07'",
+            "recovery_target_action = 'promote'",
+            "# plus an empty recovery.signal file in the data directory",
+            "```",
+            "- SQL Server: `RESTORE DATABASE ... WITH NORECOVERY`, then `RESTORE LOG ... WITH STOPAT = '...'`, finally `WITH RECOVERY`.",
+            "- **Rehearse restores regularly** into a separate environment and time them: a backup never restored is not a backup.",
+            "- Encrypt backups, keep copies in another region/account (3-2-1 rule), and retain them as regulations require (invoice data is often kept for years)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi DB production cần PITR; logical dump bổ sung để lấy lại một table hoặc để migrate.",
+            "- Sự cố xóa nhầm: restore PITR vào một instance tạm rồi copy phần dữ liệu cần, không ghi đè cả production.",
+            "- Phỏng vấn: trả lời bằng RPO/RTO cụ thể, không chỉ 'có backup hằng ngày'."
+          ],
+          "en": [
+            "- Every production database needs PITR; logical dumps complement it for single-table recovery and migrations.",
+            "- Accidental deletion: restore PITR into a temporary instance and copy back what is needed, rather than overwriting production.",
+            "- Interviews: answer with concrete RPO/RTO numbers, not just 'we back up daily'."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Backup hằng ngày mà không có WAL/log backup: RPO 24 giờ.",
+            "- SQL Server full recovery model mà không backup log: log file phình tới đầy disk.",
+            "- `archive_command` lỗi âm thầm → có khoảng trống trong WAL, không PITR qua được khoảng đó.",
+            "- Chưa bao giờ test restore; restore thật mất 10 giờ trong khi RTO là 1 giờ.",
+            "- `pg_dump` DB lớn trên primary giờ cao điểm: transaction dài giữ snapshot, ảnh hưởng VACUUM."
+          ],
+          "en": [
+            "- Daily backups without WAL/log backups: an RPO of 24 hours.",
+            "- SQL Server in full recovery without log backups: the log grows until the disk is full.",
+            "- A silently failing `archive_command` → a gap in the WAL that PITR cannot cross.",
+            "- Never testing restores; the real restore takes 10 hours against an RTO of 1 hour.",
+            "- `pg_dump` of a large database on the primary at peak: a long transaction pins a snapshot and hurts VACUUM."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-connection-pooling",
+      "title": { "vi": "Connection pooling và chọn pool size (HikariCP)", "en": "Connection pooling and pool sizing (HikariCP)" },
+      "priority": "important",
+      "requires": ["database-acid-transactions"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "HikariCP wiki · About pool sizing", "url": "https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing" },
+        { "type": "docs", "title": "HikariCP · Configuration", "url": "https://github.com/brettwooldridge/HikariCP" },
+        { "type": "article", "title": "PostgreSQL wiki · Number of database connections", "url": "https://wiki.postgresql.org/wiki/Number_Of_Database_Connections" },
+        { "type": "docs", "title": "PgBouncer · Features (pooling modes)", "url": "https://www.pgbouncer.org/features.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Mở connection tốn kém (TCP, TLS, xác thực; PostgreSQL fork một process cho mỗi connection). Pool giữ sẵn connection và cho mượn trong thời gian một transaction.",
+            "- DB chỉ chạy song song thật sự khoảng (số core × 1–2) query; nhiều connection hơn chỉ thêm context switch và tranh lock. Công thức khởi điểm trong wiki của HikariCP/PostgreSQL: `connections = (core_count × 2) + effective_spindle_count`.",
+            "- Tổng connection = số instance app × `maximumPoolSize` (+ job, admin) phải nhỏ hơn `max_connections` của DB.",
+            "- Tham số HikariCP chính: `maximumPoolSize`; `minimumIdle` (khuyên bỏ trống để pool cố định bằng max); `connectionTimeout` (thời gian chờ mượn, mặc định 30 s); `maxLifetime` (ngắn hơn giới hạn của DB/firewall vài giây trở lên); `leakDetectionThreshold`.",
+            "- **PgBouncer** (pooler bên ngoài): session / transaction / statement pooling; transaction mode cho hàng nghìn client dùng vài chục connection thật, nhưng hạn chế session state (`SET`, temp table, advisory lock; prepared statement chỉ được hỗ trợ từ bản 1.21)."
+          ],
+          "en": [
+            "- Opening a connection is expensive (TCP, TLS, authentication; PostgreSQL forks a process per connection). A pool keeps connections open and lends one for the length of a transaction.",
+            "- A database truly runs about (cores × 1–2) queries at once; more connections only add context switches and lock contention. The starting formula from the HikariCP/PostgreSQL wikis: `connections = (core_count × 2) + effective_spindle_count`.",
+            "- Total connections = app instances × `maximumPoolSize` (+ jobs, admin) must stay below the database's `max_connections`.",
+            "- Key HikariCP settings: `maximumPoolSize`; `minimumIdle` (best left unset so the pool is fixed at max); `connectionTimeout` (wait to borrow, 30 s by default); `maxLifetime` (at least several seconds below any database/firewall limit); `leakDetectionThreshold`.",
+            "- **PgBouncer** (an external pooler): session / transaction / statement pooling; transaction mode lets thousands of clients share a few dozen real connections, but restricts session state (`SET`, temp tables, advisory locks; prepared statements are supported only from version 1.21)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```yaml",
+            "spring:",
+            "  datasource:",
+            "    hikari:",
+            "      maximum-pool-size: 10        # start small, measure, then adjust",
+            "      connection-timeout: 3000     # fail fast instead of piling up threads",
+            "      max-lifetime: 1680000        # 28 min, below the DB/proxy idle limit",
+            "      leak-detection-threshold: 20000",
+            "```",
+            "- Đo bằng metric của pool (Micrometer: `hikaricp.connections.active`, `.pending`, `.usage`, `.acquire`): pending > 0 kéo dài và acquire time cao nghĩa là pool cạn hoặc transaction quá dài.",
+            "- Tránh pool deadlock: một request giữ một connection rồi cần thêm connection thứ hai (gọi method `REQUIRES_NEW`) → theo wiki HikariCP, pool tối thiểu = số thread × (số connection mỗi thread cần − 1) + 1."
+          ],
+          "en": [
+            "```yaml",
+            "spring:",
+            "  datasource:",
+            "    hikari:",
+            "      maximum-pool-size: 10        # start small, measure, then adjust",
+            "      connection-timeout: 3000     # fail fast instead of piling up threads",
+            "      max-lifetime: 1680000        # 28 min, below the DB/proxy idle limit",
+            "      leak-detection-threshold: 20000",
+            "```",
+            "- Measure with pool metrics (Micrometer: `hikaricp.connections.active`, `.pending`, `.usage`, `.acquire`): sustained pending > 0 and high acquire time mean an exhausted pool or overly long transactions.",
+            "- Avoid pool deadlock: a request holding one connection that needs a second (calling a `REQUIRES_NEW` method) → per the HikariCP wiki, the minimum pool = threads × (connections needed per thread − 1) + 1."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi app Spring Boot dùng HikariCP mặc định; chỉnh pool khi thấy pending/timeout hoặc DB quá tải connection.",
+            "- Nhiều instance, microservice hoặc serverless cùng trỏ vào một PostgreSQL → thêm PgBouncer ở transaction mode.",
+            "- Virtual threads (Java 21): hàng nghìn request đồng thời nhưng pool vẫn nhỏ; pool trở thành nơi giới hạn concurrency vào DB, đúng như mong muốn."
+          ],
+          "en": [
+            "- Every Spring Boot app uses HikariCP by default; tune it when you see pending/timeouts or connection overload on the database.",
+            "- Many instances, microservices or serverless functions on one PostgreSQL → add PgBouncer in transaction mode.",
+            "- Virtual threads (Java 21): thousands of concurrent requests, yet the pool stays small; it becomes the intended limit on database concurrency."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tăng pool lên 100–200 khi hệ thống chậm: DB còn chậm hơn vì tranh CPU và lock; nguyên nhân thật thường là query chậm hoặc transaction dài.",
+            "- Giữ connection trong lúc gọi HTTP/IO bên ngoài (trong transaction, hoặc `spring.jpa.open-in-view` bật mặc định giữ persistence context, thường cả connection, tới hết request).",
+            "- `maxLifetime` dài hơn idle timeout của firewall/load balancer → connection chết, lỗi ngẫu nhiên kiểu 'connection reset'.",
+            "- Leak: quên đóng connection/ResultSet khi dùng JDBC thủ công; bật `leakDetectionThreshold` để thấy stack trace.",
+            "- PgBouncer transaction mode với code dùng session state (`SET search_path` cho schema-per-tenant, temp table, session advisory lock): state lẫn giữa các client."
+          ],
+          "en": [
+            "- Raising the pool to 100–200 when things are slow: the database gets slower from CPU and lock contention; the real cause is usually slow queries or long transactions.",
+            "- Holding connections during external HTTP/IO (inside transactions, or via `spring.jpa.open-in-view`, on by default, which keeps the persistence context, and often the connection, until the request ends).",
+            "- A `maxLifetime` longer than a firewall/load balancer idle timeout → dead connections and random 'connection reset' errors.",
+            "- Leaks: unclosed connections/ResultSets in hand-written JDBC; enable `leakDetectionThreshold` to get stack traces.",
+            "- PgBouncer transaction mode with code relying on session state (`SET search_path` for schema-per-tenant, temp tables, session advisory locks): state leaks between clients."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-schema-migrations",
+      "title": { "vi": "Schema migration và thay đổi zero-downtime", "en": "Schema migrations and zero-downtime changes" },
+      "priority": "important",
+      "requires": ["database-locking-deadlocks"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Flyway · Migrations", "url": "https://documentation.red-gate.com/flyway/flyway-concepts/migrations" },
+        { "type": "docs", "title": "Liquibase · Changelogs", "url": "https://docs.liquibase.com/concepts/changelogs/home.html" },
+        { "type": "article", "title": "Martin Fowler · Parallel Change (expand and contract)", "url": "https://martinfowler.com/bliki/ParallelChange.html" },
+        { "type": "article", "title": "strong_migrations · Safe and unsafe schema operations", "url": "https://github.com/ankane/strong_migrations" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Schema là code: mỗi thay đổi là một migration có version, chạy theo thứ tự và được ghi vào table lịch sử (`flyway_schema_history`, `DATABASECHANGELOG`). Mọi môi trường đi cùng một đường.",
+            "- **Flyway**: file SQL `V1__init.sql`, `V2__add_invoice_due_date.sql` (versioned), `R__...` (repeatable); checksum phát hiện migration đã chạy bị sửa. **Liquibase**: changelog (XML/YAML/SQL), changeset định danh bằng id + author, có rollback và precondition.",
+            "- **Zero-downtime**: app version cũ và mới cùng chạy trên một schema trong lúc deploy → mọi thay đổi phải **tương thích ngược**: **expand → migrate → contract**.",
+            "- Thao tác nguy hiểm trên table lớn: thêm column với default tính lúc chạy (rewrite table), đổi kiểu column, tạo index không `CONCURRENTLY`, thêm FK/CHECK không `NOT VALID`, đổi tên column/table đang được dùng."
+          ],
+          "en": [
+            "- Schema is code: every change is a versioned migration, applied in order and recorded in a history table (`flyway_schema_history`, `DATABASECHANGELOG`). Every environment follows the same path.",
+            "- **Flyway**: SQL files `V1__init.sql`, `V2__add_invoice_due_date.sql` (versioned), `R__...` (repeatable); checksums detect edits to applied migrations. **Liquibase**: changelogs (XML/YAML/SQL), changesets identified by id + author, with rollbacks and preconditions.",
+            "- **Zero-downtime**: the old and new app versions run against one schema during a deploy → every change must be **backward compatible**: **expand → migrate → contract**.",
+            "- Dangerous operations on large tables: adding a column with a volatile default (table rewrite), changing a column type, creating an index without `CONCURRENTLY`, adding an FK/CHECK without `NOT VALID`, renaming a column/table in use."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Đổi tên column `customer_ref` thành `customer_code` không downtime:",
+            "1. Expand: thêm column mới (nullable); app ghi vào cả hai column.",
+            "2. Migrate: backfill theo lô nhỏ (vài nghìn row mỗi transaction).",
+            "3. Chuyển đọc sang column mới; deploy.",
+            "4. Contract: ngừng ghi column cũ, deploy, rồi mới drop column cũ ở release sau.",
+            "```sql",
+            "-- PostgreSQL: safe building blocks",
+            "SET lock_timeout = '5s';                                         -- never queue behind a long transaction",
+            "CREATE INDEX CONCURRENTLY ix_invoice_due ON invoice (due_date);  -- outside a transaction block",
+            "ALTER TABLE invoice ADD CONSTRAINT fk_invoice_customer",
+            "  FOREIGN KEY (customer_id) REFERENCES customer (id) NOT VALID;",
+            "ALTER TABLE invoice VALIDATE CONSTRAINT fk_invoice_customer;     -- scans without blocking writes",
+            "```",
+            "- Flyway: `CREATE INDEX CONCURRENTLY` không chạy được trong transaction: để nó thành một migration riêng, hoặc đặt `executeInTransaction=false` trong script config.",
+            "- MySQL/MariaDB: online DDL (`ALGORITHM=INSTANT` hoặc `INPLACE`, `LOCK=NONE`), hoặc `gh-ost` / `pt-online-schema-change` cho table lớn."
+          ],
+          "en": [
+            "- Renaming column `customer_ref` to `customer_code` without downtime:",
+            "1. Expand: add the new nullable column; the app writes both columns.",
+            "2. Migrate: backfill in small batches (a few thousand rows per transaction).",
+            "3. Switch reads to the new column; deploy.",
+            "4. Contract: stop writing the old column, deploy, and drop it only in a later release.",
+            "```sql",
+            "-- PostgreSQL: safe building blocks",
+            "SET lock_timeout = '5s';                                         -- never queue behind a long transaction",
+            "CREATE INDEX CONCURRENTLY ix_invoice_due ON invoice (due_date);  -- outside a transaction block",
+            "ALTER TABLE invoice ADD CONSTRAINT fk_invoice_customer",
+            "  FOREIGN KEY (customer_id) REFERENCES customer (id) NOT VALID;",
+            "ALTER TABLE invoice VALIDATE CONSTRAINT fk_invoice_customer;     -- scans without blocking writes",
+            "```",
+            "- Flyway: `CREATE INDEX CONCURRENTLY` cannot run inside a transaction: give it its own migration, or set `executeInTransaction=false` in the script config.",
+            "- MySQL/MariaDB: online DDL (`ALGORITHM=INSTANT` or `INPLACE`, `LOCK=NONE`), or `gh-ost` / `pt-online-schema-change` for large tables."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi thay đổi schema đi qua migration tool, được review như code, chạy trong CI trên DB thật (Testcontainers).",
+            "- Rolling deploy/blue-green: luôn expand/contract; không đổi tên hay xóa column trong cùng release với code còn dùng nó.",
+            "- Data migration lớn (backfill hàng chục triệu row): job riêng, chia lô, dừng và chạy tiếp được, không nằm trong migration chạy lúc app khởi động."
+          ],
+          "en": [
+            "- Every schema change goes through the migration tool, is reviewed like code and runs in CI against a real database (Testcontainers).",
+            "- Rolling or blue-green deploys: always expand/contract; never rename or drop a column in the same release as code that still uses it.",
+            "- Large data migrations (backfilling tens of millions of rows): a separate, batched, resumable job, not part of the migrations run at app startup."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Sửa file migration đã chạy → checksum mismatch, hoặc các môi trường lệch nhau.",
+            "- Migration chạy lúc app khởi động với DDL giữ lock lâu → rolling deploy treo và health check thất bại.",
+            "- `ALTER TABLE` chờ lock sau một transaction dài và chặn toàn bộ truy cập table (không đặt `lock_timeout`).",
+            "- Drop column trong khi app version cũ vẫn chạy và `SELECT` column đó (entity JPA) → lỗi ngay.",
+            "- Trông cậy vào rollback script tự động cho thay đổi phá dữ liệu: drop column thì rollback không đem dữ liệu về; ưu tiên roll-forward."
+          ],
+          "en": [
+            "- Editing an applied migration → checksum mismatch, or environments drifting apart.",
+            "- Migrations at app startup with long-locking DDL → the rolling deploy hangs and health checks fail.",
+            "- An `ALTER TABLE` queued behind a long transaction blocks all access to the table (no `lock_timeout` set).",
+            "- Dropping a column while the old app version still runs and `SELECT`s it (a JPA entity) → immediate errors.",
+            "- Relying on automatic rollback scripts for destructive changes: a dropped column's data does not come back; prefer rolling forward."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-multi-tenancy",
+      "title": { "vi": "Các mô hình multi-tenancy", "en": "Multi-tenancy models" },
+      "priority": "important",
+      "requires": ["database-composite-covering-index", "database-connection-pooling"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Azure Architecture · Multitenant storage and data approaches", "url": "https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data" },
+        { "type": "docs", "title": "PostgreSQL · Row security policies", "url": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html" },
+        { "type": "docs", "title": "Citus · Multi-tenant applications", "url": "https://docs.citusdata.com/en/stable/use_cases/multi_tenant.html" },
+        { "type": "docs", "title": "SQL Server · Row-level security", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/security/row-level-security" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Shared schema** (mọi tenant chung table, có column `tenant_id`): rẻ nhất, migrate một lần, chứa được rất nhiều tenant; rủi ro rò dữ liệu khi quên điều kiện tenant, và noisy neighbor.",
+            "- **Schema per tenant**: cô lập tốt hơn, backup/restore theo tenant dễ hơn; migration phải chạy N lần, hàng nghìn schema làm catalog nặng, connection phải đổi `search_path`.",
+            "- **Database per tenant**: cô lập mạnh nhất (bảo mật, hiệu năng, data residency, tùy biến), chi phí và vận hành cao nhất; hợp với ít tenant lớn hoặc có yêu cầu riêng.",
+            "- **Hybrid** hay gặp: tenant nhỏ ở shared schema, tenant lớn tách DB riêng; một tầng routing biết tenant nằm ở đâu."
+          ],
+          "en": [
+            "- **Shared schema** (all tenants in the same tables with a `tenant_id` column): cheapest, one migration run, scales to very many tenants; risks cross-tenant leaks when a tenant filter is forgotten, plus noisy neighbours.",
+            "- **Schema per tenant**: better isolation and easier per-tenant backup/restore; migrations run N times, thousands of schemas bloat the catalog, and connections must switch `search_path`.",
+            "- **Database per tenant**: the strongest isolation (security, performance, data residency, customization) at the highest cost and operational load; suits a few large or demanding tenants.",
+            "- A common **hybrid**: small tenants share a schema, large tenants get their own database; a routing layer knows where each tenant lives."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- shared schema, enforced in the database as a second line of defence",
+            "ALTER TABLE shipment ENABLE ROW LEVEL SECURITY;",
+            "CREATE POLICY tenant_isolation ON shipment",
+            "  USING (tenant_id = current_setting('app.tenant_id')::bigint);",
+            "-- set per transaction from the app (true = local to this transaction)",
+            "SELECT set_config('app.tenant_id', '42', true);",
+            "```",
+            "- App: lấy tenant từ token, đặt vào context; MyBatis interceptor, Hibernate filter hoặc `@TenantId` (Hibernate 6) thêm `tenant_id` vào mọi query; mọi index và unique key bắt đầu bằng `tenant_id`.",
+            "- Schema hoặc DB per tenant: `AbstractRoutingDataSource` hoặc `MultiTenantConnectionProvider` của Hibernate; Flyway chạy lặp migration cho từng tenant."
+          ],
+          "en": [
+            "```sql",
+            "-- shared schema, enforced in the database as a second line of defence",
+            "ALTER TABLE shipment ENABLE ROW LEVEL SECURITY;",
+            "CREATE POLICY tenant_isolation ON shipment",
+            "  USING (tenant_id = current_setting('app.tenant_id')::bigint);",
+            "-- set per transaction from the app (true = local to this transaction)",
+            "SELECT set_config('app.tenant_id', '42', true);",
+            "```",
+            "- App side: take the tenant from the token into a context; a MyBatis interceptor, a Hibernate filter or `@TenantId` (Hibernate 6) adds `tenant_id` to every query; every index and unique key starts with `tenant_id`.",
+            "- Schema or database per tenant: `AbstractRoutingDataSource` or Hibernate's `MultiTenantConnectionProvider`; Flyway loops the migrations over every tenant."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- SaaS có nhiều tenant nhỏ và vừa (ERP cho các công ty forwarding) → shared schema + `tenant_id` + RLS.",
+            "- Khách yêu cầu tách dữ liệu theo hợp đồng hay luật, hoặc tenant rất lớn → DB riêng cho tenant đó.",
+            "- Phỏng vấn: so sánh theo các trục mức cô lập, chi phí, vận hành (migration, backup), số tenant tối đa, noisy neighbor."
+          ],
+          "en": [
+            "- SaaS with many small and medium tenants (an ERP for forwarding companies) → shared schema + `tenant_id` + RLS.",
+            "- Contractual or legal data separation, or a very large tenant → a dedicated database for that tenant.",
+            "- Interviews: compare along isolation, cost, operations (migrations, backups), tenant count and noisy neighbours."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Một query quên `WHERE tenant_id = ?` (báo cáo, job, native query) → rò dữ liệu giữa các khách: lỗi nghiêm trọng nhất của shared schema.",
+            "- RLS không áp dụng cho owner của table hay superuser (cần `FORCE ROW LEVEL SECURITY` và app dùng role riêng); `SET` không có `LOCAL` trên connection pool làm tenant id rò sang request sau.",
+            "- Unique key hay số thứ tự nghiệp vụ (số invoice) không tính theo tenant.",
+            "- Schema per tenant với hàng nghìn tenant: migration chạy hàng giờ, một tenant lỗi giữa chừng làm các schema lệch version.",
+            "- Statistics và plan bị tenant lớn chi phối (parameter sniffing theo tenant)."
+          ],
+          "en": [
+            "- One query missing `WHERE tenant_id = ?` (a report, a job, a native query) → data leaks between customers: the worst failure of a shared schema.",
+            "- RLS does not apply to the table owner or superusers (use `FORCE ROW LEVEL SECURITY` and a dedicated app role); a plain `SET` (not `LOCAL`) on a pooled connection leaks the tenant id to the next request.",
+            "- Unique keys or business sequences (invoice numbers) not scoped by tenant.",
+            "- Schema per tenant with thousands of tenants: migrations take hours, and one failing tenant leaves schemas at different versions.",
+            "- Statistics and plans dominated by a large tenant (parameter sniffing by tenant)."
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,433 @@
+{
+  "id": "spring-data",
+  "name": { "vi": "Giai đoạn 4 · Data access và cache", "en": "Phase 4 · Data access and caching" },
+  "items": [
+    {
+      "id": "spring-data-jpa-vs-mybatis",
+      "title": { "vi": "Spring Data JPA và MyBatis", "en": "Spring Data JPA vs MyBatis" },
+      "priority": "important",
+      "requires": ["spring-transactional"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Spring Data JPA Reference", "url": "https://docs.spring.io/spring-data/jpa/reference/index.html" },
+        { "type": "docs", "title": "Spring Data JPA: Transactionality", "url": "https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html" },
+        { "type": "docs", "title": "MyBatis-Spring-Boot-Starter", "url": "https://mybatis.org/spring-boot-starter/mybatis-spring-boot-autoconfigure/" },
+        { "type": "docs", "title": "MyBatis-Spring: Transactions", "url": "https://mybatis.org/spring/transactions.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- JPA (Hibernate) là ORM: map entity ↔ bảng và quản lý **persistence context** (first-level cache sống theo transaction). Entity được load ra sẽ được theo dõi; trước khi commit Hibernate so sánh với bản chụp ban đầu (dirty checking) và tự sinh `UPDATE`.",
+            "- Spring Data JPA thêm repository: derived query (`findByStatusAndCreatedAtAfter`), `@Query`, projection, `Pageable`, `Specification`.",
+            "- MyBatis là SQL mapper: bạn viết SQL (XML hoặc annotation), MyBatis map result set → object (`resultMap`, nested result). Không có persistence context, không dirty checking, không lazy loading mặc định.",
+            "- Cả hai dùng cùng `DataSource` và có thể chung transaction của Spring (`JpaTransactionManager` expose JDBC connection cho MyBatis và `JdbcTemplate`)."
+          ],
+          "en": [
+            "- JPA (Hibernate) is an ORM: it maps entities ↔ tables and manages a **persistence context** (a first-level cache scoped to the transaction). Loaded entities are tracked; before commit Hibernate compares them with their original snapshot (dirty checking) and generates `UPDATE`s.",
+            "- Spring Data JPA adds repositories: derived queries (`findByStatusAndCreatedAtAfter`), `@Query`, projections, `Pageable`, `Specification`.",
+            "- MyBatis is a SQL mapper: you write the SQL (XML or annotations) and it maps result sets to objects (`resultMap`, nested results). No persistence context, no dirty checking, no lazy loading by default.",
+            "- Both use the same `DataSource` and can share one Spring transaction (`JpaTransactionManager` exposes its JDBC connection to MyBatis and `JdbcTemplate`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "| | Spring Data JPA | MyBatis |",
+            "| --- | --- | --- |",
+            "| SQL | sinh tự động, JPQL/Criteria | viết tay, kiểm soát hoàn toàn |",
+            "| CRUD, aggregate nhiều quan hệ | nhanh, ít code | nhiều SQL lặp lại |",
+            "| Report, query tối ưu, SQL đặc thù DB | khó, hay phải về native query | tự nhiên |",
+            "| Bẫy chính | N+1, lazy loading, flush ngầm | SQL rải rác, mapping tay, dynamic SQL dài |",
+            "- Flush: Hibernate đẩy thay đổi xuống DB trước commit và trước query có thể bị ảnh hưởng (`FlushMode.AUTO`), nên lỗi constraint có thể nổ ở một dòng khác với dòng gọi `save()`.",
+            "- `save()` của Spring Data: entity mới → `persist`; entity đã có id → `merge` (thêm một `SELECT` nếu chưa nằm trong context). Entity đang managed thì không cần gọi `save()`.",
+            "- Dùng chung: JPA cho write model (aggregate, `@Version`), MyBatis hoặc `JdbcTemplate` cho query đọc phức tạp và báo cáo (CQRS mức nhẹ). Query MyBatis không thấy thay đổi chưa flush trong persistence context: gọi `entityManager.flush()` trước khi đọc."
+          ],
+          "en": [
+            "| | Spring Data JPA | MyBatis |",
+            "| --- | --- | --- |",
+            "| SQL | generated, JPQL/Criteria | hand-written, full control |",
+            "| CRUD, aggregates with relations | fast, little code | repetitive SQL |",
+            "| Reports, tuned queries, vendor SQL | awkward, often native queries | natural |",
+            "| Main traps | N+1, lazy loading, implicit flush | scattered SQL, manual mapping, long dynamic SQL |",
+            "- Flush: Hibernate pushes changes to the database before commit and before queries they could affect (`FlushMode.AUTO`), so a constraint violation can surface on a line far from the `save()` call.",
+            "- Spring Data's `save()`: a new entity → `persist`; an entity with an id → `merge` (an extra `SELECT` if it is not in the context). A managed entity needs no `save()` at all.",
+            "- Mixing them: JPA for the write model (aggregates, `@Version`), MyBatis or `JdbcTemplate` for complex reads and reports (light CQRS). A MyBatis query does not see unflushed changes in the persistence context: call `entityManager.flush()` before reading."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Domain nhiều quan hệ, nhiều CRUD, cần optimistic locking và audit → JPA. Query nặng, schema legacy, SQL do DBA tối ưu, batch và report → MyBatis, `JdbcTemplate` hoặc jOOQ.",
+            "- Phỏng vấn: \"vì sao dự án chọn MyBatis/JPA?\" trả lời bằng trade-off cụ thể, không bằng sở thích."
+          ],
+          "en": [
+            "- Relation-heavy domains with lots of CRUD, optimistic locking and auditing → JPA. Heavy queries, legacy schemas, DBA-tuned SQL, batches and reports → MyBatis, `JdbcTemplate` or jOOQ.",
+            "- Interview: answer \"why did your project choose MyBatis/JPA?\" with concrete trade-offs, not taste."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `spring.jpa.open-in-view=true` là mặc định của Boot (có log cảnh báo): persistence context mở suốt request, lazy loading lén chạy query lúc serialize và giữ connection lâu hơn. Nên tắt cho REST API.",
+            "- Gọi setter trên entity managed \"chỉ để tính toán\" → thành `UPDATE` khi commit.",
+            "- Trộn JPA và MyBatis trong một transaction mà không flush → MyBatis đọc dữ liệu cũ.",
+            "- MyBatis `${}` thay vì `#{}` → SQL injection; `<if>` trong dynamic SQL sinh `WHERE` rỗng → `UPDATE`/`DELETE` cả bảng.",
+            "- `spring.jpa.hibernate.ddl-auto=update` ở production; dùng Flyway hoặc Liquibase.",
+            "- Id kiểu `IDENTITY`: Hibernate không batch insert được; cần `SEQUENCE` + `hibernate.jdbc.batch_size`."
+          ],
+          "en": [
+            "- `spring.jpa.open-in-view=true` is Boot's default (with a startup warning): the persistence context stays open for the whole request, lazy loading quietly runs queries during serialization, and connections are held longer. Turn it off for REST APIs.",
+            "- Calling a setter on a managed entity \"just to compute something\" → an `UPDATE` at commit.",
+            "- Mixing JPA and MyBatis in one transaction without flushing → MyBatis reads stale data.",
+            "- MyBatis `${}` instead of `#{}` → SQL injection; an `<if>` in dynamic SQL produces an empty `WHERE` → an `UPDATE`/`DELETE` of the whole table.",
+            "- `spring.jpa.hibernate.ddl-auto=update` in production; use Flyway or Liquibase.",
+            "- `IDENTITY` ids: Hibernate cannot batch inserts; use `SEQUENCE` with `hibernate.jdbc.batch_size`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-jpa-n-plus-one",
+      "title": { "vi": "N+1 query và lazy loading", "en": "N+1 queries and lazy loading" },
+      "priority": "must",
+      "requires": ["spring-data-jpa-vs-mybatis"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Spring Data JPA: Query Methods (@EntityGraph)", "url": "https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html" },
+        { "type": "docs", "title": "Spring Data JPA: Projections", "url": "https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html" },
+        { "type": "docs", "title": "Hibernate ORM 6.6 User Guide (Fetching)", "url": "https://docs.jboss.org/hibernate/orm/6.6/userguide/html_single/Hibernate_User_Guide.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- N+1: 1 query lấy N dòng cha, rồi N query lấy quan hệ của từng dòng, thường do truy cập lazy association trong vòng lặp hoặc lúc serialize JSON. 100 đơn → 101 query; latency tăng tuyến tính theo dữ liệu.",
+            "- Mặc định JPA: `@ManyToOne`/`@OneToOne` là **EAGER**, `@OneToMany`/`@ManyToMany` là LAZY. EAGER không sửa được N+1: với JPQL nó vẫn sinh N query phụ, chỉ là sinh ngay.",
+            "- Lazy association là proxy (hoặc collection `PersistentBag`); truy cập khi persistence context đã đóng → `LazyInitializationException`.",
+            "- MyBatis cũng có N+1: `<association select=...>`/`<collection select=...>` (nested select) chạy một query cho mỗi dòng; nested result map trên một câu `JOIN` thì không."
+          ],
+          "en": [
+            "- N+1: one query fetches N parent rows, then N queries fetch each row's relation, usually from touching a lazy association in a loop or during JSON serialization. 100 orders → 101 queries; latency grows linearly with data.",
+            "- JPA defaults: `@ManyToOne`/`@OneToOne` are **EAGER**, `@OneToMany`/`@ManyToMany` are LAZY. EAGER does not fix N+1: with JPQL it still issues N extra queries, just immediately.",
+            "- A lazy association is a proxy (or a `PersistentBag` collection); touching it after the persistence context closed → `LazyInitializationException`.",
+            "- MyBatis has N+1 too: `<association select=...>`/`<collection select=...>` (nested selects) run one query per row; a nested result map over a single `JOIN` does not."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Phát hiện: log SQL khi test (`logging.level.org.hibernate.SQL=DEBUG`), bật `hibernate.generate_statistics` hoặc assert số query trong test; trên production, trace có hàng loạt span SQL giống nhau.",
+            "- **Fetch join**: `JOIN FETCH` trong JPQL hoặc `@EntityGraph(attributePaths = ...)` trên repository method, tải quan hệ trong cùng một query.",
+            "- **Batch fetching**: `hibernate.default_batch_fetch_size=50` (hoặc `@BatchSize`) gom N query thành khoảng N/50 query `IN (...)`; ít xâm lấn, hợp khi không đổi được query.",
+            "- **DTO projection** cho màn hình chỉ đọc: chỉ lấy cột cần, không có entity managed, không có lazy.",
+            "```java",
+            "public interface OrderRepository extends JpaRepository<Order, Long> {",
+            "    @EntityGraph(attributePaths = {\"customer\", \"items\"})",
+            "    List<Order> findByStatus(OrderStatus status);",
+            "",
+            "    @Query(\"select new com.example.order.OrderSummary(o.id, c.name, o.total) \"",
+            "         + \"from Order o join o.customer c where o.status = :status\")",
+            "    List<OrderSummary> findSummaries(OrderStatus status);",
+            "}",
+            "```"
+          ],
+          "en": [
+            "- Detect it: log SQL in tests (`logging.level.org.hibernate.SQL=DEBUG`), enable `hibernate.generate_statistics` or assert query counts in tests; in production, a trace shows a burst of identical SQL spans.",
+            "- **Fetch join**: `JOIN FETCH` in JPQL or `@EntityGraph(attributePaths = ...)` on a repository method loads the relation in the same query.",
+            "- **Batch fetching**: `hibernate.default_batch_fetch_size=50` (or `@BatchSize`) turns N queries into about N/50 `IN (...)` queries; non-invasive, good when the query cannot change.",
+            "- **DTO projections** for read-only screens: only the needed columns, no managed entities, no lazy loading.",
+            "```java",
+            "public interface OrderRepository extends JpaRepository<Order, Long> {",
+            "    @EntityGraph(attributePaths = {\"customer\", \"items\"})",
+            "    List<Order> findByStatus(OrderStatus status);",
+            "",
+            "    @Query(\"select new com.example.order.OrderSummary(o.id, c.name, o.total) \"",
+            "         + \"from Order o join o.customer c where o.status = :status\")",
+            "    List<OrderSummary> findSummaries(OrderStatus status);",
+            "}",
+            "```"
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi màn hình danh sách và API trả collection; batch job duyệt nhiều entity.",
+            "- Phỏng vấn: định nghĩa N+1, ba cách sửa và trade-off, vì sao không dùng EAGER, `LazyInitializationException` và open-in-view."
+          ],
+          "en": [
+            "- Every list screen and every API returning a collection; batch jobs walking many entities.",
+            "- Interview: define N+1, three fixes and their trade-offs, why not EAGER, `LazyInitializationException` and open-in-view."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `JOIN FETCH` một collection kèm phân trang: Hibernate cảnh báo (HHH90003004) và phân trang **trong bộ nhớ** sau khi tải hết. Sửa: phân trang theo id trước rồi fetch theo danh sách id, hoặc dùng batch fetching.",
+            "- Fetch join hai collection kiểu `List` cùng lúc → `MultipleBagFetchException`, hoặc tích Descartes rất lớn khi dùng `Set`.",
+            "- \"Sửa\" `LazyInitializationException` bằng open-in-view hay `hibernate.enable_lazy_load_no_trans` → mỗi lần truy cập lazy lại chạy query (có thể mở connection mới), N+1 vẫn còn và khó thấy hơn.",
+            "- Jackson serialize entity có lazy association → N+1 lúc ghi JSON, hoặc vòng lặp vô hạn ở quan hệ hai chiều.",
+            "- `toString()`/`equals()`/`hashCode()` do Lombok sinh duyệt qua association → tự kích hoạt load."
+          ],
+          "en": [
+            "- `JOIN FETCH` on a collection plus pagination: Hibernate warns (HHH90003004) and paginates **in memory** after loading everything. Fix: page the ids first and fetch by id list, or use batch fetching.",
+            "- Fetch-joining two `List` collections at once → `MultipleBagFetchException`, or a huge Cartesian product with `Set`s.",
+            "- \"Fixing\" `LazyInitializationException` with open-in-view or `hibernate.enable_lazy_load_no_trans` → every lazy access still runs a query (possibly on a new connection); the N+1 stays and becomes harder to see.",
+            "- Jackson serializing entities with lazy associations → N+1 while writing JSON, or infinite recursion on bidirectional relations.",
+            "- Lombok-generated `toString()`/`equals()`/`hashCode()` walking associations → loads triggered by accident."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-hikaricp-pool",
+      "title": { "vi": "Connection pool HikariCP", "en": "HikariCP connection pooling" },
+      "priority": "important",
+      "requires": ["spring-transactional"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "HikariCP (configuration reference)", "url": "https://github.com/brettwooldridge/HikariCP" },
+        { "type": "article", "title": "About Pool Sizing (HikariCP wiki)", "url": "https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing" },
+        { "type": "docs", "title": "SQL Databases (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/data/sql.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Mở connection DB tốn kém (TCP, TLS, xác thực: hàng chục ms), nên pool giữ sẵn connection để mượn và trả. Spring Boot chọn HikariCP mặc định.",
+            "- Thuộc tính cần biết: `maximumPoolSize` (mặc định 10), `minimumIdle` (mặc định bằng max: pool cố định), `connectionTimeout` (30s: thời gian chờ mượn trước khi ném exception), `maxLifetime` (30 phút, phải ngắn hơn timeout phía DB, proxy, firewall), `idleTimeout`, `leakDetectionThreshold` (log stack trace nơi mượn nếu connection bị giữ quá lâu).",
+            "- Connection bị giữ từ lúc transaction bắt đầu tới lúc commit/rollback, hoặc suốt request nếu open-in-view đang bật."
+          ],
+          "en": [
+            "- Opening a database connection is expensive (TCP, TLS, authentication: tens of milliseconds), so a pool keeps connections to borrow and return. Spring Boot picks HikariCP by default.",
+            "- Settings to know: `maximumPoolSize` (default 10), `minimumIdle` (defaults to the max: a fixed-size pool), `connectionTimeout` (30s: how long a borrower waits before an exception), `maxLifetime` (30 minutes, must be shorter than any database, proxy or firewall timeout), `idleTimeout`, `leakDetectionThreshold` (logs the borrower's stack trace when a connection is held too long).",
+            "- A connection is held from the start of a transaction to its commit/rollback, or for the whole request while open-in-view is on."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Cấu hình qua `spring.datasource.hikari.*`: `maximum-pool-size`, `connection-timeout`, `max-lifetime`, `leak-detection-threshold`.",
+            "- Kích thước pool: công thức khởi điểm của HikariCP `connections = (core_count * 2) + effective_spindle_count`; pool nhỏ thường nhanh hơn pool lớn vì DB đỡ phải chuyển ngữ cảnh. Quan trọng hơn: `maximum-pool-size × số pod` phải nhỏ hơn `max_connections` của DB, chừa phần cho admin và migration.",
+            "- Theo dõi qua Micrometer: `hikaricp.connections.active`, `hikaricp.connections.pending` (thread đang chờ), `hikaricp.connections.acquire`, `hikaricp.connections.timeout`.",
+            "- 200 worker thread của Tomcat và 10 connection: khi DB chậm, 190 thread xếp hàng chờ. Đặt `connection-timeout` ngắn (vài giây) để fail fast thay vì treo."
+          ],
+          "en": [
+            "- Configure through `spring.datasource.hikari.*`: `maximum-pool-size`, `connection-timeout`, `max-lifetime`, `leak-detection-threshold`.",
+            "- Pool size: HikariCP's starting formula is `connections = (core_count * 2) + effective_spindle_count`; a small pool is often faster than a big one because the database context-switches less. More important: `maximum-pool-size × pod count` must stay below the database's `max_connections`, leaving room for admin and migrations.",
+            "- Watch it through Micrometer: `hikaricp.connections.active`, `hikaricp.connections.pending` (threads waiting), `hikaricp.connections.acquire`, `hikaricp.connections.timeout`.",
+            "- 200 Tomcat worker threads and 10 connections: when the database slows down, 190 threads queue up. Keep `connection-timeout` short (seconds) to fail fast instead of hanging."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Sự cố \"API chậm dần rồi timeout hàng loạt\" kèm `SQLTransientConnectionException: Connection is not available, request timed out after 30000ms` gần như luôn là pool cạn: transaction dài, gọi HTTP trong transaction, connection leak, `REQUIRES_NEW` lồng nhau.",
+            "- Khi scale số pod, hoặc bật virtual threads (hàng nghìn request đồng thời cùng tranh 10 connection)."
+          ],
+          "en": [
+            "- The incident \"the API slows down, then times out everywhere\" with `SQLTransientConnectionException: Connection is not available, request timed out after 30000ms` is almost always pool exhaustion: long transactions, HTTP calls inside transactions, connection leaks, nested `REQUIRES_NEW`.",
+            "- When scaling the number of pods, or enabling virtual threads (thousands of concurrent requests fighting over 10 connections)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tăng pool size để \"sửa\" chậm: DB quá tải thêm, lock contention tăng; tìm chỗ giữ connection lâu trước.",
+            "- `maxLifetime` dài hơn timeout của DB hay firewall → connection chết nằm trong pool, lỗi \"connection reset\" ngẫu nhiên.",
+            "- Tự lấy `dataSource.getConnection()` mà không đóng (thiếu try-with-resources) → leak.",
+            "- Một pool dùng chung cho request online và batch job → batch chiếm hết connection; tách pool hoặc giới hạn concurrency của batch.",
+            "- Autoscale làm `số pod × pool size` vượt `max_connections` → pod mới không lấy được connection."
+          ],
+          "en": [
+            "- Raising the pool size to \"fix\" slowness: more load on the database and more lock contention; first find what holds connections.",
+            "- `maxLifetime` longer than the database or firewall timeout → dead connections in the pool and random \"connection reset\" errors.",
+            "- Calling `dataSource.getConnection()` without closing it (no try-with-resources) → a leak.",
+            "- One pool shared by online requests and batch jobs → the batch takes every connection; split pools or cap batch concurrency.",
+            "- Autoscaling pushes `pods × pool size` above `max_connections` → new pods cannot get a connection."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-data-locking",
+      "title": { "vi": "Optimistic và pessimistic locking", "en": "Optimistic and pessimistic locking" },
+      "priority": "must",
+      "requires": ["spring-transaction-propagation-isolation", "spring-data-jpa-vs-mybatis"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Spring Data JPA: Locking", "url": "https://docs.spring.io/spring-data/jpa/reference/jpa/locking.html" },
+        { "type": "docs", "title": "Hibernate ORM 6.6 User Guide (Locking)", "url": "https://docs.jboss.org/hibernate/orm/6.6/userguide/html_single/Hibernate_User_Guide.html" },
+        { "type": "docs", "title": "PostgreSQL: Explicit Locking", "url": "https://www.postgresql.org/docs/current/explicit-locking.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Lost update: hai người đọc cùng một phiên bản, cùng sửa, người ghi sau đè mất thay đổi của người ghi trước. `READ COMMITTED` không chặn được.",
+            "- Optimistic locking: không lock khi đọc, kiểm tra version khi ghi. JPA: field `@Version`; Hibernate sinh `UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?`; 0 dòng bị ảnh hưởng → `OptimisticLockException` (Spring dịch thành `ObjectOptimisticLockingFailureException`).",
+            "- Pessimistic locking: lock dòng ngay khi đọc (`SELECT ... FOR UPDATE`), người khác phải chờ. Spring Data: `@Lock(LockModeType.PESSIMISTIC_WRITE)`; MyBatis: viết `FOR UPDATE` trong SQL."
+          ],
+          "en": [
+            "- Lost update: two users read the same version, both edit, and the later write silently overwrites the earlier one. `READ COMMITTED` does not prevent it.",
+            "- Optimistic locking: no lock on read, a version check on write. JPA: a `@Version` field; Hibernate issues `UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?`; zero rows affected → `OptimisticLockException` (translated by Spring to `ObjectOptimisticLockingFailureException`).",
+            "- Pessimistic locking: lock the row when reading (`SELECT ... FOR UPDATE`) so others wait. Spring Data: `@Lock(LockModeType.PESSIMISTIC_WRITE)`; MyBatis: write `FOR UPDATE` in the SQL."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Entity",
+            "class Shipment {",
+            "    @Id Long id;",
+            "    @Version long version;                 // checked and bumped on every UPDATE",
+            "    String status;",
+            "}",
+            "",
+            "interface StockRepository extends JpaRepository<Stock, Long> {",
+            "    @Lock(LockModeType.PESSIMISTIC_WRITE)",
+            "    @QueryHints(@QueryHint(name = \"jakarta.persistence.lock.timeout\", value = \"3000\"))",
+            "    Optional<Stock> findWithLockById(Long id);",
+            "}",
+            "```",
+            "- Nhiều người cùng sửa một form: đưa `version` ra client (field, hoặc header `ETag`/`If-Match`), client gửi lại khi lưu; version lệch → 409 Conflict kèm dữ liệu mới để người dùng xem và sửa lại.",
+            "- MyBatis tự làm: `UPDATE shipment SET status = #{status}, version = version + 1 WHERE id = #{id} AND version = #{version}`, số dòng trả về bằng 0 thì ném exception conflict.",
+            "- Retry tự động khi conflict chỉ dành cho thao tác tự tính lại được (tăng counter, trừ kho): retry **ngoài** transaction, đọc lại dữ liệu mới, giới hạn số lần."
+          ],
+          "en": [
+            "```java",
+            "@Entity",
+            "class Shipment {",
+            "    @Id Long id;",
+            "    @Version long version;                 // checked and bumped on every UPDATE",
+            "    String status;",
+            "}",
+            "",
+            "interface StockRepository extends JpaRepository<Stock, Long> {",
+            "    @Lock(LockModeType.PESSIMISTIC_WRITE)",
+            "    @QueryHints(@QueryHint(name = \"jakarta.persistence.lock.timeout\", value = \"3000\"))",
+            "    Optional<Stock> findWithLockById(Long id);",
+            "}",
+            "```",
+            "- Concurrent edits of one form: send `version` to the client (a field, or `ETag`/`If-Match` headers) and back on save; a mismatch → 409 Conflict with the fresh data so the user can review and redo.",
+            "- With MyBatis do it yourself: `UPDATE shipment SET status = #{status}, version = version + 1 WHERE id = #{id} AND version = #{version}`, and throw a conflict when zero rows are updated.",
+            "- Automatic retry on conflict only for operations that can recompute (incrementing a counter, decrementing stock): retry **outside** the transaction, reread fresh data, cap the attempts."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Optimistic: xung đột hiếm, người dùng sửa form, \"transaction\" dài qua nhiều request (không thể giữ lock DB qua HTTP).",
+            "- Pessimistic: xung đột thường xuyên trên ít dòng nóng (trừ kho, số dư), thao tác ngắn trong một transaction.",
+            "- Counter đơn giản: update nguyên tử (`UPDATE stock SET qty = qty - :n WHERE id = :id AND qty >= :n`) thường tốt hơn cả hai.",
+            "- Nhiều instance tranh một resource không phải một dòng DB → distributed lock (Redis, bảng lock) kèm fencing token."
+          ],
+          "en": [
+            "- Optimistic: rare conflicts, users editing forms, long \"transactions\" spanning several requests (database locks cannot be held across HTTP).",
+            "- Pessimistic: frequent conflicts on a few hot rows (stock, balances), short operations inside one transaction.",
+            "- Simple counters: an atomic update (`UPDATE stock SET qty = qty - :n WHERE id = :id AND qty >= :n`) usually beats both.",
+            "- Several instances competing for something that is not one database row → a distributed lock (Redis, a lock table) with a fencing token."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Có `@Version` nhưng API nhận DTO không có version, load lại entity rồi copy field → luôn so với version mới nhất, không bao giờ phát hiện conflict.",
+            "- Retry bên trong cùng transaction → transaction đã rollback-only, retry vô nghĩa.",
+            "- Pessimistic lock không có timeout → thread treo, pool cạn; lock nhiều dòng theo thứ tự khác nhau ở các luồng → deadlock.",
+            "- `SELECT ... FOR UPDATE` ngoài transaction (autocommit) → lock được nhả ngay sau câu lệnh.",
+            "- Bulk update JPQL (`@Modifying @Query`) bỏ qua `@Version` và persistence context → entity trong bộ nhớ đã cũ."
+          ],
+          "en": [
+            "- `@Version` exists but the API takes a DTO without the version, reloads the entity and copies fields → it always compares against the latest version and never detects a conflict.",
+            "- Retrying inside the same transaction → it is already rollback-only, so the retry is pointless.",
+            "- Pessimistic locks without a timeout → hung threads and an exhausted pool; locking several rows in different orders on different paths → deadlocks.",
+            "- `SELECT ... FOR UPDATE` outside a transaction (autocommit) → the lock is released right after the statement.",
+            "- JPQL bulk updates (`@Modifying @Query`) bypass `@Version` and the persistence context → in-memory entities go stale."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-cache-redis",
+      "title": { "vi": "Spring Cache với Redis", "en": "Spring Cache with Redis" },
+      "priority": "important",
+      "requires": ["spring-aop-proxies", "spring-transaction-events"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Declarative Annotation-based Caching", "url": "https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html" },
+        { "type": "docs", "title": "Caching (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/io/caching.html" },
+        { "type": "docs", "title": "Spring Data Redis: Redis Cache", "url": "https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Spring Cache là abstraction chạy trên AOP: `@Cacheable` (có trong cache thì trả luôn, không thì gọi method rồi lưu), `@CachePut` (luôn gọi và ghi đè), `@CacheEvict` (xoá), `@Caching` (gộp). Provider: Caffeine (local), Redis (dùng chung giữa các instance).",
+            "- Cache-aside là mẫu mặc định: đọc cache → miss → đọc DB → ghi cache. Dữ liệu trong cache luôn có thể cũ; câu hỏi là cũ bao lâu thì chấp nhận được.",
+            "- Key mặc định tạo từ tham số method (`SimpleKey`); nên khai báo rõ bằng SpEL (`key = \"#id\"`). TTL không nằm trong annotation: cấu hình trên `RedisCacheManager` (`RedisCacheConfiguration.entryTtl`) hoặc `spring.cache.redis.time-to-live`; mặc định entry **không hết hạn**."
+          ],
+          "en": [
+            "- Spring Cache is an AOP-based abstraction: `@Cacheable` (return the cached value, otherwise call the method and store the result), `@CachePut` (always call and overwrite), `@CacheEvict` (remove), `@Caching` (combine). Providers: Caffeine (local), Redis (shared across instances).",
+            "- Cache-aside is the default pattern: read the cache → miss → read the database → write the cache. Cached data can always be stale; the question is how stale is acceptable.",
+            "- The default key comes from the method parameters (`SimpleKey`); declare it explicitly with SpEL (`key = \"#id\"`). TTL is not in the annotation: configure it on the `RedisCacheManager` (`RedisCacheConfiguration.entryTtl`) or with `spring.cache.redis.time-to-live`; by default entries **never expire**."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Cacheable(cacheNames = \"product\", key = \"#id\", unless = \"#result == null\")",
+            "public ProductView find(long id) { /* ... */ }",
+            "",
+            "@CacheEvict(cacheNames = \"product\", key = \"#cmd.id()\")",
+            "@Transactional",
+            "public void update(UpdateProduct cmd) { /* ... */ }",
+            "",
+            "@Bean",
+            "RedisCacheManagerBuilderCustomizer productTtl() {",
+            "    return builder -> builder.withCacheConfiguration(\"product\",",
+            "            RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(10)));",
+            "}",
+            "```",
+            "- Invalidation: evict **sau khi commit** (`RedisCacheManager` bật `transactionAware()`, hoặc listener `AFTER_COMMIT`); evict trước commit thì request khác có thể đọc DB cũ và ghi lại vào cache. TTL là lưới an toàn cho mọi lần evict bị lỡ.",
+            "- Cache stampede (nhiều request cùng miss một key nóng và cùng đập vào DB): `@Cacheable(sync = true)` chỉ khoá trong **một JVM**; nhiều instance cần lock ngắn phân tán (`SET key NX PX`), làm mới sớm trước khi hết hạn, và thêm jitter vào TTL để các key không hết hạn cùng lúc.",
+            "- Serialization: JSON thay vì JDK serialization; cache DTO bất biến, không cache entity; đổi prefix key (thêm version) khi đổi cấu trúc DTO."
+          ],
+          "en": [
+            "```java",
+            "@Cacheable(cacheNames = \"product\", key = \"#id\", unless = \"#result == null\")",
+            "public ProductView find(long id) { /* ... */ }",
+            "",
+            "@CacheEvict(cacheNames = \"product\", key = \"#cmd.id()\")",
+            "@Transactional",
+            "public void update(UpdateProduct cmd) { /* ... */ }",
+            "",
+            "@Bean",
+            "RedisCacheManagerBuilderCustomizer productTtl() {",
+            "    return builder -> builder.withCacheConfiguration(\"product\",",
+            "            RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(10)));",
+            "}",
+            "```",
+            "- Invalidation: evict **after commit** (`RedisCacheManager` with `transactionAware()`, or an `AFTER_COMMIT` listener); evicting before commit lets another request read the old row and put it back. A TTL is the safety net for any missed eviction.",
+            "- Cache stampede (many requests miss one hot key and all hit the database): `@Cacheable(sync = true)` only locks within **one JVM**; several instances need a short distributed lock (`SET key NX PX`), early refresh before expiry, and TTL jitter so keys do not expire together.",
+            "- Serialization: JSON rather than JDK serialization; cache immutable DTOs, never entities; change the key prefix (add a version) when the DTO shape changes."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Dữ liệu đọc nhiều ghi ít, chấp nhận cũ vài giây đến vài phút: master data, cấu hình, profile, kết quả tính toán tốn kém.",
+            "- Không cache dữ liệu cần nhất quán mạnh (số dư, tồn kho dùng để quyết định) nếu không có cơ chế khác bảo vệ.",
+            "- Hai tầng: Caffeine local (rất nhanh, có thể lệch giữa instance) + Redis (dùng chung); invalidate tầng local qua Redis pub/sub.",
+            "- Phỏng vấn: cache-aside vs write-through, invalidation, stampede, penetration (key không tồn tại), avalanche (nhiều key hết hạn cùng lúc)."
+          ],
+          "en": [
+            "- Read-heavy, rarely written data that may be seconds to minutes stale: master data, configuration, profiles, expensive computations.",
+            "- Do not cache strongly consistent data (balances, stock used for decisions) unless something else protects it.",
+            "- Two levels: local Caffeine (very fast, may differ between instances) + shared Redis; invalidate the local level through Redis pub/sub.",
+            "- Interview: cache-aside vs write-through, invalidation, stampede, penetration (keys that do not exist), avalanche (many keys expiring together)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Self-invocation: gọi method `@Cacheable` trong cùng class → không qua cache.",
+            "- Không đặt TTL → dữ liệu cũ mãi mãi, Redis đầy rồi bắt đầu evict theo policy.",
+            "- Không cache kết quả \"không tìm thấy\" → key không tồn tại luôn đập vào DB (penetration); cache lỗi tạm thời quá lâu thì ngược lại.",
+            "- Redis chết kéo app chết theo: cấu hình `CacheErrorHandler` để lỗi cache chỉ log rồi đọc thẳng DB, và đặt timeout Redis ngắn.",
+            "- Key quá chung (cùng `cacheNames` cho nhiều method với `SimpleKey` giống nhau) → method này đọc nhầm dữ liệu của method kia."
+          ],
+          "en": [
+            "- Self-invocation: calling a `@Cacheable` method from the same class → the cache is bypassed.",
+            "- No TTL → stale data forever, Redis fills up and starts evicting by policy.",
+            "- Not caching \"not found\" → missing keys always hit the database (penetration); caching transient errors too long is the opposite mistake.",
+            "- Redis down takes the app down: configure a `CacheErrorHandler` so cache errors are logged and the database is read directly, and keep Redis timeouts short.",
+            "- Keys that are too generic (one `cacheNames` for several methods with identical `SimpleKey`s) → one method reads another's data."
+          ]
+        }
+      }
+    }
+  ]
+}

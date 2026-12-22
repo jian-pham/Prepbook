@@ -1,0 +1,436 @@
+{
+  "id": "spring-core",
+  "name": { "vi": "Giai đoạn 1 · Container và Spring Boot", "en": "Phase 1 · Container and Spring Boot" },
+  "items": [
+    {
+      "id": "spring-ioc-container",
+      "title": { "vi": "IoC container và ApplicationContext", "en": "The IoC container and ApplicationContext" },
+      "priority": "must",
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "The IoC Container (Spring Framework)", "url": "https://docs.spring.io/spring-framework/reference/core/beans/introduction.html" },
+        { "type": "docs", "title": "Container Extension Points", "url": "https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html" },
+        { "type": "docs", "title": "Basic Concepts: @Bean and @Configuration", "url": "https://docs.spring.io/spring-framework/reference/core/beans/java/basic-concepts.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- IoC (Inversion of Control): code không tự `new` dependency mà để container tạo, nối (wire) và quản lý vòng đời object. Object do container quản lý gọi là bean.",
+            "- `BeanFactory` là interface gốc (lấy bean, tạo khi cần). `ApplicationContext` mở rộng nó: tự đăng ký post-processor, publish event, `Environment` và profile, `MessageSource`, nạp resource. Mọi app Spring Boot chạy trên một `ApplicationContext`.",
+            "- Container làm việc với **BeanDefinition** (metadata: class, scope, dependency, init/destroy method, lazy, primary), không làm việc trực tiếp với class. Nguồn của BeanDefinition: component scan (`@Component`, `@Service`...), `@Bean` method trong `@Configuration`, `@Import`, auto-configuration.",
+            "- Hai điểm mở rộng hay bị hỏi: `BeanFactoryPostProcessor` sửa **BeanDefinition** trước khi bean nào được tạo (ví dụ thay `${...}` bằng giá trị property); `BeanPostProcessor` xử lý **instance** sau khi tạo (inject `@Autowired`, gọi `@PostConstruct`, bọc proxy cho `@Transactional`, `@Async`)."
+          ],
+          "en": [
+            "- IoC (Inversion of Control): code does not `new` its dependencies; the container creates them, wires them and manages their lifecycle. An object managed by the container is a bean.",
+            "- `BeanFactory` is the root interface (get beans, create on demand). `ApplicationContext` extends it: it registers post-processors automatically, publishes events, owns the `Environment` and profiles, `MessageSource` and resource loading. Every Spring Boot app runs on an `ApplicationContext`.",
+            "- The container works with **BeanDefinitions** (metadata: class, scope, dependencies, init/destroy methods, lazy, primary), not with classes directly. They come from component scanning (`@Component`, `@Service`...), `@Bean` methods in `@Configuration` classes, `@Import` and auto-configuration.",
+            "- The two extension points interviewers ask about: a `BeanFactoryPostProcessor` changes **BeanDefinitions** before any bean exists (for example resolving `${...}` placeholders); a `BeanPostProcessor` handles **instances** after creation (`@Autowired` injection, `@PostConstruct`, wrapping a proxy for `@Transactional` or `@Async`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- `refresh()` chạy theo thứ tự: nạp BeanDefinition → chạy các `BeanFactoryPostProcessor` (trong đó `ConfigurationClassPostProcessor` xử lý `@Configuration`, `@ComponentScan`, `@Import`) → đăng ký các `BeanPostProcessor` → tạo mọi singleton không lazy → publish `ContextRefreshedEvent`. Spring Boot chạy tiếp `ApplicationRunner`/`CommandLineRunner` rồi publish `ApplicationReadyEvent`.",
+            "- `@Configuration` (mặc định `proxyBeanMethods = true`) được CGLIB tạo subclass: gọi một `@Bean` method từ method khác trả về **cùng** singleton. Với `proxyBeanMethods = false` hoặc `@Bean` trong `@Component` (lite mode), lời gọi đó tạo object mới. Auto-configuration của Boot dùng `proxyBeanMethods = false` để khởi động nhanh hơn.",
+            "```java",
+            "@Configuration",
+            "class PersistenceConfig {",
+            "    @Bean DataSource dataSource() { return new HikariDataSource(hikariConfig()); }",
+            "    @Bean JdbcTemplate jdbcTemplate() { return new JdbcTemplate(dataSource()); } // same singleton only in full mode",
+            "}",
+            "```",
+            "- Quan sát container: `/actuator/beans` liệt kê bean và dependency; `/actuator/conditions` cho biết bean nào được auto-configuration tạo và vì sao."
+          ],
+          "en": [
+            "- `refresh()` runs in this order: load BeanDefinitions → run every `BeanFactoryPostProcessor` (including `ConfigurationClassPostProcessor`, which handles `@Configuration`, `@ComponentScan`, `@Import`) → register the `BeanPostProcessor`s → create every non-lazy singleton → publish `ContextRefreshedEvent`. Spring Boot then runs `ApplicationRunner`/`CommandLineRunner` beans and publishes `ApplicationReadyEvent`.",
+            "- A `@Configuration` class (default `proxyBeanMethods = true`) is subclassed with CGLIB: calling one `@Bean` method from another returns the **same** singleton. With `proxyBeanMethods = false`, or a `@Bean` inside a `@Component` (lite mode), that call creates a new object. Boot's auto-configurations use `proxyBeanMethods = false` to start faster.",
+            "```java",
+            "@Configuration",
+            "class PersistenceConfig {",
+            "    @Bean DataSource dataSource() { return new HikariDataSource(hikariConfig()); }",
+            "    @Bean JdbcTemplate jdbcTemplate() { return new JdbcTemplate(dataSource()); } // same singleton only in full mode",
+            "}",
+            "```",
+            "- Inspecting the container: `/actuator/beans` lists beans and their dependencies; `/actuator/conditions` shows which beans auto-configuration created and why."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi kinh điển: `BeanFactory` vs `ApplicationContext`, `BeanFactoryPostProcessor` vs `BeanPostProcessor`, và \"vì sao `@Transactional` chạy được\" (một `BeanPostProcessor` thay bean bằng proxy).",
+            "- Debug lỗi khởi động: `NoSuchBeanDefinitionException`, `NoUniqueBeanDefinitionException`, `BeanCurrentlyInCreationException` đều xảy ra ở bước định nghĩa hoặc wiring bean; đọc dòng `Caused by` cuối cùng trước.",
+            "- Viết thư viện dùng chung (annotation riêng, aspect, starter nội bộ): chọn đúng điểm mở rộng thay vì hack trong `@PostConstruct`."
+          ],
+          "en": [
+            "- Classic questions: `BeanFactory` vs `ApplicationContext`, `BeanFactoryPostProcessor` vs `BeanPostProcessor`, and \"why does `@Transactional` work at all\" (a `BeanPostProcessor` replaces the bean with a proxy).",
+            "- Startup failures such as `NoSuchBeanDefinitionException`, `NoUniqueBeanDefinitionException` and `BeanCurrentlyInCreationException` all happen while defining or wiring beans; read the last `Caused by` first.",
+            "- Writing shared libraries (custom annotations, aspects, internal starters): pick the right extension point instead of hacking in `@PostConstruct`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `@Bean` trả về `BeanFactoryPostProcessor` mà không khai báo `static`: config class bị tạo quá sớm, `@Autowired`/`@Value` trong class đó không được xử lý (Spring log cảnh báo).",
+            "- Bean được tạo quá sớm (vì một `BeanPostProcessor` phụ thuộc vào nó) không được mọi post-processor xử lý: log `is not eligible for getting processed by all BeanPostProcessors`, và `@Transactional`/`@Async` trên bean đó im lặng không chạy.",
+            "- Gọi `@Bean` method trong lite mode và tưởng là singleton: thực ra tạo hai instance (hai `DataSource`, hai connection pool).",
+            "- Component scan quá rộng quét nhầm bean của module khác; quá hẹp thì bean không được tìm thấy. `@SpringBootApplication` quét package của chính nó trở xuống.",
+            "- Gọi `context.getBean()` trong code nghiệp vụ (service locator): mất lợi ích của DI và khó test."
+          ],
+          "en": [
+            "- A `@Bean` method returning a `BeanFactoryPostProcessor` that is not `static`: the configuration class is created too early and its `@Autowired`/`@Value` members are not processed (Spring logs a warning).",
+            "- A bean created too early (because a `BeanPostProcessor` depends on it) is not processed by every post-processor: the log says `is not eligible for getting processed by all BeanPostProcessors`, and `@Transactional`/`@Async` on it silently do nothing.",
+            "- Calling a `@Bean` method in lite mode and assuming a singleton: it creates two instances (two `DataSource`s, two connection pools).",
+            "- A component scan that is too broad picks up beans from other modules; too narrow and beans are missing. `@SpringBootApplication` scans its own package and below.",
+            "- Calling `context.getBean()` in business code (service locator) throws away the benefits of DI and makes testing harder."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-dependency-injection",
+      "title": { "vi": "Dependency Injection và circular dependency", "en": "Dependency injection and circular dependencies" },
+      "priority": "must",
+      "requires": ["spring-ioc-container"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Dependency Injection (Spring Framework)", "url": "https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html" },
+        { "type": "docs", "title": "Fine-tuning Autowiring with Qualifiers", "url": "https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html" },
+        { "type": "docs", "title": "Classpath Scanning and Managed Components", "url": "https://docs.spring.io/spring-framework/reference/core/beans/classpath-scanning.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- DI: dependency được đưa vào từ bên ngoài qua constructor, setter hoặc field. Spring resolve theo **type**, rồi thu hẹp bằng `@Qualifier`, `@Primary`, cuối cùng thử khớp tên tham số với tên bean.",
+            "- Kiểu inject đặc biệt: `List<T>`/`Map<String, T>` (mọi bean cùng type, `List` theo `@Order`), `Optional<T>`, `ObjectProvider<T>` (lấy lúc cần, tuỳ chọn, hoặc lấy instance mới của prototype).",
+            "- Constructor injection là mặc định nên dùng: field `final`, object luôn hợp lệ sau khi tạo, test không cần Spring, và quá nhiều dependency lộ ra ngay (dấu hiệu class làm quá nhiều việc). Class có đúng một constructor thì không cần `@Autowired`.",
+            "- Circular dependency: A cần B, B cần A. Với constructor injection, container không tạo được cái nào trước → `BeanCurrentlyInCreationException`. Với field/setter injection trên singleton, Spring có thể phá vòng bằng cách đưa ra sớm tham chiếu tới object chưa khởi tạo xong.",
+            "- Từ Spring Boot 2.6, `spring.main.allow-circular-references=false` là mặc định: cả vòng qua field/setter cũng làm app không khởi động."
+          ],
+          "en": [
+            "- DI: dependencies are handed in from outside through a constructor, a setter or a field. Spring resolves by **type**, then narrows with `@Qualifier` and `@Primary`, and finally tries to match the parameter name with a bean name.",
+            "- Special injection targets: `List<T>`/`Map<String, T>` (every bean of that type, the `List` ordered by `@Order`), `Optional<T>`, `ObjectProvider<T>` (resolve on demand, optional, or a fresh prototype instance).",
+            "- Constructor injection is the sensible default: `final` fields, an object that is valid as soon as it exists, tests that need no Spring, and too many dependencies become visible (a sign the class does too much). A class with a single constructor needs no `@Autowired`.",
+            "- A circular dependency: A needs B and B needs A. With constructor injection the container cannot create either first → `BeanCurrentlyInCreationException`. With field/setter injection on singletons, Spring can break the cycle by exposing an early reference to a half-initialized object.",
+            "- Since Spring Boot 2.6, `spring.main.allow-circular-references=false` is the default: even a field/setter cycle stops the application from starting."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Service",
+            "class OrderService {",
+            "    private final PaymentClient payment;",
+            "    private final List<DiscountRule> rules;          // every DiscountRule bean, ordered by @Order",
+            "",
+            "    OrderService(@Qualifier(\"vnpay\") PaymentClient payment, List<DiscountRule> rules) {",
+            "        this.payment = payment;",
+            "        this.rules = rules;",
+            "    }",
+            "}",
+            "```",
+            "- Cách phá circular dependency, theo thứ tự nên làm: (1) tách phần dùng chung ra bean thứ ba; (2) đổi một chiều thành event (`ApplicationEventPublisher`) hoặc callback; (3) inject `ObjectProvider<B>` hoặc `@Lazy B` (inject proxy, chỉ resolve lúc gọi lần đầu). Bật lại `allow-circular-references` chỉ là giải pháp tạm.",
+            "- Cơ chế cache 3 tầng (`singletonObjects`, `earlySingletonObjects`, `singletonFactories`): lúc tạo A, Spring đặt một factory vào `singletonFactories`; khi B cần A, factory trả early reference đã qua `getEarlyBeanReference`, nên nếu A cần proxy AOP thì B nhận đúng proxy.",
+            "- Strategy pattern bằng DI: mỗi cách tính phí, mỗi kênh thanh toán là một bean; inject `Map<String, PaymentClient>` và chọn theo key thay vì `switch`."
+          ],
+          "en": [
+            "```java",
+            "@Service",
+            "class OrderService {",
+            "    private final PaymentClient payment;",
+            "    private final List<DiscountRule> rules;          // every DiscountRule bean, ordered by @Order",
+            "",
+            "    OrderService(@Qualifier(\"vnpay\") PaymentClient payment, List<DiscountRule> rules) {",
+            "        this.payment = payment;",
+            "        this.rules = rules;",
+            "    }",
+            "}",
+            "```",
+            "- Breaking a cycle, in order of preference: (1) extract the shared part into a third bean; (2) turn one direction into an event (`ApplicationEventPublisher`) or a callback; (3) inject `ObjectProvider<B>` or `@Lazy B` (a proxy resolved on first call). Re-enabling `allow-circular-references` is a stopgap.",
+            "- The three-level cache (`singletonObjects`, `earlySingletonObjects`, `singletonFactories`): while creating A, Spring registers a factory in `singletonFactories`; when B needs A, that factory returns an early reference that went through `getEarlyBeanReference`, so if A needs an AOP proxy, B gets the proxy.",
+            "- Strategy pattern through DI: each fee rule or payment channel is a bean; inject `Map<String, PaymentClient>` and pick by key instead of a `switch`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Phỏng vấn hay hỏi: vì sao chọn constructor injection, Spring giải circular dependency thế nào, vì sao Boot 2.6 cấm mặc định, vì sao cycle qua constructor không giải được.",
+            "- `ObjectProvider` khi dependency là tuỳ chọn (có hay không tuỳ auto-configuration) hoặc cần instance mới mỗi lần.",
+            "- Gặp cycle khi refactor: coi đó là tín hiệu thiết kế (hai service gọi qua lại nhau), không phải lỗi cấu hình."
+          ],
+          "en": [
+            "- Common questions: why constructor injection, how Spring resolves circular dependencies, why Boot 2.6 forbids them by default, why a constructor cycle cannot be resolved.",
+            "- Use `ObjectProvider` when a dependency is optional (present only if some auto-configuration kicked in) or a new instance is needed each time.",
+            "- A cycle found during refactoring is a design signal (two services calling each other), not a configuration problem."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Field injection: không `final`, test phải dùng reflection hoặc dựng Spring, che giấu số dependency; trong object không phải bean thì field `@Autowired` là `null`.",
+            "- `NoUniqueBeanDefinitionException` sau khi thêm một thư viện có bean cùng type; sửa bằng `@Qualifier`, đừng gắn `@Primary` bừa bãi trong thư viện dùng chung.",
+            "- Dùng `@Lazy` để \"sửa\" cycle che lỗi thiết kế; lỗi chỉ lộ ra lúc runtime ở lần gọi đầu.",
+            "- Early reference trong cycle: nếu một `BeanPostProcessor` thay A bằng wrapper **khác** sau khi B đã giữ early reference, Spring báo `has been injected into other beans in its raw version`.",
+            "- Tự `new` một `@Service`: object đó không có dependency, không có proxy, nên `@Transactional`, `@Cacheable` không chạy."
+          ],
+          "en": [
+            "- Field injection: no `final`, tests need reflection or a Spring context, the number of dependencies is hidden; in an object that is not a bean the `@Autowired` field stays `null`.",
+            "- `NoUniqueBeanDefinitionException` after adding a library with a bean of the same type; fix it with `@Qualifier`, and do not sprinkle `@Primary` in shared libraries.",
+            "- Using `@Lazy` to \"fix\" a cycle hides a design problem; it only fails at runtime on the first call.",
+            "- Early references in a cycle: if a `BeanPostProcessor` replaces A with a **different** wrapper after B already holds the early reference, Spring fails with `has been injected into other beans in its raw version`.",
+            "- Calling `new` on a `@Service`: the object has no dependencies and no proxy, so `@Transactional` and `@Cacheable` do nothing."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-bean-lifecycle-scopes",
+      "title": { "vi": "Bean scope và lifecycle", "en": "Bean scopes and lifecycle" },
+      "priority": "must",
+      "requires": ["spring-dependency-injection"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Bean Scopes", "url": "https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html" },
+        { "type": "docs", "title": "Customizing the Nature of a Bean (lifecycle callbacks)", "url": "https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Scope quyết định số instance: `singleton` (mặc định, một instance cho mỗi container, không phải mỗi JVM), `prototype` (mỗi lần lấy là một instance mới, container không gọi destroy), web scope `request`, `session`, `application`, `websocket`.",
+            "- Lifecycle của một singleton: instantiate (constructor) → populate (inject field/setter) → `Aware` callback (`BeanNameAware`, `ApplicationContextAware`) → `postProcessBeforeInitialization` (gọi `@PostConstruct`) → `InitializingBean#afterPropertiesSet` → `initMethod` → `postProcessAfterInitialization` (**proxy AOP được tạo ở đây**) → bean sẵn sàng. Khi đóng context: `@PreDestroy` → `DisposableBean#destroy` → `destroyMethod`.",
+            "- `SmartLifecycle` cho component cần start/stop theo phase (Kafka listener container, scheduler, web server): start sau khi mọi singleton đã được tạo, stop trước khi destroy bean, theo thứ tự `phase`."
+          ],
+          "en": [
+            "- Scope decides how many instances exist: `singleton` (default, one per container, not one per JVM), `prototype` (a new instance on every lookup, never destroyed by the container), and the web scopes `request`, `session`, `application`, `websocket`.",
+            "- A singleton's lifecycle: instantiate (constructor) → populate (field/setter injection) → `Aware` callbacks (`BeanNameAware`, `ApplicationContextAware`) → `postProcessBeforeInitialization` (runs `@PostConstruct`) → `InitializingBean#afterPropertiesSet` → `initMethod` → `postProcessAfterInitialization` (**AOP proxies are created here**) → ready. On close: `@PreDestroy` → `DisposableBean#destroy` → `destroyMethod`.",
+            "- `SmartLifecycle` is for components that start and stop in phases (Kafka listener containers, schedulers, the web server): they start after every singleton exists and stop before beans are destroyed, ordered by `phase`."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Inject prototype (hoặc request-scoped bean) vào singleton: singleton chỉ được inject **một lần**, nên giữ đúng một instance mãi mãi. Cách đúng: `ObjectProvider<T>#getObject()` mỗi lần cần, method `@Lookup`, hoặc scoped proxy (`@RequestScope` mặc định dùng `proxyMode = TARGET_CLASS`).",
+            "```java",
+            "@Component",
+            "class ReportJob {",
+            "    private final ObjectProvider<ReportContext> contexts;   // ReportContext is a prototype bean",
+            "",
+            "    ReportJob(ObjectProvider<ReportContext> contexts) { this.contexts = contexts; }",
+            "",
+            "    void run() {",
+            "        ReportContext ctx = contexts.getObject();           // a fresh instance per run",
+            "    }",
+            "}",
+            "```",
+            "- Singleton được mọi request thread dùng chung: giữ nó stateless (chỉ có dependency `final`); state theo request đi qua tham số, request scope hoặc `ThreadLocal` có dọn dẹp.",
+            "- Việc khởi động nặng hoặc cần mọi bean khác đã sẵn sàng (nạp cache, gọi service ngoài): làm trong listener của `ApplicationReadyEvent` hoặc `SmartLifecycle`, không trong `@PostConstruct`."
+          ],
+          "en": [
+            "- Injecting a prototype (or request-scoped bean) into a singleton: the singleton is injected **once** and keeps that one instance forever. Use `ObjectProvider<T>#getObject()` each time, a `@Lookup` method, or a scoped proxy (`@RequestScope` uses `proxyMode = TARGET_CLASS` by default).",
+            "```java",
+            "@Component",
+            "class ReportJob {",
+            "    private final ObjectProvider<ReportContext> contexts;   // ReportContext is a prototype bean",
+            "",
+            "    ReportJob(ObjectProvider<ReportContext> contexts) { this.contexts = contexts; }",
+            "",
+            "    void run() {",
+            "        ReportContext ctx = contexts.getObject();           // a fresh instance per run",
+            "    }",
+            "}",
+            "```",
+            "- A singleton is shared by every request thread: keep it stateless (only `final` dependencies); per-request state travels in parameters, in request scope or in a `ThreadLocal` that is cleaned up.",
+            "- Heavy startup work, or work that needs every other bean ready (warming a cache, calling another service), belongs in an `ApplicationReadyEvent` listener or a `SmartLifecycle`, not in `@PostConstruct`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Câu hỏi hay gặp: kể lifecycle của bean; singleton có thread-safe không (không tự động, Spring chỉ đảm bảo một instance); inject prototype vào singleton thì sao.",
+            "- `@PostConstruct` cho kiểm tra cấu hình và khởi tạo nhẹ; `@PreDestroy` để nhả resource (đóng client, flush buffer).",
+            "- Request scope cho thông tin theo request (tenant, user) khi không muốn truyền qua mọi tầng; nhớ nó chỉ tồn tại trong thread xử lý request."
+          ],
+          "en": [
+            "- Frequent questions: walk through the bean lifecycle; is a singleton thread-safe (not automatically, Spring only guarantees one instance); what happens when a prototype is injected into a singleton.",
+            "- `@PostConstruct` for configuration checks and light initialization; `@PreDestroy` to release resources (close clients, flush buffers).",
+            "- Request scope for per-request data (tenant, user) that you do not want to pass through every layer; it only exists on the thread handling the request."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Field mutable trong singleton (`List` làm buffer, `SimpleDateFormat`, counter `int`) → race condition giữa các request.",
+            "- Gọi method `@Transactional` của chính bean trong `@PostConstruct`: proxy chưa được tạo và lời gọi đi qua `this`, nên không có transaction.",
+            "- Prototype giữ resource (connection, file): container không gọi `@PreDestroy`, phải tự đóng.",
+            "- Dùng request-scoped bean trong thread `@Async`, Kafka listener hoặc job → `ScopeNotActiveException` (không có request nào).",
+            "- Exception trong `@PostConstruct` làm cả app không lên; việc chậm ở đây làm startup chậm và readiness probe sai."
+          ],
+          "en": [
+            "- Mutable fields in a singleton (a `List` used as a buffer, `SimpleDateFormat`, an `int` counter) → race conditions between requests.",
+            "- Calling the bean's own `@Transactional` method from `@PostConstruct`: the proxy does not exist yet and the call goes through `this`, so there is no transaction.",
+            "- Prototypes holding resources (connections, files): the container never calls `@PreDestroy`, so close them yourself.",
+            "- Using a request-scoped bean on an `@Async` thread, in a Kafka listener or in a job → `ScopeNotActiveException` (there is no request).",
+            "- An exception in `@PostConstruct` stops the whole application; slow work there delays startup and skews readiness probes."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-boot-auto-configuration",
+      "title": { "vi": "Auto-configuration và starter", "en": "Auto-configuration and starters" },
+      "priority": "must",
+      "requires": ["spring-ioc-container"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Auto-configuration (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/using/auto-configuration.html" },
+        { "type": "docs", "title": "Creating Your Own Auto-configuration", "url": "https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@SpringBootApplication` = `@SpringBootConfiguration` + `@EnableAutoConfiguration` + `@ComponentScan` (package của class đó trở xuống).",
+            "- `@EnableAutoConfiguration` import các class liệt kê trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` của mọi jar trên classpath (Boot 2.7+; trước đó là `spring.factories`). Mỗi class là một `@AutoConfiguration` có điều kiện.",
+            "- Điều kiện quyết định bean có được tạo không: `@ConditionalOnClass` (thư viện có trên classpath), `@ConditionalOnMissingBean` (người dùng chưa tự khai báo: auto-configuration **lùi lại**), `@ConditionalOnProperty`, `@ConditionalOnBean`, `@ConditionalOnWebApplication`.",
+            "- Starter chỉ là jar gom dependency (`spring-boot-starter-web` kéo Spring MVC, Tomcat, Jackson); auto-configuration mới là phần tạo bean. Boot 4 tách auto-configuration thành nhiều module nhỏ theo công nghệ."
+          ],
+          "en": [
+            "- `@SpringBootApplication` = `@SpringBootConfiguration` + `@EnableAutoConfiguration` + `@ComponentScan` (that class's package and below).",
+            "- `@EnableAutoConfiguration` imports the classes listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` of every jar on the classpath (Boot 2.7+; `spring.factories` before that). Each one is a conditional `@AutoConfiguration` class.",
+            "- Conditions decide whether a bean is created: `@ConditionalOnClass` (a library is on the classpath), `@ConditionalOnMissingBean` (the user has not declared one, so auto-configuration **backs off**), `@ConditionalOnProperty`, `@ConditionalOnBean`, `@ConditionalOnWebApplication`.",
+            "- A starter is only a jar that groups dependencies (`spring-boot-starter-web` brings Spring MVC, Tomcat, Jackson); auto-configuration is what creates the beans. Boot 4 splits auto-configuration into smaller per-technology modules."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Thứ tự: cấu hình của người dùng (component scan) được xử lý **trước** auto-configuration, nhờ vậy `@ConditionalOnMissingBean` thấy bean bạn tự khai báo. Thứ tự giữa các auto-configuration: `@AutoConfiguration(before = ..., after = ...)`.",
+            "- Xem vì sao một bean có hay không: chạy với `--debug` (condition evaluation report: positive/negative matches) hoặc `/actuator/conditions`.",
+            "- Tắt một auto-configuration: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)` hoặc property `spring.autoconfigure.exclude`.",
+            "```java",
+            "@AutoConfiguration",
+            "@ConditionalOnClass(AuditClient.class)",
+            "@EnableConfigurationProperties(AuditProperties.class)",
+            "public class AuditAutoConfiguration {",
+            "    @Bean",
+            "    @ConditionalOnMissingBean            // an application bean of this type wins",
+            "    AuditClient auditClient(AuditProperties props) {",
+            "        return new AuditClient(props.url());",
+            "    }",
+            "}",
+            "// listed in META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports",
+            "```"
+          ],
+          "en": [
+            "- Order: the user's configuration (component scan) is processed **before** auto-configuration, so `@ConditionalOnMissingBean` sees the beans you declared. Order between auto-configurations: `@AutoConfiguration(before = ..., after = ...)`.",
+            "- To see why a bean exists or not: run with `--debug` (the condition evaluation report: positive/negative matches) or open `/actuator/conditions`.",
+            "- To switch one off: `@SpringBootApplication(exclude = DataSourceAutoConfiguration.class)` or the `spring.autoconfigure.exclude` property.",
+            "```java",
+            "@AutoConfiguration",
+            "@ConditionalOnClass(AuditClient.class)",
+            "@EnableConfigurationProperties(AuditProperties.class)",
+            "public class AuditAutoConfiguration {",
+            "    @Bean",
+            "    @ConditionalOnMissingBean            // an application bean of this type wins",
+            "    AuditClient auditClient(AuditProperties props) {",
+            "        return new AuditClient(props.url());",
+            "    }",
+            "}",
+            "// listed in META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports",
+            "```"
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Viết starter nội bộ cho thứ mọi service đều cần (error model chung, logging, header tracing, client dùng chung) để một quy tắc chỉ nằm ở một chỗ.",
+            "- Debug \"thiếu bean\" hoặc \"có hai bean\" sau khi thêm dependency: luôn bắt đầu từ condition report.",
+            "- Phỏng vấn: Spring Boot khác Spring Framework ở đâu; auto-configuration hoạt động thế nào; làm sao override một bean Boot tự tạo."
+          ],
+          "en": [
+            "- Write an internal starter for what every service needs (a shared error model, logging, tracing headers, shared clients) so the rule lives in one place.",
+            "- Debugging \"missing bean\" or \"two beans\" after adding a dependency: always start from the condition report.",
+            "- Interview: how Spring Boot differs from Spring Framework; how auto-configuration works; how to override a bean Boot created."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Class auto-configuration nằm trong package bị component scan quét → được nạp như config thường, mất thứ tự, `@ConditionalOnMissingBean` đánh giá sai.",
+            "- `@ConditionalOnMissingBean` trong config thường (không phải auto-configuration) phụ thuộc thứ tự đăng ký, kết quả không ổn định.",
+            "- Thêm dependency kéo theo auto-configuration ngoài ý muốn: thêm Spring Data JPA mà chưa cấu hình datasource → app không lên; thêm Spring Security → mọi endpoint bị chặn.",
+            "- Exclude nhiều auto-configuration rồi tự cấu hình lại bằng tay: mất các mặc định tốt (metrics và health của pool, graceful shutdown)."
+          ],
+          "en": [
+            "- An auto-configuration class inside a package that component scanning covers → it loads as ordinary configuration, loses its ordering, and `@ConditionalOnMissingBean` evaluates wrongly.",
+            "- `@ConditionalOnMissingBean` on ordinary configuration (not auto-configuration) depends on registration order and gives unstable results.",
+            "- A new dependency triggers unwanted auto-configuration: adding Spring Data JPA without a datasource stops startup; adding Spring Security locks every endpoint.",
+            "- Excluding many auto-configurations and wiring things by hand loses good defaults (pool metrics and health, graceful shutdown)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-boot-externalized-config",
+      "title": { "vi": "Externalized configuration và profile", "en": "Externalized configuration and profiles" },
+      "priority": "important",
+      "requires": ["spring-boot-auto-configuration"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Externalized Configuration (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/features/external-config.html" },
+        { "type": "docs", "title": "Profiles (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/features/profiles.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Boot gom mọi nguồn cấu hình vào `Environment`, gồm nhiều `PropertySource` có thứ tự ưu tiên. Rút gọn, nguồn sau đè nguồn trước: default properties → `application.yml` trong jar → `application-{profile}.yml` → file ngoài jar → OS environment variables → system properties `-D` → command line `--key=value`.",
+            "- Profile: `spring.profiles.active=prod` nạp thêm `application-prod.yml`; `spring.profiles.group.prod=db,kafka` gom profile; một file nhiều document dùng `spring.config.activate.on-profile`.",
+            "- Hai cách đọc: `@Value(\"${key}\")` cho giá trị lẻ; `@ConfigurationProperties(prefix)` cho nhóm có kiểu: relaxed binding (`PAYMENT_CLIENT_READ_TIMEOUT` ↔ `payment.client.read-timeout`), `Duration`/`DataSize`, validate bằng `@Validated`."
+          ],
+          "en": [
+            "- Boot merges every configuration source into the `Environment`, a list of `PropertySource`s with a precedence order. Simplified, later sources override earlier ones: default properties → `application.yml` in the jar → `application-{profile}.yml` → files outside the jar → OS environment variables → `-D` system properties → `--key=value` command-line arguments.",
+            "- Profiles: `spring.profiles.active=prod` also loads `application-prod.yml`; `spring.profiles.group.prod=db,kafka` groups profiles; a multi-document file uses `spring.config.activate.on-profile`.",
+            "- Two ways to read values: `@Value(\"${key}\")` for a single value; `@ConfigurationProperties(prefix)` for a typed group with relaxed binding (`PAYMENT_CLIENT_READ_TIMEOUT` ↔ `payment.client.read-timeout`), `Duration`/`DataSize` support and `@Validated` validation."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@ConfigurationProperties(\"payment.client\")",
+            "@Validated",
+            "public record PaymentClientProperties(",
+            "        @NotNull URI baseUrl,",
+            "        @DefaultValue(\"2s\") Duration connectTimeout,",
+            "        @DefaultValue(\"5s\") Duration readTimeout) {}",
+            "```",
+            "- Trên Kubernetes: giá trị thường đến từ env var (ConfigMap) và secret được mount thành file; `spring.config.import=optional:configtree:/etc/secrets/` đọc mỗi file thành một property.",
+            "- Kiểm tra giá trị thật đang dùng: `/actuator/env` và `/actuator/configprops` (giá trị nhạy cảm bị che)."
+          ],
+          "en": [
+            "```java",
+            "@ConfigurationProperties(\"payment.client\")",
+            "@Validated",
+            "public record PaymentClientProperties(",
+            "        @NotNull URI baseUrl,",
+            "        @DefaultValue(\"2s\") Duration connectTimeout,",
+            "        @DefaultValue(\"5s\") Duration readTimeout) {}",
+            "```",
+            "- On Kubernetes, values usually come from environment variables (ConfigMaps) and secrets mounted as files; `spring.config.import=optional:configtree:/etc/secrets/` turns each file into a property.",
+            "- To see the values actually in use: `/actuator/env` and `/actuator/configprops` (sensitive values are masked)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cùng một artifact chạy ở mọi môi trường (build once, deploy many): khác biệt giữa môi trường chỉ nằm ở cấu hình bên ngoài.",
+            "- Phỏng vấn hỏi thứ tự ưu tiên, `@Value` vs `@ConfigurationProperties`, quản lý secret."
+          ],
+          "en": [
+            "- One artifact runs in every environment (build once, deploy many); environments differ only in external configuration.",
+            "- Interviews ask about precedence, `@Value` vs `@ConfigurationProperties`, and secret management."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Rẽ nhánh theo tên profile trong code nghiệp vụ thay vì cấu hình; `@Profile(\"!prod\")` vô tình bật bean chỉ dành cho test ở staging.",
+            "- Secret trong `application.yml` bị commit vào git; log toàn bộ cấu hình lúc khởi động.",
+            "- `@Value` sai tên key chỉ lỗi lúc khởi động, còn default sai thì im lặng; `@ConfigurationProperties` + `@Validated` làm app dừng ngay với thông báo rõ (fail fast).",
+            "- Env var cũ còn sót trong container (vd. `SERVER_PORT`) đè property mà không ai để ý."
+          ],
+          "en": [
+            "- Branching on profile names in business code instead of configuration; `@Profile(\"!prod\")` accidentally enables a test-only bean on staging.",
+            "- Secrets in `application.yml` committed to git; logging the whole configuration at startup.",
+            "- A misspelt `@Value` key only fails at startup and a wrong default fails silently; `@ConfigurationProperties` + `@Validated` stops the app at once with a clear message (fail fast).",
+            "- A leftover environment variable in the container (say `SERVER_PORT`) overrides a property and nobody notices."
+          ]
+        }
+      }
+    }
+  ]
+}

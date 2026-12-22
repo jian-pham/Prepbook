@@ -1,0 +1,833 @@
+{
+  "id": "system-design-case-studies-core",
+  "name": { "vi": "Giai đoạn 7 · Case study nền tảng", "en": "Phase 7 · Core case studies" },
+  "items": [
+    {
+      "id": "system-design-case-url-shortener",
+      "title": { "vi": "Case study: URL shortener", "en": "Case study: URL shortener" },
+      "priority": "must",
+      "requires": ["system-design-caching", "system-design-unique-ids-clocks"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "System Design Primer: Design Pastebin.com (or Bit.ly)", "url": "https://github.com/donnemartin/system-design-primer/tree/master/solutions/system_design/pastebin" },
+        { "type": "docs", "title": "RFC 9110: HTTP Semantics (redirection status codes)", "url": "https://www.rfc-editor.org/rfc/rfc9110.html" },
+        { "type": "article", "title": "Amazon Builders' Library: Caching challenges and strategies", "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** thiết kế dịch vụ rút gọn link kiểu bit.ly.",
+            "",
+            "Functional:",
+            "- Tạo short link từ long URL; tuỳ chọn alias tự đặt và ngày hết hạn.",
+            "- Mở short link → redirect tới long URL.",
+            "- Thống kê click (async, không chặn redirect).",
+            "",
+            "Non-functional:",
+            "- Read rất nặng (100:1); redirect p99 < 50 ms; availability của redirect cao (99.99%).",
+            "- Short code không trùng, không đoán được theo dãy; đích của link không đổi sau khi tạo.",
+            "",
+            "Out of scope: tài khoản user, chống spam và malware chi tiết (nhắc một câu là có)."
+          ],
+          "en": [
+            "**Prompt:** design a link shortener like bit.ly.",
+            "",
+            "Functional:",
+            "- Create a short link from a long URL; optional custom alias and expiry date.",
+            "- Opening a short link → redirect to the long URL.",
+            "- Click analytics (async, never blocking the redirect).",
+            "",
+            "Non-functional:",
+            "- Very read-heavy (100:1); redirect p99 < 50 ms; high availability for redirects (99.99%).",
+            "- Short codes are unique and not guessable in sequence; a link's target never changes once created.",
+            "",
+            "Out of scope: user accounts, detailed spam and malware protection (mention that it exists)."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 100M link mới mỗi tháng → ~40 write/s (peak ~120); read gấp 100 → ~4 000/s (peak ~12 000).",
+            "- 5 năm: 100M × 60 tháng = 6B link × ~500 B ≈ 3 TB.",
+            "- Độ dài code: base62 với 7 ký tự cho 62⁷ ≈ 3.5 × 10¹² giá trị, dư rất nhiều cho 6 × 10⁹ link.",
+            "- Cache: 20% lượt đọc trong một ngày ≈ 35 GB → vừa một cụm Redis nhỏ.",
+            "",
+            "Kết luận: write nhỏ, một Postgres (hoặc key-value store) với replica chịu được; read cần cache."
+          ],
+          "en": [
+            "- 100M new links per month → ~40 writes/s (peak ~120); reads 100× → ~4,000/s (peak ~12,000).",
+            "- 5 years: 100M × 60 months = 6B links × ~500 B ≈ 3 TB.",
+            "- Code length: 7 base62 characters give 62⁷ ≈ 3.5 × 10¹² values, far more than 6 × 10⁹ links.",
+            "- Cache: 20% of a day's reads ≈ 35 GB → fits a small Redis cluster.",
+            "",
+            "Conclusion: writes are small, one Postgres (or key-value store) with replicas copes; reads need a cache."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API:",
+            "- `POST /api/links {longUrl, alias?, expiresAt?}` + `Idempotency-Key` → `201 {code, shortUrl}`",
+            "- `GET /{code}` → `302 Location: <longUrl>` (hoặc 301, xem deep dive)",
+            "",
+            "Data model: `links(code PK, long_url, owner_id, created_at, expires_at)`; chỉ tra theo `code`, đúng dạng key-value.",
+            "```text",
+            "create:   client ─► LB ─► link-service ─► id (Snowflake hoặc dải id) ─► xáo bit ─► base62 ─► DB",
+            "redirect: client ─► LB ─► redirect-service ─► Redis (code → url) ─miss─► DB replica",
+            "                              └─► click event ─► Kafka ─► analytics (async)",
+            "```",
+            "- Sinh code: lấy id duy nhất (Snowflake, hoặc mỗi instance xin một dải 10 000 id), xáo bit để không lộ thứ tự, rồi mã base62. Tránh hash long URL rồi cắt (phải xử lý trùng).",
+            "- Tách redirect-service (đọc, scale theo read) khỏi link-service (ghi)."
+          ],
+          "en": [
+            "API:",
+            "- `POST /api/links {longUrl, alias?, expiresAt?}` + `Idempotency-Key` → `201 {code, shortUrl}`",
+            "- `GET /{code}` → `302 Location: <longUrl>` (or 301, see the deep dive)",
+            "",
+            "Data model: `links(code PK, long_url, owner_id, created_at, expires_at)`; lookups only by `code`, a pure key-value shape.",
+            "```text",
+            "create:   client ─► LB ─► link-service ─► id (Snowflake or an id range) ─► shuffle bits ─► base62 ─► DB",
+            "redirect: client ─► LB ─► redirect-service ─► Redis (code → url) ─miss─► DB replica",
+            "                              └─► click event ─► Kafka ─► analytics (async)",
+            "```",
+            "- Code generation: take a unique id (Snowflake, or each instance reserves a range of 10,000 ids), shuffle the bits so order is not exposed, encode in base62. Avoid hashing the long URL and truncating (collisions to handle).",
+            "- Separate the redirect-service (reads, scaled for reads) from the link-service (writes)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **301 hay 302**: 301 (permanent) được browser cache → giảm tải nhưng mất số liệu click và không đổi được đích. 302 (hoặc 307) thì mọi lần đều về server → đếm được click. Cần analytics thì chọn 302.",
+            "- **Alias tự đặt**: insert với unique constraint trên `code`; trùng → 409. Code tự sinh và alias chung một không gian: dùng độ dài hoặc bộ ký tự khác nhau để không đụng.",
+            "- **Link viral** (hot key trong Redis): cache cục bộ trong redirect-service vài giây, hoặc cho CDN cache 302 với `max-age` ngắn.",
+            "- **Quét code ngẫu nhiên**: cache kết quả “không tồn tại” với TTL ngắn, rate limit theo IP.",
+            "- **Hết hạn**: kiểm tra `expires_at` khi đọc; TTL trong cache không vượt hạn của link; job dọn dữ liệu.",
+            "- **Analytics không nằm trên đường redirect**: phát event async; mất vài event chấp nhận được."
+          ],
+          "en": [
+            "- **301 or 302**: a 301 (permanent) is cached by browsers → less load, but click data is lost and the target cannot change. A 302 (or 307) hits the server every time → clicks are countable. Pick 302 when analytics matter.",
+            "- **Custom aliases**: insert with a unique constraint on `code`; conflict → 409. Generated codes and aliases share one namespace: use a different length or alphabet so they never collide.",
+            "- **Viral links** (Redis hot keys): a few seconds of in-process cache in the redirect-service, or let a CDN cache the 302 with a short `max-age`.",
+            "- **Random code scanning**: cache “not found” results with a short TTL, rate limit per IP.",
+            "- **Expiry**: check `expires_at` on read; cache TTLs never exceed the link's expiry; a cleanup job.",
+            "- **Analytics stay off the redirect path**: emit events asynchronously; losing a few is acceptable."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Id tuần tự + base62: không trùng, ngắn nhất, nhưng phải xáo để không đoán được. Code ngẫu nhiên: không lộ gì, phải kiểm tra trùng khi insert (hiếm ở 7 ký tự nhưng phải có).",
+            "- Cùng long URL tạo hai lần: ra hai code (đơn giản) hay trả code cũ (cần index trên `long_url`, tốn thêm). Hỏi interviewer.",
+            "- SQL hay NoSQL: dữ liệu là key-value, không quan hệ. NoSQL scale dễ; Postgres đủ ở quy mô này và quen thuộc. Nói rõ ngưỡng sẽ đổi lựa chọn."
+          ],
+          "en": [
+            "- Sequential id + base62: unique and shortest, but must be shuffled to be unguessable. Random codes: reveal nothing, but need a collision check on insert (rare at 7 characters, still required).",
+            "- The same long URL submitted twice: two codes (simple) or return the existing one (needs an index on `long_url`). Ask the interviewer.",
+            "- SQL or NoSQL: the data is key-value with no relations. NoSQL scales easily; Postgres is enough at this scale and familiar. State the threshold that would change the choice."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-rate-limiter",
+      "title": { "vi": "Case study: Rate limiter phân tán", "en": "Case study: Distributed rate limiter" },
+      "priority": "must",
+      "requires": ["system-design-rate-limiting", "system-design-api-gateway"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Envoy: Global rate limiting", "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/other_features/global_rate_limiting" },
+        { "type": "docs", "title": "Redis: Scripting with Lua", "url": "https://redis.io/docs/latest/develop/programmability/eval-intro/" },
+        { "type": "docs", "title": "IETF draft: RateLimit header fields for HTTP", "url": "https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/" },
+        { "type": "docs", "title": "RFC 6585: Additional HTTP Status Codes (429 Too Many Requests)", "url": "https://datatracker.ietf.org/doc/html/rfc6585" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** thiết kế rate limiter dùng chung cho API của một công ty: nhiều service, mỗi service nhiều instance.",
+            "",
+            "Functional:",
+            "- Giới hạn theo nhiều chiều (user, API key, IP, endpoint) với rule cấu hình được: “100 req/phút cho `/orders` theo API key”.",
+            "- Vượt giới hạn trả 429 + `Retry-After`; header cho client biết còn bao nhiêu lượt.",
+            "",
+            "Non-functional:",
+            "- Thêm latency rất nhỏ (p99 < 2 ms).",
+            "- Không thành single point of failure: limiter lỗi thì API vẫn chạy.",
+            "- Chính xác “đủ dùng” (sai vài % chấp nhận được), nhất quán trên mọi instance."
+          ],
+          "en": [
+            "**Prompt:** design a shared rate limiter for a company's APIs: many services, each with many instances.",
+            "",
+            "Functional:",
+            "- Limits on several dimensions (user, API key, IP, endpoint) with configurable rules: “100 req/min on `/orders` per API key”.",
+            "- Over the limit, return 429 + `Retry-After`; headers tell clients how much quota remains.",
+            "",
+            "Non-functional:",
+            "- Very little added latency (p99 < 2 ms).",
+            "- Not a single point of failure: if the limiter fails, APIs keep working.",
+            "- “Good enough” accuracy (a few % error is fine), consistent across all instances."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 50k req/s tổng; mỗi request một lần gọi Redis → 50k op/s: 1–2 node Redis chịu được, dùng cluster để dư và HA.",
+            "- 10M key đang hoạt động × ~100 B ≈ 1 GB RAM.",
+            "- Redis cùng zone ~0.5–1 ms; dùng Lua để mỗi request đúng một round trip."
+          ],
+          "en": [
+            "- 50k req/s in total; one Redis call per request → 50k ops/s: 1–2 Redis nodes cope; use a cluster for headroom and HA.",
+            "- 10M active keys × ~100 B ≈ 1 GB of RAM.",
+            "- Redis in the same zone ~0.5–1 ms; Lua keeps it to exactly one round trip per request."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Đặt ở đâu: middleware trong API gateway (một chỗ, mọi service hưởng), hoặc global rate limit service mà gateway / sidecar gọi qua gRPC (kiểu Envoy).",
+            "```text",
+            "client ─► API gateway ── check(key, rule) ──► rate-limit module ──► Redis Cluster",
+            "              │                                (Lua: token bucket, atomic)",
+            "              ├── allowed ──► upstream service",
+            "              └── 429 + Retry-After + RateLimit headers",
+            "rules: DB hoặc config repo → nạp vào bộ nhớ của gateway, reload mỗi 30 s",
+            "```",
+            "- Thuật toán: token bucket trong Redis. Một Lua script đọc `tokens, last_refill`, nạp thêm theo thời gian đã trôi, trừ 1 nếu đủ, ghi lại và đặt TTL. Atomic nên không có race giữa các instance.",
+            "- Key: `rl:{apiKey}:{route}`; hash tag `{apiKey}` đặt mọi key của một client vào cùng slot nếu một script cần nhiều key."
+          ],
+          "en": [
+            "Where it lives: middleware in the API gateway (one place, every service benefits), or a global rate limit service that the gateway / sidecars call over gRPC (Envoy style).",
+            "```text",
+            "client ─► API gateway ── check(key, rule) ──► rate-limit module ──► Redis Cluster",
+            "              │                                (Lua: token bucket, atomic)",
+            "              ├── allowed ──► upstream service",
+            "              └── 429 + Retry-After + RateLimit headers",
+            "rules: a DB or config repo → loaded into gateway memory, reloaded every 30 s",
+            "```",
+            "- Algorithm: a token bucket in Redis. One Lua script reads `tokens, last_refill`, refills by elapsed time, takes 1 if available, writes back and sets a TTL. Atomic, so no race between instances.",
+            "- Keys: `rl:{apiKey}:{route}`; the `{apiKey}` hash tag puts all of a client's keys in one slot when a script touches several."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Redis lỗi hoặc chậm**: fail-open (cho qua, API sống, tạm mất bảo vệ) hay fail-closed (chặn hết). Thường fail-open + timeout rất ngắn (vài ms) + circuit breaker, kèm một limiter thô trong process làm lưới an toàn.",
+            "- **Hot key** (một API key cực lớn) dồn vào một shard Redis: limiter cục bộ, mỗi instance được `limit / số instance` và đồng bộ định kỳ (kém chính xác hơn nhưng không gọi Redis mỗi request).",
+            "- **Nhiều region**: Redis riêng mỗi region và chia hạn mức theo region, hoặc đồng bộ async (cho phép vượt nhẹ). Đồng bộ chặt qua region quá chậm.",
+            "- **Clock**: dùng thời gian của Redis (`TIME`) trong script thay vì đồng hồ từng instance.",
+            "- **Rule thay đổi**: rule cache trong gateway, version hoá, đổi không cần deploy; rule sai có thể chặn khách hàng thật, nên có chế độ shadow (chỉ log, chưa chặn)."
+          ],
+          "en": [
+            "- **Redis failing or slow**: fail-open (allow, APIs live, protection temporarily lost) or fail-closed (block everything). Usually fail-open + a very short timeout (a few ms) + a circuit breaker, with a coarse in-process limiter as a safety net.",
+            "- **Hot keys** (one huge API key) concentrate on one Redis shard: use a local limiter where each instance gets `limit / instance count` and syncs periodically (less accurate, no Redis call per request).",
+            "- **Multiple regions**: a Redis per region with the quota split by region, or async sync (allowing slight overshoot). Tight cross-region sync is too slow.",
+            "- **Clocks**: use Redis's time (`TIME`) inside the script, not each instance's clock.",
+            "- **Rule changes**: rules cached in the gateway, versioned, changeable without a deploy; a wrong rule can block real customers, so support a shadow mode (log only, no blocking)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Chính xác (Redis mỗi request) hay nhanh và chịu lỗi (cục bộ + đồng bộ định kỳ): quota tính tiền cần chính xác hơn chống abuse.",
+            "- Ở gateway thì đơn giản nhưng không biết chi phí thật của request; endpoint đắt cần thêm concurrency limit trong service.",
+            "- Có sẵn: NGINX `limit_req` (leaky bucket, theo từng node), Envoy global rate limit, Bucket4j, Resilience4j RateLimiter. Tự viết khi cần rule nhiều chiều."
+          ],
+          "en": [
+            "- Accurate (Redis per request) or fast and fault-tolerant (local + periodic sync): billing quotas need more accuracy than abuse protection.",
+            "- At the gateway it is simple but blind to a request's real cost; expensive endpoints also need a concurrency limit in the service.",
+            "- Off the shelf: NGINX `limit_req` (leaky bucket, per node), Envoy global rate limiting, Bucket4j, Resilience4j RateLimiter. Build your own for multi-dimensional rules."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-notifications",
+      "title": { "vi": "Case study: Hệ thống notification đa kênh", "en": "Case study: Multi-channel notification system" },
+      "priority": "must",
+      "requires": ["system-design-outbox-inbox", "system-design-resilience"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "Firebase Cloud Messaging", "url": "https://firebase.google.com/docs/cloud-messaging" },
+        { "type": "article", "title": "Amazon Builders' Library: Avoiding insurmountable queue backlogs", "url": "https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/" },
+        { "type": "docs", "title": "Azure Architecture Center: Priority Queue pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/priority-queue" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** hệ thống gửi thông báo đa kênh (push iOS / Android, SMS, email, in-app) cho các service khác dùng: thông báo giao dịch (OTP, xác nhận đơn) và marketing (chiến dịch tới hàng triệu user).",
+            "",
+            "Functional:",
+            "- API gửi ngay và hẹn giờ; template, đa ngôn ngữ.",
+            "- Tôn trọng preference: user tắt kênh, giờ yên lặng, unsubscribe.",
+            "- Theo dõi trạng thái từng lần gửi (sent, delivered, failed).",
+            "",
+            "Non-functional:",
+            "- OTP và giao dịch: p99 vài giây; marketing chậm vài phút được.",
+            "- At-least-once bên trong, nhưng user không nhận trùng.",
+            "- Chịu được provider bên thứ ba chậm hoặc lỗi; mở rộng theo chiến dịch."
+          ],
+          "en": [
+            "**Prompt:** a multi-channel notification system (iOS / Android push, SMS, email, in-app) used by other services: transactional messages (OTPs, order confirmations) and marketing (campaigns to millions of users).",
+            "",
+            "Functional:",
+            "- APIs to send now or at a scheduled time; templates, multiple languages.",
+            "- Respect preferences: disabled channels, quiet hours, unsubscribes.",
+            "- Track the status of each delivery (sent, delivered, failed).",
+            "",
+            "Non-functional:",
+            "- OTPs and transactional: p99 of a few seconds; marketing may take minutes.",
+            "- At-least-once internally, yet users never receive duplicates.",
+            "- Survive slow or failing third-party providers; scale for campaigns."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 10M user; giao dịch 5M/ngày ≈ 60/s (peak ~300/s); một chiến dịch 10M push trong 30 phút ≈ 5 500/s.",
+            "- Log trạng thái: 15M bản ghi/ngày × 500 B ≈ 7.5 GB/ngày; giữ 90 ngày ≈ 700 GB, partition theo ngày.",
+            "- Provider có quota: SMS gateway thường vài trăm msg/s, APNs / FCM cao hơn nhiều nhưng vẫn giới hạn → worker rate limit theo từng provider."
+          ],
+          "en": [
+            "- 10M users; 5M transactional/day ≈ 60/s (peak ~300/s); a 10M-push campaign over 30 minutes ≈ 5,500/s.",
+            "- Status log: 15M records/day × 500 B ≈ 7.5 GB/day; 90 days ≈ 700 GB, partitioned by day.",
+            "- Providers have quotas: SMS gateways often a few hundred msg/s, APNs / FCM far more but still limited → workers rate limit per provider."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API: `POST /notifications {userId | segmentId, template, params, channels?, priority, sendAt?}` + `Idempotency-Key` → `202 {notificationId}`.",
+            "```text",
+            "services ─► notification-api ─(DB + outbox, một transaction)─► Kafka",
+            "                       ┌── notify.high (OTP, giao dịch) ──┬── notify.bulk (marketing) ──┐",
+            "                       ▼                                                               ▼",
+            "        dispatcher: preference, giờ yên lặng, render template, dedup ─► topic theo kênh",
+            "             ▼                  ▼                   ▼                   ▼",
+            "        push-worker         sms-worker          email-worker        in-app (DB + WebSocket)",
+            "        (APNs / FCM)        (provider A / B)    (SES / SMTP)",
+            "             └── kết quả ─► status store; lỗi tạm → retry topic; hết lượt → DLT",
+            "scheduler: notification hẹn giờ → quét theo send_at → đưa vào Kafka",
+            "```",
+            "- Data: `notifications(id, user_id, template, params, priority, send_at, status)`, `deliveries(notification_id, channel, provider_msg_id, status, attempts)` unique `(notification_id, channel)`, `preferences(user_id, channel, enabled, quiet_hours)`, `device_tokens(user_id, token, platform)`.",
+            "- Chiến dịch: segment-service xuất danh sách user theo lô vào `notify.bulk`, không tạo 10M request HTTP."
+          ],
+          "en": [
+            "API: `POST /notifications {userId | segmentId, template, params, channels?, priority, sendAt?}` + `Idempotency-Key` → `202 {notificationId}`.",
+            "```text",
+            "services ─► notification-api ─(DB + outbox, one transaction)─► Kafka",
+            "                       ┌── notify.high (OTPs, transactional) ──┬── notify.bulk (marketing) ──┐",
+            "                       ▼                                                                    ▼",
+            "        dispatcher: preferences, quiet hours, template rendering, dedup ─► per-channel topics",
+            "             ▼                  ▼                   ▼                   ▼",
+            "        push-worker         sms-worker          email-worker        in-app (DB + WebSocket)",
+            "        (APNs / FCM)        (provider A / B)    (SES / SMTP)",
+            "             └── results ─► status store; transient error → retry topic; exhausted → DLT",
+            "scheduler: scheduled notifications → scan by send_at → publish to Kafka",
+            "```",
+            "- Data: `notifications(id, user_id, template, params, priority, send_at, status)`, `deliveries(notification_id, channel, provider_msg_id, status, attempts)` unique on `(notification_id, channel)`, `preferences(user_id, channel, enabled, quiet_hours)`, `device_tokens(user_id, token, platform)`.",
+            "- Campaigns: a segment service exports users in batches into `notify.bulk`, never 10M HTTP requests."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Không gửi trùng**: Kafka là at-least-once, nên mỗi delivery có key `(notification_id, channel)`. Worker ghi `SENDING` với unique key trước khi gọi provider (Inbox), truyền idempotency key nếu provider hỗ trợ. Crash sau khi gọi provider mà trước khi ghi `SENT` vẫn có thể trùng: chấp nhận với push và email, cẩn thận hơn với SMS vì tốn tiền.",
+            "- **Ưu tiên**: topic và consumer group riêng cho OTP và marketing, để chiến dịch lớn không chặn OTP (bulkhead theo luồng).",
+            "- **Provider chậm hay lỗi**: timeout + circuit breaker theo provider, failover sang provider dự phòng (SMS A → B), rate limit theo quota, retry topic có backoff.",
+            "- **Token hỏng**: APNs / FCM báo token không hợp lệ → xoá device token, không gửi mãi.",
+            "- **Backlog hết hạn**: OTP quá 5 phút thì bỏ (TTL trong message); gửi lúc đó đã vô nghĩa.",
+            "- **Hẹn giờ**: lưu theo `send_at`, scheduler quét mỗi phút bằng `SKIP LOCKED` hoặc lock, đưa vào Kafka; idempotent theo `notification_id`."
+          ],
+          "en": [
+            "- **No duplicate sends**: Kafka is at-least-once, so each delivery is keyed by `(notification_id, channel)`. The worker records `SENDING` under that unique key before calling the provider (Inbox), passing an idempotency key when the provider supports one. A crash after the provider call but before writing `SENT` can still duplicate: acceptable for push and email, handled more carefully for SMS, which costs money.",
+            "- **Priority**: separate topics and consumer groups for OTPs and marketing, so a big campaign never blocks OTPs (a bulkhead per flow).",
+            "- **Slow or failing providers**: timeout + circuit breaker per provider, failover to a backup provider (SMS A → B), rate limits by quota, retry topics with backoff.",
+            "- **Dead tokens**: APNs / FCM report an invalid token → delete the device token instead of sending forever.",
+            "- **Expired backlog**: drop OTPs older than 5 minutes (a TTL in the message); sending them then is pointless.",
+            "- **Scheduling**: store by `send_at`, a scheduler scans every minute with `SKIP LOCKED` or a lock and publishes to Kafka; idempotent per `notification_id`."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Kafka hay queue (SQS, RabbitMQ): Kafka cho throughput chiến dịch và replay; queue cho delay và priority có sẵn. Kết hợp được.",
+            "- Không trùng tuyệt đối khi gọi provider bên ngoài là không thể: nói rõ chỗ có thể trùng và vì sao chấp nhận.",
+            "- In-app cần lưu DB để user offline xem lại; push chỉ để “đánh thức”, không phải nguồn sự thật.",
+            "- **Kể từ kinh nghiệm:** nếu đã làm scheduler hay notification qua Kafka, dùng chính số liệu thật (event/ngày, độ trễ, tỷ lệ lỗi provider) khi ước lượng và khi kể deep dive."
+          ],
+          "en": [
+            "- Kafka or a queue (SQS, RabbitMQ): Kafka for campaign throughput and replay; a queue for built-in delays and priorities. They can be combined.",
+            "- Perfect deduplication when calling external providers is impossible: say exactly where duplicates can occur and why that is acceptable.",
+            "- In-app needs a DB so offline users can catch up; push is only a “wake-up”, never the source of truth.",
+            "- **Tell it from experience:** if you built a scheduler or notifications over Kafka, use the real numbers (events/day, latency, provider error rates) in estimates and deep dives."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-job-scheduler",
+      "title": { "vi": "Case study: Distributed job scheduler", "en": "Case study: Distributed job scheduler" },
+      "priority": "important",
+      "requires": ["system-design-distributed-locks", "system-design-idempotency-retries"],
+      "minutes": 180,
+      "resources": [
+        { "type": "book", "title": "Google SRE Book: Distributed Periodic Scheduling with Cron", "url": "https://sre.google/sre-book/distributed-periodic-scheduling/" },
+        { "type": "docs", "title": "Quartz: Configure clustering with JDBC JobStore", "url": "https://www.quartz-scheduler.org/documentation/quartz-2.3.0/configuration/ConfigJDBCJobStoreClustering.html" },
+        { "type": "docs", "title": "Azure Architecture Center: Scheduler Agent Supervisor pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/scheduler-agent-supervisor" },
+        { "type": "docs", "title": "Kubernetes: CronJob", "url": "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** dịch vụ chạy job theo lịch (cron và hẹn giờ một lần) cho nhiều team: báo cáo cuối ngày, đối soát, nhắc nợ, dọn dữ liệu.",
+            "",
+            "Functional:",
+            "- Đăng ký job: cron expression hoặc thời điểm, timezone, payload, timeout, số lần retry.",
+            "- Chạy đúng giờ; xem lịch sử và trạng thái; tạm dừng, huỷ, chạy lại bằng tay.",
+            "",
+            "Non-functional:",
+            "- Mỗi lần lịch tới hạn có hiệu lực **đúng một lần**: không bỏ sót, không chạy trùng.",
+            "- Trễ so với lịch dưới vài giây; scale tới hàng triệu job hẹn giờ; chịu được scheduler instance chết."
+          ],
+          "en": [
+            "**Prompt:** a service that runs scheduled jobs (cron and one-off) for many teams: end-of-day reports, reconciliation, payment reminders, data cleanup.",
+            "",
+            "Functional:",
+            "- Register jobs: cron expression or timestamp, timezone, payload, timeout, retry count.",
+            "- Run on time; show history and status; pause, cancel, trigger manually.",
+            "",
+            "Non-functional:",
+            "- Each due occurrence takes effect **exactly once**: nothing missed, nothing run twice.",
+            "- Under a few seconds late; scales to millions of scheduled jobs; survives scheduler instance failures."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 1M job một lần mỗi ngày + 10k cron job. Đầu giờ (00:00, 08:00) có thể dồn 100k job trong 1 phút ≈ 1 700 job/s.",
+            "- Lịch sử: 2M lần chạy/ngày × 300 B ≈ 600 MB/ngày; partition theo ngày, giữ 30–90 ngày.",
+            "- Job có thể chạy từ giây tới giờ → tách **scheduler** (quyết định khi nào) khỏi **worker** (làm việc)."
+          ],
+          "en": [
+            "- 1M one-off jobs per day + 10k cron jobs. Top-of-hour peaks (00:00, 08:00) can bunch 100k jobs into 1 minute ≈ 1,700 jobs/s.",
+            "- History: 2M runs/day × 300 B ≈ 600 MB/day; partitioned by day, kept 30–90 days.",
+            "- Jobs run from seconds to hours → separate the **scheduler** (deciding when) from **workers** (doing the work)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "- API: `POST /jobs {name, schedule: cron | runAt, timezone, target, payload, timeoutSec, maxRetries}`; `GET /jobs/{id}/runs`; `POST /jobs/{id}/trigger`.",
+            "- Data: `jobs(id, schedule, timezone, next_run_at, status, version)` có index trên `next_run_at`; `job_runs(job_id, scheduled_at, status, attempt, worker, heartbeat_at)` với **unique `(job_id, scheduled_at)`**.",
+            "```text",
+            "scheduler (N instance), mỗi vòng một transaction:",
+            "  SELECT ... FROM jobs WHERE next_run_at <= now() ORDER BY next_run_at",
+            "         LIMIT 500 FOR UPDATE SKIP LOCKED",
+            "  INSERT job_runs(job_id, scheduled_at)      -- unique: chốt chặn chạy trùng",
+            "  UPDATE jobs SET next_run_at = next(cron, timezone)",
+            "  INSERT outbox(run)                         -- COMMIT",
+            "outbox ─► Kafka job-runs ─► workers (consumer group): chạy có timeout, heartbeat",
+            "watchdog: run quá timeout không có heartbeat → FAILED → retry theo chính sách",
+            "```",
+            "- Nhiều scheduler chia việc bằng `SKIP LOCKED`, không cần leader. Tải nhỏ thì một scheduler + leader election còn đơn giản hơn."
+          ],
+          "en": [
+            "- API: `POST /jobs {name, schedule: cron | runAt, timezone, target, payload, timeoutSec, maxRetries}`; `GET /jobs/{id}/runs`; `POST /jobs/{id}/trigger`.",
+            "- Data: `jobs(id, schedule, timezone, next_run_at, status, version)` indexed on `next_run_at`; `job_runs(job_id, scheduled_at, status, attempt, worker, heartbeat_at)` with **unique `(job_id, scheduled_at)`**.",
+            "```text",
+            "scheduler (N instances), one transaction per loop:",
+            "  SELECT ... FROM jobs WHERE next_run_at <= now() ORDER BY next_run_at",
+            "         LIMIT 500 FOR UPDATE SKIP LOCKED",
+            "  INSERT job_runs(job_id, scheduled_at)      -- unique: the last guard against double runs",
+            "  UPDATE jobs SET next_run_at = next(cron, timezone)",
+            "  INSERT outbox(run)                         -- COMMIT",
+            "outbox ─► Kafka job-runs ─► workers (consumer group): run with a timeout, heartbeat",
+            "watchdog: a run past its timeout with no heartbeat → FAILED → retry per policy",
+            "```",
+            "- Several schedulers split work through `SKIP LOCKED`, no leader needed. At low load, one scheduler with leader election is even simpler."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Không trùng**: unique `(job_id, scheduled_at)` là chốt chặn cuối, kể cả khi hai scheduler cùng nghĩ mình giữ job (lock hết hạn, GC pause). Worker nhận message trùng thì kiểm tra trạng thái run trước khi chạy (Inbox).",
+            "- **Không sót**: scheduler chết giữa chừng thì transaction rollback, dòng vẫn tới hạn và instance khác lấy. Hệ thống ngừng lâu → **misfire policy** theo từng job: chạy bù một lần, chạy bù mọi lần lỡ, hay bỏ qua.",
+            "- **Job dài hơn chu kỳ**: có cho chạy chồng không (concurrency policy Forbid / Allow / Replace như Kubernetes CronJob).",
+            "- **Timezone và DST**: 02:30 có thể không tồn tại hoặc xuất hiện hai lần vào ngày đổi giờ; tính `next_run_at` bằng thư viện xử lý DST, lưu lịch kèm timezone.",
+            "- **Thundering herd lúc 00:00**: jitter cho job không cần đúng giây, giới hạn tốc độ đưa vào Kafka, topic theo mức ưu tiên.",
+            "- **Worker treo**: heartbeat + timeout; job bị giết giữa chừng có thể đã làm một phần, nên job phải idempotent."
+          ],
+          "en": [
+            "- **No duplicates**: unique `(job_id, scheduled_at)` is the last guard, even when two schedulers both think they own a job (expired lock, GC pause). A worker receiving a duplicate message checks the run status before running (Inbox).",
+            "- **Nothing missed**: if a scheduler dies mid-loop the transaction rolls back, the row stays due and another instance picks it up. After a long outage, a per-job **misfire policy**: run once to catch up, run every missed occurrence, or skip.",
+            "- **Jobs longer than their period**: allow overlap or not (concurrency policy Forbid / Allow / Replace, as in Kubernetes CronJob).",
+            "- **Timezones and DST**: 02:30 may not exist or may occur twice on a clock-change day; compute `next_run_at` with a DST-aware library and store schedules with their timezone.",
+            "- **Thundering herd at 00:00**: jitter for jobs that need not run on the second, throttle publishing to Kafka, topics per priority.",
+            "- **Stuck workers**: heartbeat + timeout; a job killed midway may have done part of its work, so jobs must be idempotent."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- DB polling + `SKIP LOCKED`: đơn giản, transaction rõ ràng, đủ tới vài nghìn job/s. Cao hơn: bucket thời gian trong Redis sorted set (`ZRANGEBYSCORE`) hoặc delay topic, logic phức tạp hơn.",
+            "- Quartz cluster (JDBC JobStore, lock bằng DB) cho một ứng dụng Java; Kubernetes CronJob cho job dạng container (độ chính xác phút, không cho hàng triệu job); dịch vụ riêng khi nhiều team dùng chung.",
+            "- Exactly-once của **side effect** không có: lịch tạo run đúng một lần, còn job phải idempotent.",
+            "- **Kể từ kinh nghiệm:** nếu từng dùng distributed lock để chặn job chạy trùng, so sánh nó với unique constraint trên `(job_id, scheduled_at)`: cái nào mới là chốt chặn thật, và vì sao."
+          ],
+          "en": [
+            "- DB polling + `SKIP LOCKED`: simple, clear transactions, good up to a few thousand jobs/s. Beyond that: time buckets in a Redis sorted set (`ZRANGEBYSCORE`) or delay topics, with more complex logic.",
+            "- A Quartz cluster (JDBC JobStore, DB locks) for one Java application; Kubernetes CronJob for containerised jobs (minute precision, not millions of jobs); a dedicated service when many teams share it.",
+            "- Exactly-once **side effects** do not exist: the schedule creates each run once; the job itself must be idempotent.",
+            "- **Tell it from experience:** if you used a distributed lock to stop duplicate job runs, compare it with a unique constraint on `(job_id, scheduled_at)`: which one is the real guard, and why."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-iot-telemetry",
+      "title": { "vi": "Case study: IoT telemetry ingestion", "en": "Case study: IoT telemetry ingestion" },
+      "priority": "important",
+      "requires": ["system-design-kafka", "system-design-sharding"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "MQTT Version 5.0 (OASIS Standard)", "url": "https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html" },
+        { "type": "docs", "title": "AWS IoT Core Developer Guide: What is AWS IoT", "url": "https://docs.aws.amazon.com/iot/latest/developerguide/what-is-aws-iot.html" },
+        { "type": "docs", "title": "Tiger Data (TimescaleDB): Understand hypertables", "url": "https://www.tigerdata.com/docs/learn/hypertables/understand-hypertables" },
+        { "type": "docs", "title": "Apache Kafka documentation: Design", "url": "https://kafka.apache.org/44/design/design/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** thu thập telemetry từ thiết bị IoT (vị trí, nhiệt độ, trạng thái) gửi mỗi vài giây; dashboard thời gian thực, cảnh báo theo rule, lưu lịch sử để truy vấn và báo cáo; gửi lệnh xuống thiết bị.",
+            "",
+            "Functional:",
+            "- Nhận message từ thiết bị; xem trạng thái mới nhất của mỗi thiết bị.",
+            "- Truy vấn lịch sử theo thiết bị và khoảng thời gian.",
+            "- Rule cảnh báo (nhiệt độ vượt ngưỡng liên tục 5 phút); gửi command xuống thiết bị.",
+            "",
+            "Non-functional:",
+            "- Write rất nặng, đều, có spike khi thiết bị reconnect hàng loạt.",
+            "- Mất vài điểm dữ liệu chấp nhận được, nhưng không được mất cảnh báo.",
+            "- Trạng thái mới nhất trễ dưới vài giây; lịch sử giữ 1 năm, dữ liệu cũ được downsample.",
+            "- Thiết bị mạng yếu: gửi lại, gửi trễ, gửi bù sau khi mất kết nối."
+          ],
+          "en": [
+            "**Prompt:** ingest telemetry from IoT devices (location, temperature, status) sent every few seconds; real-time dashboards, rule-based alerts, history for queries and reports; send commands down to devices.",
+            "",
+            "Functional:",
+            "- Receive device messages; show each device's latest state.",
+            "- Query history by device and time range.",
+            "- Alert rules (temperature above a threshold for 5 minutes); send commands to devices.",
+            "",
+            "Non-functional:",
+            "- Very write-heavy and steady, with spikes when devices reconnect en masse.",
+            "- Losing a few data points is acceptable; losing alerts is not.",
+            "- Latest state under a few seconds behind; history kept 1 year, older data downsampled.",
+            "- Weak networks: devices resend, send late, and backfill after disconnects."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 1M thiết bị × 1 message mỗi 10 s = 100k msg/s; peak khi reconnect ~3×. Message ~200 B → 20 MB/s vào, ~1.7 TB/ngày dữ liệu thô.",
+            "- 1 năm thô ≈ 630 TB. Nén theo cột (time-series thường nén cỡ 10×) và downsample sau 30 ngày (1 điểm/phút thay vì 6) → còn cỡ 10–20 TB.",
+            "- Kafka: 20 MB/s × 3 ngày retention × RF 3 ≈ 15 TB disk; key = `device_id`, 50–100 partition cho song song.",
+            "- 1M kết nối MQTT bền: một node broker giữ cỡ vài chục tới vài trăm nghìn kết nối tuỳ phần cứng → cụm broker nhiều node."
+          ],
+          "en": [
+            "- 1M devices × 1 message per 10 s = 100k msg/s; ~3× at reconnect peaks. ~200 B per message → 20 MB/s in, ~1.7 TB/day raw.",
+            "- One year raw ≈ 630 TB. Columnar compression (time series often compress ~10×) and downsampling after 30 days (1 point/min instead of 6) → roughly 10–20 TB.",
+            "- Kafka: 20 MB/s × 3 days retention × RF 3 ≈ 15 TB of disk; key = `device_id`, 50–100 partitions for parallelism.",
+            "- 1M persistent MQTT connections: one broker node holds tens to hundreds of thousands depending on hardware → a multi-node broker cluster."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Giao thức: MQTT qua TLS (nhẹ, giữ kết nối, QoS 0/1/2, last will); mỗi thiết bị có chứng chỉ hoặc khoá riêng.",
+            "```text",
+            "devices ─MQTT/TLS─► L4 LB ─► MQTT broker cluster ─► bridge ─► Kafka telemetry (key = device_id)",
+            "        ┌──────────────────────────┬─────────────────────────┬─────────────────────────────┐",
+            "        ▼                          ▼                         ▼                             ▼",
+            "  latest-state consumer     time-series writer        stream processor              archiver",
+            "  → Redis: device:{id}      → TimescaleDB / Cassandra (rule, window 5 phút)         → object storage",
+            "  → WebSocket dashboard       (partition theo thời gian) → alert ─► notification      (Parquet, báo cáo)",
+            "commands: API ─► Kafka commands ─► broker ─► topic device/{id}/cmd (QoS 1, chờ ack)",
+            "```",
+            "- Data: `telemetry(device_id, ts, metrics…, received_at)` partition theo ngày; primary key `(device_id, ts)` để gửi lại không tạo bản trùng. Trạng thái mới nhất tách riêng (key-value)."
+          ],
+          "en": [
+            "Protocol: MQTT over TLS (lightweight, persistent connections, QoS 0/1/2, last will); each device has its own certificate or key.",
+            "```text",
+            "devices ─MQTT/TLS─► L4 LB ─► MQTT broker cluster ─► bridge ─► Kafka telemetry (key = device_id)",
+            "        ┌──────────────────────────┬─────────────────────────┬─────────────────────────────┐",
+            "        ▼                          ▼                         ▼                             ▼",
+            "  latest-state consumer     time-series writer        stream processor              archiver",
+            "  → Redis: device:{id}      → TimescaleDB / Cassandra (rules, 5-minute windows)     → object storage",
+            "  → WebSocket dashboards      (partitioned by time)     → alert ─► notifications      (Parquet, reports)",
+            "commands: API ─► Kafka commands ─► broker ─► topic device/{id}/cmd (QoS 1, wait for ack)",
+            "```",
+            "- Data: `telemetry(device_id, ts, metrics…, received_at)` partitioned by day; primary key `(device_id, ts)` so resends do not duplicate. The latest state is kept separately (key-value)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Thứ tự và dữ liệu trễ**: thiết bị offline gửi bù dữ liệu cũ. Dùng `ts` của thiết bị cho lịch sử; chỉ cập nhật latest state khi `ts` mới hơn; stream processor dùng event time + watermark và chấp nhận trễ trong một giới hạn.",
+            "- **Trùng**: QoS 1 là at-least-once → upsert theo `(device_id, ts)`.",
+            "- **Spike reconnect** (mất điện diện rộng, broker restart): thiết bị reconnect với backoff + jitter; broker giới hạn tốc độ nhận kết nối mới; Kafka hấp thụ backlog, consumer xả dần.",
+            "- **Partition key**: `device_id` nên một thiết bị không làm nóng partition; partition theo `tenant_id` thì tenant lớn thành hot partition.",
+            "- **Ghi time-series**: batch insert (1 000–10 000 dòng), partition theo thời gian để xoá dữ liệu cũ bằng drop partition, nén chunk cũ, continuous aggregate cho downsample.",
+            "- **Không mất cảnh báo**: rule engine chỉ commit offset sau khi alert đã vào outbox hoặc topic; mất vài điểm telemetry chấp nhận được, mất alert thì không."
+          ],
+          "en": [
+            "- **Ordering and late data**: devices that were offline backfill old data. Use the device `ts` for history; update the latest state only when `ts` is newer; the stream processor uses event time + watermarks and tolerates lateness within a bound.",
+            "- **Duplicates**: QoS 1 is at-least-once → upsert by `(device_id, ts)`.",
+            "- **Reconnect spikes** (wide power loss, broker restarts): devices reconnect with backoff + jitter; brokers rate-limit new connections; Kafka absorbs the backlog and consumers drain it.",
+            "- **Partition key**: `device_id`, so no single device makes a partition hot; partitioning by `tenant_id` turns a large tenant into a hot partition.",
+            "- **Time-series writes**: batch inserts (1,000–10,000 rows), time partitioning so old data is dropped by partition, compression of old chunks, continuous aggregates for downsampling.",
+            "- **Alerts must not be lost**: the rule engine commits offsets only after the alert is in an outbox or topic; losing a few telemetry points is fine, losing an alert is not."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- MQTT broker tự host (EMQX, HiveMQ, Mosquitto) hay managed (AWS IoT Core): managed lo kết nối, chứng chỉ, scale; đổi lại chi phí theo message và phụ thuộc nhà cung cấp.",
+            "- TimescaleDB (Postgres, SQL, join được với dữ liệu nghiệp vụ) hay Cassandra / ClickHouse (scale ghi lớn hơn; query hạn chế hơn hoặc thiên về phân tích).",
+            "- Thiết bị gọi thẳng HTTP API: đơn giản khi ít thiết bị, nhưng tốn pin và băng thông, và không có kênh đẩy lệnh xuống.",
+            "- **Kể từ kinh nghiệm:** nếu từng vận hành hệ thống thiết bị real-time, chuẩn bị số thật (số thiết bị, tần suất, độ trễ) và chỗ từng bị nghẽn."
+          ],
+          "en": [
+            "- Self-hosted MQTT brokers (EMQX, HiveMQ, Mosquitto) or managed (AWS IoT Core): managed handles connections, certificates and scaling, at a per-message cost and vendor dependency.",
+            "- TimescaleDB (Postgres, SQL, joins with business data) or Cassandra / ClickHouse (higher write scale; more limited or analytics-oriented queries).",
+            "- Devices calling an HTTP API directly: simple for few devices, but costs battery and bandwidth and gives no channel to push commands down.",
+            "- **Tell it from experience:** if you ran a real-time device platform, prepare real numbers (device count, frequency, latency) and where it bottlenecked."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-payment-ledger",
+      "title": { "vi": "Case study: Payment và ledger (double-entry, idempotency)", "en": "Case study: Payments and ledger (double-entry, idempotency)" },
+      "priority": "must",
+      "requires": ["system-design-distributed-transactions", "system-design-idempotency-retries"],
+      "minutes": 180,
+      "resources": [
+        { "type": "article", "title": "Stripe: Designing robust and predictable APIs with idempotency", "url": "https://stripe.com/blog/idempotency" },
+        { "type": "article", "title": "Square: Books, an immutable double-entry accounting database service", "url": "https://developer.squareup.com/blog/books-an-immutable-double-entry-accounting-database-service/" },
+        { "type": "article", "title": "Modern Treasury: Accounting for Developers, Part I", "url": "https://www.moderntreasury.com/journal/accounting-for-developers-part-i" },
+        { "type": "article", "title": "Shopify Engineering: 10 tips for building resilient payment systems", "url": "https://shopify.engineering/building-resilient-payment-systems" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** dịch vụ thanh toán và sổ cái (ledger) cho một ví điện tử hoặc marketplace: nạp tiền qua cổng thanh toán (PSP), chuyển tiền giữa các ví, trả tiền cho người bán, hoàn tiền; số dư luôn đúng.",
+            "",
+            "Functional:",
+            "- Tạo payment (idempotent); chuyển tiền giữa account; refund.",
+            "- Xem số dư và lịch sử giao dịch.",
+            "- Đối soát hằng ngày với PSP và ngân hàng.",
+            "",
+            "Non-functional:",
+            "- **Không mất tiền, không tạo ra tiền**: mọi bút toán cân (tổng debit = tổng credit).",
+            "- Retry không bao giờ trừ tiền hai lần.",
+            "- Audit đầy đủ, không sửa lịch sử.",
+            "- Strong consistency cho số dư khi trừ; đúng quan trọng hơn nhanh."
+          ],
+          "en": [
+            "**Prompt:** a payments and ledger service for a wallet or marketplace: top-ups through a payment service provider (PSP), transfers between wallets, merchant payouts, refunds; balances always correct.",
+            "",
+            "Functional:",
+            "- Create payments (idempotently); transfer between accounts; refund.",
+            "- Show balances and transaction history.",
+            "- Daily reconciliation with the PSP and banks.",
+            "",
+            "Non-functional:",
+            "- **Never lose or create money**: every entry balances (total debits = total credits).",
+            "- Retries never charge twice.",
+            "- Full audit trail, history never edited.",
+            "- Strong consistency for balances when debiting; correct matters more than fast."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 10M giao dịch/ngày ≈ 115 TPS, peak 5× ≈ 600 TPS; mỗi giao dịch 2–4 dòng posting → peak ~2 400 dòng/s.",
+            "- Ledger: 30M dòng/ngày × 200 B ≈ 6 GB/ngày ≈ 2.2 TB/năm, giữ nhiều năm theo luật kế toán.",
+            "- Ở quy mô này một Postgres primary mạnh vẫn chịu được; bottleneck thật là **hot account** (account hệ thống, merchant lớn) bị lock liên tục."
+          ],
+          "en": [
+            "- 10M transactions/day ≈ 115 TPS, 5× peak ≈ 600 TPS; 2–4 postings per transaction → ~2,400 rows/s at peak.",
+            "- Ledger: 30M rows/day × 200 B ≈ 6 GB/day ≈ 2.2 TB/year, kept for years under accounting law.",
+            "- At this scale one strong Postgres primary still copes; the real bottleneck is **hot accounts** (system accounts, large merchants) locked constantly."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API: `POST /payments {amount, currency, source, destination}` + `Idempotency-Key`; `POST /transfers`; `GET /accounts/{id}/balance`; webhook `POST /psp/webhooks`.",
+            "",
+            "Data (double-entry):",
+            "- `accounts(id, owner_id, currency, type, balance, version)`",
+            "- `journal_entries(id, idempotency_key UNIQUE, type, created_at)`",
+            "- `postings(entry_id, account_id, amount, direction DEBIT | CREDIT)`: trong mỗi entry tổng debit = tổng credit. Không UPDATE, không DELETE; sai thì ghi bút toán đảo.",
+            "- Tiền lưu bằng số nguyên theo đơn vị nhỏ nhất hoặc `NUMERIC`, không dùng float; luôn kèm currency.",
+            "```text",
+            "client ─► payment-api (Idempotency-Key) ─► payments: CREATED",
+            "          └─► PSP, gửi kèm idempotency key của mình ─► payments: PENDING",
+            "PSP webhook / poll ─► payments: SUCCEEDED ─► ledger-service, một transaction:",
+            "     INSERT journal_entries(idempotency_key)          -- trùng → bỏ qua",
+            "     INSERT postings: debit psp_clearing 100, credit user_wallet 100",
+            "     UPDATE accounts SET balance = ?, version = version + 1 WHERE id = ? AND version = ?",
+            "     INSERT outbox(PaymentSucceeded)",
+            "hằng ngày: reconciliation so ledger với file settlement của PSP → lệch thì mở case",
+            "```"
+          ],
+          "en": [
+            "API: `POST /payments {amount, currency, source, destination}` + `Idempotency-Key`; `POST /transfers`; `GET /accounts/{id}/balance`; webhook `POST /psp/webhooks`.",
+            "",
+            "Data (double-entry):",
+            "- `accounts(id, owner_id, currency, type, balance, version)`",
+            "- `journal_entries(id, idempotency_key UNIQUE, type, created_at)`",
+            "- `postings(entry_id, account_id, amount, direction DEBIT | CREDIT)`: within each entry, total debits = total credits. No UPDATE, no DELETE; mistakes get a reversing entry.",
+            "- Money is stored as integers in the smallest unit or as `NUMERIC`, never floats; always with a currency.",
+            "```text",
+            "client ─► payment-api (Idempotency-Key) ─► payments: CREATED",
+            "          └─► PSP, sending our own idempotency key ─► payments: PENDING",
+            "PSP webhook / poll ─► payments: SUCCEEDED ─► ledger-service, one transaction:",
+            "     INSERT journal_entries(idempotency_key)          -- duplicate → skip",
+            "     INSERT postings: debit psp_clearing 100, credit user_wallet 100",
+            "     UPDATE accounts SET balance = ?, version = version + 1 WHERE id = ? AND version = ?",
+            "     INSERT outbox(PaymentSucceeded)",
+            "daily: reconciliation compares the ledger with the PSP settlement file → mismatches open a case",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Idempotency ở hai đầu**: từ client vào (key → trả lại kết quả cũ) và từ mình ra PSP (gửi key của mình để retry không trừ tiền hai lần). Payment là state machine `CREATED → PENDING → SUCCEEDED | FAILED`, chỉ đi tới, chuyển trạng thái bằng `WHERE status = ?`.",
+            "- **Timeout với PSP là UNKNOWN**: không coi là thất bại rồi thử lại bằng key mới. Hỏi lại trạng thái theo key, chờ webhook, hoặc để đối soát quyết định.",
+            "- **Số dư đồng thời**: trừ tiền trong một transaction với `SELECT … FOR UPDATE` trên account hoặc optimistic `version`, kiểm tra `balance >= amount` trong cùng transaction. Chuyển giữa hai account: lock theo thứ tự id để tránh deadlock.",
+            "- **Hot account**: account hệ thống nhận mọi giao dịch → lock contention. Tách thành nhiều sub-account rồi cộng số dư khi đọc, hoặc với account không cần chặn số dư âm thì chỉ ghi posting và tính số dư theo lô.",
+            "- **Không sửa lịch sử**: refund là entry mới đảo chiều. Số dư dựng lại được từ postings, dùng để kiểm tra cột `balance` lưu sẵn.",
+            "- **Đối soát**: so từng giao dịch với file settlement của PSP hay ngân hàng; tiền “đang trên đường” nằm ở account trung gian (clearing) tới khi khớp."
+          ],
+          "en": [
+            "- **Idempotency at both ends**: inbound from clients (key → replay the stored result) and outbound to the PSP (send our own key so a retry cannot charge twice). A payment is a forward-only state machine `CREATED → PENDING → SUCCEEDED | FAILED`, with transitions guarded by `WHERE status = ?`.",
+            "- **A PSP timeout means UNKNOWN**: never treat it as failed and retry with a new key. Query the status by key, wait for the webhook, or let reconciliation decide.",
+            "- **Concurrent balance updates**: debit inside one transaction with `SELECT … FOR UPDATE` on the account or an optimistic `version`, checking `balance >= amount` in the same transaction. Transfers between two accounts lock them in id order to avoid deadlocks.",
+            "- **Hot accounts**: a system account in every transaction → lock contention. Split it into sub-accounts and sum balances on read, or, for accounts that need no negative-balance check, only append postings and compute balances in batches.",
+            "- **History is never edited**: a refund is a new reversing entry. Balances can be rebuilt from postings, which also verifies the stored `balance` column.",
+            "- **Reconciliation**: match every transaction against the PSP or bank settlement file; money “in transit” sits in an intermediate (clearing) account until it matches."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Strong consistency (Postgres, row lock hoặc serializable) cho ledger thay vì NoSQL eventual: ở quy mô này đúng quan trọng hơn throughput. Khi cần thì shard theo `account_id`; chuyển tiền giữa hai shard thành Saga qua account trung gian.",
+            "- Lưu `balance` sẵn (đọc nhanh, phải cập nhật cẩn thận) hay tính từ postings (luôn đúng, đọc chậm): thường làm cả hai và đối chiếu.",
+            "- Đồng bộ (trả kết quả ngay) hay bất đồng bộ (202 + webhook): thanh toán qua PSP vốn bất đồng bộ, nên UI hiển thị theo trạng thái.",
+            "- **Kể từ kinh nghiệm:** nếu đã làm hệ thống kế toán (journal posting, AR/AP), dùng nó: bút toán cân, không sửa mà đảo, optimistic locking, đối soát."
+          ],
+          "en": [
+            "- Strong consistency (Postgres, row locks or serializable) for the ledger rather than eventually consistent NoSQL: at this scale correctness beats throughput. Shard by `account_id` when needed; transfers across shards become a Saga through an intermediate account.",
+            "- Store `balance` (fast reads, careful updates) or derive it from postings (always correct, slow reads): usually both, cross-checked.",
+            "- Synchronous (result now) or asynchronous (202 + webhook): PSP payments are inherently asynchronous, so the UI follows the payment status.",
+            "- **Tell it from experience:** if you built accounting features (journal posting, AR/AP), use them: balanced entries, reverse instead of edit, optimistic locking, reconciliation."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-ticket-booking",
+      "title": { "vi": "Case study: Đặt vé (inventory và concurrency)", "en": "Case study: Ticket booking (inventory and concurrency)" },
+      "priority": "important",
+      "requires": ["system-design-consistency-cap", "system-design-rate-limiting"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL: Explicit Locking", "url": "https://www.postgresql.org/docs/current/explicit-locking.html" },
+        { "type": "docs", "title": "PostgreSQL: SELECT, the locking clause (FOR UPDATE, SKIP LOCKED)", "url": "https://www.postgresql.org/docs/current/sql-select.html" },
+        { "type": "docs", "title": "Redis: SET (NX, EX options)", "url": "https://redis.io/docs/latest/commands/set/" },
+        { "type": "article", "title": "Shopify Engineering: Surviving flashes of high-write traffic using scriptable load balancers", "url": "https://shopify.engineering/surviving-flashes-of-high-write-traffic-using-scriptable-load-balancers-part-i" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** đặt vé sự kiện hoặc rạp (kiểu Ticketmaster): chọn ghế, giữ ghế trong lúc thanh toán, xác nhận vé. Sự kiện hot có hàng trăm nghìn người vào cùng lúc khi mở bán.",
+            "",
+            "Functional:",
+            "- Xem sự kiện và sơ đồ ghế còn trống.",
+            "- Giữ (hold) ghế trong 10 phút; thanh toán → xác nhận vé; hết hạn hold thì trả ghế.",
+            "- Huỷ và hoàn tiền.",
+            "",
+            "Non-functional:",
+            "- **Không bán một ghế hai lần** (strong consistency cho trạng thái ghế).",
+            "- Chịu flash crowd lúc mở bán; sơ đồ ghế trễ vài giây được.",
+            "- Công bằng: không để bot gom vé."
+          ],
+          "en": [
+            "**Prompt:** event or cinema ticket booking (Ticketmaster style): pick seats, hold them during payment, confirm tickets. Hot events see hundreds of thousands of people arrive the moment sales open.",
+            "",
+            "Functional:",
+            "- Browse events and the seat map of available seats.",
+            "- Hold seats for 10 minutes; payment → confirmed ticket; expired holds release seats.",
+            "- Cancellation and refunds.",
+            "",
+            "Non-functional:",
+            "- **Never sell one seat twice** (strong consistency for seat state).",
+            "- Survive the flash crowd at opening; the seat map may lag a few seconds.",
+            "- Fairness: bots must not hoard tickets."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Sự kiện 50k ghế; 500k người vào trong phút đầu ≈ 8 000 req/s chỉ để vào trang, đọc sơ đồ ghế còn nhiều hơn. Write (hold) bị chặn trên bởi số ghế: tối đa 50k hold thành công.",
+            "- Dữ liệu nhỏ (50k ghế × 100 B = 5 MB mỗi sự kiện): bài toán là **tranh chấp**, không phải dung lượng."
+          ],
+          "en": [
+            "- 50k seats; 500k people in the first minute ≈ 8,000 req/s just to enter, with even more seat-map reads. Writes (holds) are capped by the seat count: at most 50k successful holds.",
+            "- The data is tiny (50k seats × 100 B = 5 MB per event): the problem is **contention**, not capacity."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API: `GET /events/{id}/seats` (có cache); `POST /holds {eventId, seatIds}` + `Idempotency-Key` → `{holdId, expiresAt}`; `POST /bookings {holdId, paymentToken}`.",
+            "",
+            "Data: `seats(event_id, seat_id, status AVAILABLE | HELD | BOOKED, hold_id, hold_expires_at, version)`, `holds`, `bookings`.",
+            "```text",
+            "users ─► CDN (trang tĩnh) ─► waiting room (token theo lượt) ─► API",
+            "API ─► sơ đồ ghế: Redis cache, cập nhật từ thay đổi, trễ vài giây",
+            "API ─► hold: Postgres, một transaction:",
+            "       UPDATE seats SET status='HELD', hold_id=?, hold_expires_at=now() + interval '10 minutes'",
+            "       WHERE event_id=? AND seat_id IN (...) AND status='AVAILABLE'",
+            "       số dòng cập nhật = số ghế yêu cầu ? COMMIT : ROLLBACK",
+            "thanh toán OK ─► UPDATE seats SET status='BOOKED' WHERE hold_id=? AND status='HELD'",
+            "sweeper: ghế HELD quá hạn → AVAILABLE (hoặc coi là trống khi đọc)",
+            "```",
+            "Điều kiện `AND status='AVAILABLE'` trong UPDATE là compare-and-set: hai người cùng giữ một ghế thì chỉ một transaction cập nhật được dòng đó."
+          ],
+          "en": [
+            "API: `GET /events/{id}/seats` (cached); `POST /holds {eventId, seatIds}` + `Idempotency-Key` → `{holdId, expiresAt}`; `POST /bookings {holdId, paymentToken}`.",
+            "",
+            "Data: `seats(event_id, seat_id, status AVAILABLE | HELD | BOOKED, hold_id, hold_expires_at, version)`, `holds`, `bookings`.",
+            "```text",
+            "users ─► CDN (static pages) ─► waiting room (turn tokens) ─► API",
+            "API ─► seat map: Redis cache, updated from changes, a few seconds behind",
+            "API ─► hold: Postgres, one transaction:",
+            "       UPDATE seats SET status='HELD', hold_id=?, hold_expires_at=now() + interval '10 minutes'",
+            "       WHERE event_id=? AND seat_id IN (...) AND status='AVAILABLE'",
+            "       rows updated = seats requested ? COMMIT : ROLLBACK",
+            "payment OK ─► UPDATE seats SET status='BOOKED' WHERE hold_id=? AND status='HELD'",
+            "sweeper: expired HELD seats → AVAILABLE (or treat them as free on read)",
+            "```",
+            "The `AND status='AVAILABLE'` condition makes the UPDATE a compare-and-set: when two people hold the same seat, only one transaction updates that row."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Không bán trùng**: chốt ở DB (conditional update hoặc row lock `FOR UPDATE`), không chỉ bằng Redis lock. `SET seat:{id} NX EX 600` trong Redis có thể là lớp lọc trước để giảm tải DB, nhưng nguồn sự thật vẫn là DB.",
+            "- **Hold hết hạn trong lúc thanh toán**: thanh toán thành công nhưng ghế đã bán cho người khác → phải tự hoàn tiền. Giảm bằng cách gia hạn hold khi bắt đầu thanh toán, và bước xác nhận kiểm tra `hold_id` còn hiệu lực.",
+            "- **Flash crowd**: waiting room phát token theo tốc độ hệ thống chịu được; trang tĩnh qua CDN; sơ đồ ghế từ cache; chỉ thao tác hold mới chạm DB.",
+            "- **Hot row**: vé không chọn ghế (general admission) → mọi người tranh một counter. Chia tồn kho thành nhiều bucket (10 × 5 000 vé), mỗi request vào một bucket; hoặc trừ bằng `DECR` atomic trong Redis rồi ghi DB async có đối soát.",
+            "- **Bot**: rate limit theo user và thiết bị, CAPTCHA ở waiting room, giới hạn số vé mỗi tài khoản."
+          ],
+          "en": [
+            "- **No double selling**: enforce it in the DB (conditional update or a `FOR UPDATE` row lock), not with a Redis lock alone. A Redis `SET seat:{id} NX EX 600` can be a pre-filter to shed DB load, but the DB stays the source of truth.",
+            "- **A hold expiring during payment**: payment succeeds but the seat went to someone else → automatic refund. Reduce it by extending the hold when payment starts, and by checking the `hold_id` is still valid at confirmation.",
+            "- **Flash crowd**: a waiting room issues tokens at the rate the system can take; static pages via CDN; the seat map from cache; only holds touch the DB.",
+            "- **Hot rows**: general-admission tickets → everyone fights over one counter. Split inventory into buckets (10 × 5,000 tickets) with each request hitting one bucket; or decrement atomically with `DECR` in Redis and write to the DB asynchronously with reconciliation.",
+            "- **Bots**: rate limits per user and device, CAPTCHA in the waiting room, a per-account ticket cap."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Pessimistic (`SELECT … FOR UPDATE`): đơn giản, đúng, giữ lock lâu hơn. Optimistic (conditional update, `version`): không lock, nhiều người thất bại khi tranh chấp cao. Với hold ngắn, conditional update thường đủ.",
+            "- Shard theo `event_id`: mỗi sự kiện nằm trong một shard nên transaction không cần cross-shard; nhưng một sự kiện cực lớn vẫn là một điểm nóng.",
+            "- Sơ đồ ghế realtime qua WebSocket đẹp nhưng tốn; polling vài giây + báo lỗi rõ khi ghế vừa bị người khác giữ là đủ."
+          ],
+          "en": [
+            "- Pessimistic (`SELECT … FOR UPDATE`): simple, correct, holds locks longer. Optimistic (conditional updates, `version`): no locks, many failures under heavy contention. For short holds, a conditional update is usually enough.",
+            "- Shard by `event_id`: each event lives in one shard so transactions never cross shards; one huge event is still a hot spot.",
+            "- A real-time seat map over WebSocket is nice but costly; polling every few seconds + a clear error when a seat was just taken is enough."
+          ]
+        }
+      }
+    }
+  ]
+}

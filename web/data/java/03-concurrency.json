@@ -5,23 +5,540 @@
     {
       "id": "java-thread-synchronization",
       "title": { "vi": "Thread, synchronized và Lock", "en": "Threads, synchronized and Lock" },
+      "priority": "must",
+      "requires": ["java-jvm-memory-areas"],
+      "minutes": 120,
       "resources": [
-        { "type": "docs", "title": "Java Concurrency Utilities", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html" }
+        { "type": "docs", "title": "Java Concurrency Utilities", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html" },
+        { "type": "docs", "title": "Synchronization (Java Tutorials)", "url": "https://docs.oracle.com/javase/tutorial/essential/concurrency/sync.html" },
+        { "type": "docs", "title": "Thread API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html" }
       ],
       "notes": { "what": { "vi": ["Hiểu lifecycle, context switching, monitor, synchronized, ReentrantLock, ReadWriteLock và StampedLock."], "en": ["Understand lifecycle, context switching, monitors, synchronized, ReentrantLock, ReadWriteLock and StampedLock."] }, "how": { "vi": ["Viết lab race condition, deadlock và benchmark synchronized so với Lock."], "en": ["Write labs for a race condition, deadlock and a synchronized-versus-Lock benchmark."] }, "when": { "vi": ["Giữ vùng critical section ngắn và có thứ tự lock nhất quán."], "en": ["Keep critical sections short and acquire locks in a consistent order."] }, "pitfalls": { "vi": ["Lock mà không unlock trong finally; giữ lock khi gọi code bên ngoài."], "en": ["Locking without unlocking in finally; holding a lock while calling external code."] } }
     },
     {
       "id": "java-executors-futures",
       "title": { "vi": "Thread pool, Future và CompletableFuture", "en": "Thread pools, Future and CompletableFuture" },
+      "priority": "must",
+      "requires": ["java-thread-synchronization"],
+      "minutes": 120,
       "resources": [
-        { "type": "docs", "title": "ExecutorService API", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ExecutorService.html" }
+        { "type": "docs", "title": "ExecutorService API", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ExecutorService.html" },
+        { "type": "docs", "title": "ThreadPoolExecutor API: core/max size, queues, rejection (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html" },
+        { "type": "docs", "title": "Executors API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Executors.html" }
       ],
       "notes": { "what": { "vi": ["Nắm ThreadPoolExecutor, queue, rejection policy, Future, CompletableFuture và ForkJoinPool."], "en": ["Know ThreadPoolExecutor, queues, rejection policies, Future, CompletableFuture and ForkJoinPool."] }, "how": { "vi": ["Chọn pool theo loại workload, giới hạn queue và shutdown graceful."], "en": ["Choose a pool by workload, bound the queue and implement graceful shutdown."] }, "when": { "vi": ["Dùng CompletableFuture cho pipeline bất đồng bộ có timeout và xử lý lỗi rõ ràng."], "en": ["Use CompletableFuture for asynchronous pipelines with explicit timeouts and error handling."] }, "pitfalls": { "vi": ["Tạo unbounded pool/queue; quên shutdown; block trong common pool."], "en": ["Creating unbounded pools/queues; forgetting shutdown; blocking the common pool."] } }
     },
     {
       "id": "java-concurrent-collections",
       "title": { "vi": "Concurrent collections", "en": "Concurrent collections" },
+      "priority": "important",
+      "requires": ["java-thread-synchronization", "java-collections-generics"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "BlockingQueue API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/BlockingQueue.html" },
+        { "type": "docs", "title": "CopyOnWriteArrayList API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CopyOnWriteArrayList.html" },
+        { "type": "docs", "title": "ConcurrentHashMap API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html" }
+      ],
       "notes": { "what": { "vi": ["So sánh ConcurrentHashMap, CopyOnWriteArrayList và BlockingQueue với collection thường."], "en": ["Compare ConcurrentHashMap, CopyOnWriteArrayList and BlockingQueue with ordinary collections."] }, "how": { "vi": ["Chọn theo tỷ lệ read/write và pattern producer-consumer."], "en": ["Choose based on the read/write ratio and producer-consumer pattern."] }, "when": { "vi": ["Dùng BlockingQueue để truyền dữ liệu giữa producer và worker an toàn."], "en": ["Use BlockingQueue to safely pass data between producers and workers."] }, "pitfalls": { "vi": ["Concurrent collection không biến một chuỗi nhiều thao tác thành atomic."], "en": ["A concurrent collection does not make a multi-step sequence atomic."] } }
+    },
+    {
+      "id": "java-locks-aqs",
+      "title": { "vi": "Lock ngoài synchronized: ReentrantLock, ReadWriteLock, StampedLock, Condition", "en": "Locks beyond synchronized: ReentrantLock, ReadWriteLock, StampedLock, Condition" },
+      "priority": "important",
+      "requires": ["java-thread-synchronization"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "java.util.concurrent.locks package (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/package-summary.html" },
+        { "type": "docs", "title": "ReentrantReadWriteLock API: downgrading, no upgrading (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReentrantReadWriteLock.html" },
+        { "type": "docs", "title": "StampedLock API: optimistic reads (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/StampedLock.html" },
+        { "type": "article", "title": "Doug Lea: The java.util.concurrent Synchronizer Framework (AQS paper)", "url": "https://gee.cs.oswego.edu/dl/papers/aqs.pdf" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `ReentrantLock` làm được những gì `synchronized` không làm: `tryLock()` / `tryLock(timeout)`, `lockInterruptibly()`, chọn fairness, nhiều `Condition` trên một lock, hỏi trạng thái (`isLocked`, `getQueueLength`). Đổi lại phải tự `unlock()` trong `finally`.",
+            "- Bên dưới là **AQS** (`AbstractQueuedSynchronizer`): một `int state` đổi bằng CAS, cộng một hàng đợi FIFO (biến thể CLH) chứa các thread đang chờ; thread chờ bị `LockSupport.park` và được `unpark` khi tới lượt. `Semaphore`, `CountDownLatch`, `ReentrantReadWriteLock` đều xây trên AQS.",
+            "- `ReentrantReadWriteLock`: nhiều reader cùng lúc hoặc một writer. Cho phép hạ cấp (đang giữ write lock, lấy read lock, rồi nhả write lock) nhưng **không** cho nâng cấp read → write (thread tự deadlock).",
+            "- `StampedLock` (Java 8): ngoài read và write còn có **optimistic read**: đọc không lock, rồi `validate(stamp)` xem có writer xen vào không; nếu có thì đọc lại bằng read lock. Không reentrant, không có `Condition`.",
+            "- `Condition`: `await()` nhả lock và chờ, `signal()`/`signalAll()` đánh thức; tương đương `wait/notify` nhưng có nhiều điều kiện riêng (`notFull`, `notEmpty`) trên cùng một lock."
+          ],
+          "en": [
+            "- `ReentrantLock` does what `synchronized` cannot: `tryLock()` / `tryLock(timeout)`, `lockInterruptibly()`, a fairness choice, several `Condition`s per lock, and state queries (`isLocked`, `getQueueLength`). In exchange you must `unlock()` in `finally` yourself.",
+            "- Underneath is **AQS** (`AbstractQueuedSynchronizer`): an `int state` changed by CAS plus a FIFO queue (a CLH variant) of waiting threads, which are `LockSupport.park`ed and `unpark`ed in turn. `Semaphore`, `CountDownLatch` and `ReentrantReadWriteLock` are all built on AQS.",
+            "- `ReentrantReadWriteLock`: many readers or one writer. Downgrading is allowed (hold the write lock, take the read lock, release the write lock) but upgrading read → write is **not** (the thread deadlocks itself).",
+            "- `StampedLock` (Java 8) adds **optimistic reads**: read without locking, then `validate(stamp)` to see whether a writer got in; if so, re-read under a read lock. It is not reentrant and has no `Condition`.",
+            "- `Condition`: `await()` releases the lock and waits, `signal()`/`signalAll()` wake waiters; like `wait/notify`, but with several independent conditions (`notFull`, `notEmpty`) on one lock."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "private final ReentrantLock lock = new ReentrantLock();",
+            "",
+            "boolean tryApply(Payment p) throws InterruptedException {",
+            "    if (!lock.tryLock(200, TimeUnit.MILLISECONDS)) return false; // back off instead of hanging",
+            "    try {",
+            "        return ledger.apply(p);",
+            "    } finally {",
+            "        lock.unlock();",
+            "    }",
+            "}",
+            "",
+            "// StampedLock optimistic read",
+            "long stamp = sl.tryOptimisticRead();",
+            "double x = this.x, y = this.y;          // read without locking",
+            "if (!sl.validate(stamp)) {              // a writer got in: fall back to a read lock",
+            "    stamp = sl.readLock();",
+            "    try { x = this.x; y = this.y; } finally { sl.unlockRead(stamp); }",
+            "}",
+            "```",
+            "- `await()` luôn nằm trong vòng `while (!condition) cond.await();` vì spurious wakeup và vì điều kiện có thể đã đổi trước khi thread lấy lại được lock.",
+            "- Tránh deadlock: lấy nhiều lock theo một thứ tự cố định (ví dụ theo id tài khoản tăng dần), hoặc `tryLock` có timeout, thất bại thì nhả hết và thử lại sau."
+          ],
+          "en": [
+            "```java",
+            "private final ReentrantLock lock = new ReentrantLock();",
+            "",
+            "boolean tryApply(Payment p) throws InterruptedException {",
+            "    if (!lock.tryLock(200, TimeUnit.MILLISECONDS)) return false; // back off instead of hanging",
+            "    try {",
+            "        return ledger.apply(p);",
+            "    } finally {",
+            "        lock.unlock();",
+            "    }",
+            "}",
+            "",
+            "// StampedLock optimistic read",
+            "long stamp = sl.tryOptimisticRead();",
+            "double x = this.x, y = this.y;          // read without locking",
+            "if (!sl.validate(stamp)) {              // a writer got in: fall back to a read lock",
+            "    stamp = sl.readLock();",
+            "    try { x = this.x; y = this.y; } finally { sl.unlockRead(stamp); }",
+            "}",
+            "```",
+            "- Always `await()` inside `while (!condition) cond.await();`, because of spurious wakeups and because the condition may change before the thread reacquires the lock.",
+            "- Avoiding deadlock: acquire multiple locks in one fixed order (for example by ascending account id), or use `tryLock` with a timeout and release everything to retry later."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- `synchronized` vẫn là lựa chọn mặc định cho critical section ngắn: gọn, không thể quên unlock, JVM tối ưu tốt. Dùng `ReentrantLock` khi cần timeout, interrupt, fairness hoặc nhiều condition.",
+            "- Java 21 với virtual thread: blocking I/O bên trong `synchronized` **pin** carrier thread; dùng `ReentrantLock` cho đoạn đó. Java 24 (JEP 491) đã bỏ hạn chế này.",
+            "- ReadWriteLock hay StampedLock chỉ đáng khi đọc nhiều hơn ghi rất nhiều và đoạn đọc không quá ngắn; đo trước, vì chi phí quản lý có thể lớn hơn lợi ích.",
+            "- Lock trong JVM chỉ bảo vệ **một process**. Nhiều instance service cùng sửa một invoice thì cần optimistic locking ở database (version column) hoặc distributed lock (Redis), không phải `ReentrantLock`."
+          ],
+          "en": [
+            "- `synchronized` remains the default for short critical sections: concise, impossible to forget to unlock, well optimized by the JVM. Reach for `ReentrantLock` when you need timeouts, interruptibility, fairness or several conditions.",
+            "- Java 21 virtual threads: blocking I/O inside `synchronized` **pins** the carrier thread; use `ReentrantLock` there. Java 24 (JEP 491) removed this limitation.",
+            "- Read-write and stamped locks pay off only when reads vastly outnumber writes and read sections are not tiny; measure first, since their bookkeeping can cost more than it saves.",
+            "- A JVM lock protects **one process** only. Several service instances editing the same invoice need optimistic locking in the database (a version column) or a distributed lock (Redis), not a `ReentrantLock`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `lock()` nằm trong `try`, hoặc thiếu `finally { unlock(); }`: một exception làm lock không bao giờ được nhả.",
+            "- Nâng cấp read lock lên write lock trong `ReentrantReadWriteLock`: thread chờ chính nó mãi.",
+            "- Bật fair lock cho \"công bằng\": throughput giảm mạnh; chỉ dùng khi starvation là vấn đề đo được.",
+            "- Gọi lồng một method khác cũng lấy `StampedLock` (không reentrant): deadlock.",
+            "- `await` trong `if` thay vì `while`; `signal` khi lẽ ra cần `signalAll` làm thread chờ điều kiện khác ngủ mãi.",
+            "- Gọi code bên ngoài (HTTP, DB, callback) khi đang giữ lock: latency của hệ thống khác thành contention của bạn."
+          ],
+          "en": [
+            "- Calling `lock()` inside the `try`, or omitting `finally { unlock(); }`: one exception and the lock is never released.",
+            "- Upgrading a read lock to a write lock in `ReentrantReadWriteLock`: the thread waits for itself forever.",
+            "- Fair locks \"to be fair\": throughput drops sharply; use them only when starvation is a measured problem.",
+            "- Re-entering a `StampedLock` through another method (it is not reentrant): deadlock.",
+            "- `await` inside `if` instead of `while`; `signal` where `signalAll` was needed leaves threads waiting on another condition asleep forever.",
+            "- Calling external code (HTTP, DB, callbacks) while holding a lock: someone else's latency becomes your contention."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-atomics-cas",
+      "title": { "vi": "Atomic class, CAS và LongAdder", "en": "Atomics, CAS and LongAdder" },
+      "priority": "important",
+      "requires": ["java-thread-synchronization"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "java.util.concurrent.atomic package (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/package-summary.html" },
+        { "type": "docs", "title": "LongAdder API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/LongAdder.html" },
+        { "type": "docs", "title": "VarHandle API: memory access modes (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/VarHandle.html" },
+        { "type": "docs", "title": "JEP 193: Variable Handles", "url": "https://openjdk.org/jeps/193" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **CAS** (compare-and-set): \"nếu giá trị hiện tại là `expected` thì ghi `new`\", làm bằng một lệnh atomic của CPU (`CMPXCHG` trên x86). Không lock, không block thread: thua thì đọc lại và thử lại.",
+            "- `AtomicInteger`, `AtomicLong`, `AtomicReference`, `AtomicBoolean`: `incrementAndGet`, `compareAndSet`, `updateAndGet`, `accumulateAndGet`. `get`/`set` có semantics như `volatile`, nên vừa atomic vừa visible giữa các thread.",
+            "- **ABA**: giá trị đổi A → B → A giữa lúc đọc và lúc CAS, CAS vẫn thành công dù state đã thay đổi. `AtomicStampedReference` gắn thêm version để phát hiện.",
+            "- Contention cao: nhiều thread cùng CAS một biến thì phần lớn thất bại và thử lại (cache line bị tranh nhau). `LongAdder` chia thành nhiều cell, mỗi thread cộng vào cell riêng, `sum()` cộng tất cả lại: ghi nhanh hơn nhiều, nhưng `sum()` không phải snapshot atomic.",
+            "- `VarHandle` (Java 9, JEP 193) là API cấp thấp cho CAS và các memory mode (plain, opaque, acquire/release, volatile) trên field hoặc phần tử array; các class atomic và nhiều class trong `java.util.concurrent` dùng nó bên trong."
+          ],
+          "en": [
+            "- **CAS** (compare-and-set): \"if the current value is `expected`, write `new`\", done by one atomic CPU instruction (`CMPXCHG` on x86). No lock, no blocking: the loser re-reads and retries.",
+            "- `AtomicInteger`, `AtomicLong`, `AtomicReference`, `AtomicBoolean`: `incrementAndGet`, `compareAndSet`, `updateAndGet`, `accumulateAndGet`. `get`/`set` have `volatile` semantics, so values are both atomic and visible across threads.",
+            "- **ABA**: the value goes A → B → A between the read and the CAS, and the CAS succeeds although the state changed. `AtomicStampedReference` adds a version to detect it.",
+            "- Under heavy contention most CAS attempts on one variable fail and retry (threads fight over the cache line). `LongAdder` spreads updates over several cells, each thread adding to its own, and `sum()` adds them up: much faster writes, but `sum()` is not an atomic snapshot.",
+            "- `VarHandle` (Java 9, JEP 193) is the low-level API for CAS and memory modes (plain, opaque, acquire/release, volatile) on fields and array elements; the atomic classes and much of `java.util.concurrent` use it internally."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "// lock-free max: retried until our CAS wins",
+            "AtomicLong maxLatency = new AtomicLong();",
+            "void record(long micros) {",
+            "    maxLatency.accumulateAndGet(micros, Math::max);",
+            "}",
+            "",
+            "// hot counter written by many threads, read rarely (metrics)",
+            "LongAdder requests = new LongAdder();",
+            "requests.increment();",
+            "long total = requests.sum();",
+            "```",
+            "- Hàm truyền cho `updateAndGet`/`accumulateAndGet` có thể chạy **nhiều lần** khi CAS thua: không được có side effect.",
+            "- Nhiều biến phải đổi cùng nhau (balance và version): gói vào một object immutable rồi CAS `AtomicReference` sang object mới, hoặc dùng lock.",
+            "- Liên hệ thực tế: optimistic locking của JPA (`@Version`, `UPDATE ... WHERE id = ? AND version = ?`) là CAS ở tầng database; update trả 0 dòng nghĩa là CAS thua, phải đọc lại hoặc báo conflict cho người dùng."
+          ],
+          "en": [
+            "```java",
+            "// lock-free max: retried until our CAS wins",
+            "AtomicLong maxLatency = new AtomicLong();",
+            "void record(long micros) {",
+            "    maxLatency.accumulateAndGet(micros, Math::max);",
+            "}",
+            "",
+            "// hot counter written by many threads, read rarely (metrics)",
+            "LongAdder requests = new LongAdder();",
+            "requests.increment();",
+            "long total = requests.sum();",
+            "```",
+            "- The function passed to `updateAndGet`/`accumulateAndGet` may run **several times** when the CAS loses: it must be free of side effects.",
+            "- Several variables that must change together (balance and version): wrap them in one immutable object and CAS an `AtomicReference` to a new one, or use a lock.",
+            "- The real-world link: JPA optimistic locking (`@Version`, `UPDATE ... WHERE id = ? AND version = ?`) is CAS in the database; an update that touches 0 rows is a lost CAS, so re-read or report a conflict to the user."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Counter, sequence, flag, \"set once\" (`compareAndSet(null, value)`), max/min, trạng thái của một state machine đơn giản.",
+            "- Metric ghi rất nhiều, đọc ít: `LongAdder` / `LongAccumulator`.",
+            "- Logic nhiều bước hoặc phải chờ điều kiện: lock vẫn đơn giản và dễ đúng hơn CAS loop tự viết."
+          ],
+          "en": [
+            "- Counters, sequences, flags, \"set once\" (`compareAndSet(null, value)`), max/min, the state of a simple state machine.",
+            "- Metrics written often and read rarely: `LongAdder` / `LongAccumulator`.",
+            "- Multi-step logic or waiting on conditions: a lock is still simpler and easier to get right than a hand-written CAS loop."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `if (counter.get() < limit) counter.incrementAndGet();`: check-then-act không atomic, vượt limit khi nhiều thread; dùng CAS loop hoặc `updateAndGet`.",
+            "- Hai biến atomic riêng lẻ không tạo thành một thao tác atomic chung.",
+            "- Dùng `LongAdder` khi cần giá trị chính xác tại một thời điểm (sinh id, kiểm tra hạn mức).",
+            "- CAS loop dưới contention rất cao đốt CPU (spin) mà ít tiến triển; lock có thể nhanh hơn.",
+            "- Bỏ qua ABA khi CAS trên reference tới node được tái sử dụng (stack hay queue lock-free tự viết)."
+          ],
+          "en": [
+            "- `if (counter.get() < limit) counter.incrementAndGet();`: check-then-act is not atomic and overshoots the limit under concurrency; use a CAS loop or `updateAndGet`.",
+            "- Two separate atomics do not form one atomic operation.",
+            "- Using `LongAdder` where an exact point-in-time value is required (id generation, quota checks).",
+            "- CAS loops under extreme contention burn CPU spinning with little progress; a lock can be faster.",
+            "- Ignoring ABA when CAS-ing references to reused nodes (hand-written lock-free stacks or queues)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-concurrenthashmap-internals",
+      "title": { "vi": "ConcurrentHashMap bên trong", "en": "ConcurrentHashMap internals" },
+      "priority": "must",
+      "requires": ["java-hashmap-internals", "java-atomics-cas"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "ConcurrentHashMap API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ConcurrentHashMap.html" },
+        { "type": "docs", "title": "ConcurrentHashMap.java source, implementation overview comment (JDK 21)", "url": "https://github.com/openjdk/jdk/blob/jdk-21%2B35/src/java.base/share/classes/java/util/concurrent/ConcurrentHashMap.java" },
+        { "type": "docs", "title": "java.util.concurrent · Memory Consistency Properties", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html#MemoryVisibility" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Java 7: chia thành các `Segment` (mặc định 16, mỗi segment là một `ReentrantLock` kèm hash table riêng), số thread ghi song song tối đa bằng số segment. Java 8 bỏ segment: một array `Node[]` như `HashMap`, khóa ở mức **từng bucket**.",
+            "- Ghi (`putVal`): bucket rỗng thì đặt node bằng **CAS**, không lock; bucket đã có node thì `synchronized` trên **node đầu** của bucket rồi thêm vào list hoặc tree (`TreeBin`, treeify như `HashMap`). Hai thread ghi vào hai bucket khác nhau không chặn nhau.",
+            "- Đọc (`get`) **không lock**: `val` và `next` của node là `volatile`, phần tử table được đọc bằng volatile access, nên luôn thấy node đã được publish đầy đủ.",
+            "- **Resize** cộng tác: table được chia thành từng đoạn và nhiều thread cùng chuyển bucket sang table mới; bucket đã chuyển được thay bằng `ForwardingNode` để `get` biết tìm ở table mới, còn thread `put` gặp nó thì vào giúp chuyển. Biến `sizeCtl` điều phối trạng thái.",
+            "- `size()` dựa trên `baseCount` cộng mảng `CounterCell` (ý tưởng giống `LongAdder`), nên chỉ là ước lượng khi đang có ghi đồng thời; `mappingCount()` trả `long`.",
+            "- Không nhận key hay value `null` (để `get` trả `null` chỉ có một nghĩa: không có). Iterator **weakly consistent**: không ném `ConcurrentModificationException`, có thể thấy hoặc không thấy thay đổi xảy ra trong lúc duyệt."
+          ],
+          "en": [
+            "- Java 7 split the map into `Segment`s (16 by default, each a `ReentrantLock` with its own hash table), so at most that many writers ran in parallel. Java 8 dropped segments: one `Node[]` array like `HashMap`, locked **per bucket**.",
+            "- Writes (`putVal`): an empty bucket gets its node by **CAS**, with no lock; a non-empty bucket is locked with `synchronized` on its **first node**, then the node joins the list or tree (`TreeBin`, treeified like `HashMap`). Writers to different buckets never block each other.",
+            "- Reads (`get`) take **no lock**: a node's `val` and `next` are `volatile` and table slots are read with volatile access, so a reader always sees fully published nodes.",
+            "- **Cooperative resize**: the table is split into ranges and several threads move buckets to the new table together; a moved bucket is replaced by a `ForwardingNode` so `get` looks in the new table and a `put` that meets one helps with the transfer. The `sizeCtl` field coordinates the state.",
+            "- `size()` sums a `baseCount` and an array of `CounterCell`s (the `LongAdder` idea), so it is an estimate while writes are in flight; `mappingCount()` returns a `long`.",
+            "- `null` keys and values are rejected (so a `null` from `get` has one meaning: absent). Iterators are **weakly consistent**: they never throw `ConcurrentModificationException` and may or may not reflect changes made during iteration."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "ConcurrentHashMap<String, LongAdder> hits = new ConcurrentHashMap<>();",
+            "hits.computeIfAbsent(tenantId, k -> new LongAdder()).increment();   // atomic per key",
+            "",
+            "ConcurrentHashMap<Long, Invoice> cache = new ConcurrentHashMap<>();",
+            "cache.merge(id, fresh, (old, neu) -> neu.version() > old.version() ? neu : old);",
+            "```",
+            "- Thao tác phức hợp phải dùng method atomic của map: `putIfAbsent`, `computeIfAbsent`, `compute`, `merge`, `replace(k, old, new)`; không viết `if (!map.containsKey(k)) map.put(k, v)`.",
+            "- Bulk operation song song: `forEach(parallelismThreshold, ...)`, `reduceValues`, `search`; `ConcurrentHashMap.newKeySet()` cho concurrent set.",
+            "- So sánh: `Collections.synchronizedMap` và `Hashtable` dùng một lock cho mọi thao tác; `ConcurrentSkipListMap` khi cần vừa sorted vừa concurrent."
+          ],
+          "en": [
+            "```java",
+            "ConcurrentHashMap<String, LongAdder> hits = new ConcurrentHashMap<>();",
+            "hits.computeIfAbsent(tenantId, k -> new LongAdder()).increment();   // atomic per key",
+            "",
+            "ConcurrentHashMap<Long, Invoice> cache = new ConcurrentHashMap<>();",
+            "cache.merge(id, fresh, (old, neu) -> neu.version() > old.version() ? neu : old);",
+            "```",
+            "- Compound actions must use the map's atomic methods: `putIfAbsent`, `computeIfAbsent`, `compute`, `merge`, `replace(k, old, new)`; never `if (!map.containsKey(k)) map.put(k, v)`.",
+            "- Parallel bulk operations: `forEach(parallelismThreshold, ...)`, `reduceValues`, `search`; `ConcurrentHashMap.newKeySet()` for a concurrent set.",
+            "- Alternatives: `Collections.synchronizedMap` and `Hashtable` use one lock for everything; `ConcurrentSkipListMap` when you need sorted and concurrent."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Cache trong process, registry, đếm theo key, chống xử lý trùng message trong một instance (trước khi kiểm tra idempotency ở database).",
+            "- Câu hỏi senior kinh điển: Java 7 khác Java 8 thế nào, vì sao `get` không cần lock, vì sao cấm `null`, `size()` có chính xác không, `computeIfAbsent` có chặn thread khác không.",
+            "- Cache cần TTL, giới hạn kích thước, thống kê hit/miss: dùng thư viện (Caffeine) thay vì tự viết trên `ConcurrentHashMap`."
+          ],
+          "en": [
+            "- In-process caches, registries, per-key counters, de-duplicating messages within one instance (before the database idempotency check).",
+            "- Classic senior questions: Java 7 versus Java 8, why `get` needs no lock, why `null` is forbidden, whether `size()` is exact, whether `computeIfAbsent` blocks other threads.",
+            "- Caches that need TTLs, size bounds or hit/miss stats: use a library (Caffeine) instead of building one on `ConcurrentHashMap`."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Hàm trong `computeIfAbsent`/`compute` chạy khi đang giữ lock của bucket: gọi DB hay HTTP trong đó chặn mọi thread ghi vào cùng bucket. Javadoc yêu cầu hàm \"short and simple\".",
+            "- Sửa chính map đó bên trong hàm `compute*` (ví dụ `computeIfAbsent` lồng nhau trên cùng map): bị cấm; có thể ném `IllegalStateException: Recursive update` hoặc treo.",
+            "- Tin rằng `get` rồi `put` là an toàn vì map là concurrent: hai bước riêng vẫn race.",
+            "- Dựa vào `size()`/`isEmpty()` để quyết định chính xác trong lúc có ghi đồng thời.",
+            "- Value là object mutable: map thread-safe không làm object bên trong thread-safe."
+          ],
+          "en": [
+            "- The function in `computeIfAbsent`/`compute` runs while the bucket lock is held: a DB or HTTP call there blocks every writer to that bucket. The Javadoc asks for it to be \"short and simple\".",
+            "- Modifying the same map inside a `compute*` function (for example nested `computeIfAbsent` on the same map) is forbidden; it may throw `IllegalStateException: Recursive update` or hang.",
+            "- Believing `get` followed by `put` is safe because the map is concurrent: two separate steps still race.",
+            "- Relying on `size()`/`isEmpty()` for exact decisions while writes are in flight.",
+            "- Mutable values: a thread-safe map does not make the objects inside it thread-safe."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-threadlocal",
+      "title": { "vi": "ThreadLocal, leak trong thread pool và context propagation", "en": "ThreadLocal, thread-pool leaks and context propagation" },
+      "priority": "important",
+      "requires": ["java-executors-futures"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "ThreadLocal API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ThreadLocal.html" },
+        { "type": "docs", "title": "InheritableThreadLocal API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/InheritableThreadLocal.html" },
+        { "type": "docs", "title": "Logback manual · Mapped Diagnostic Context (MDC)", "url": "https://logback.qos.ch/manual/mdc.html" },
+        { "type": "docs", "title": "JEP 506: Scoped Values", "url": "https://openjdk.org/jeps/506" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `ThreadLocal<T>`: mỗi thread có bản giá trị riêng. Dữ liệu nằm trong `Thread.threadLocals`, một `ThreadLocalMap` của chính thread đó; key là `WeakReference` tới object `ThreadLocal`, value là strong reference.",
+            "- Vì value là strong reference: khi `ThreadLocal` đã bị GC (key thành `null`) mà thread còn sống, value vẫn bị giữ tới khi map tình cờ dọn stale entry. Thread của pool sống suốt đời ứng dụng, nên value sống theo.",
+            "- Thread pool tái sử dụng thread: giá trị của request trước **còn nguyên** ở request sau nếu không `remove()`. Với hệ thống multi-tenant, đó là lỗi bảo mật (tenant B thấy context của tenant A), không chỉ là leak.",
+            "- `InheritableThreadLocal` copy giá trị lúc **tạo** thread con; với pool, thread được tạo một lần nên giá trị copy là của task đầu tiên, sai cho các task sau.",
+            "- Framework dùng ThreadLocal khắp nơi: SLF4J/Logback `MDC` (traceId), Spring `SecurityContextHolder`, `RequestContextHolder`, `TransactionSynchronizationManager`. Chuyển việc sang thread khác (`@Async`, `CompletableFuture`, thread của Kafka listener) là mất các context đó."
+          ],
+          "en": [
+            "- `ThreadLocal<T>` gives each thread its own value. The data lives in `Thread.threadLocals`, a `ThreadLocalMap` owned by the thread; keys are `WeakReference`s to the `ThreadLocal` object, values are strong references.",
+            "- Because values are strong: once the `ThreadLocal` is collected (its key becomes `null`) while the thread lives on, the value stays until the map happens to purge stale entries. Pool threads live as long as the application, and so do their values.",
+            "- Pools reuse threads: the previous request's value is **still there** for the next one unless you `remove()` it. In a multi-tenant system that is a security bug (tenant B sees tenant A's context), not just a leak.",
+            "- `InheritableThreadLocal` copies values when a child thread is **created**; pool threads are created once, so they carry the first task's values into every later task.",
+            "- Frameworks use ThreadLocals everywhere: SLF4J/Logback `MDC` (traceId), Spring's `SecurityContextHolder`, `RequestContextHolder`, `TransactionSynchronizationManager`. Handing work to another thread (`@Async`, `CompletableFuture`, a Kafka listener thread) loses that context."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "public final class TenantContext {",
+            "    private static final ThreadLocal<String> TENANT = new ThreadLocal<>();",
+            "    public static void set(String id) { TENANT.set(id); }",
+            "    public static String get() { return TENANT.get(); }",
+            "    public static void clear() { TENANT.remove(); }",
+            "}",
+            "",
+            "// in a servlet filter or a message-listener wrapper",
+            "try {",
+            "    TenantContext.set(tenantFrom(request));",
+            "    chain.doFilter(request, response);",
+            "} finally {",
+            "    TenantContext.clear();   // always, even on exceptions",
+            "}",
+            "```",
+            "- Chuyển context sang thread khác một cách tường minh: chụp giá trị ở thread gọi, set lại và clear trong task (Spring `TaskDecorator`, Micrometer Context Propagation cho traceId và MDC).",
+            "- Khai báo `ThreadLocal` là `static final`; dùng `ThreadLocal.withInitial(...)` cho object đắt và không thread-safe. Với `java.time` thì không cần, vì `DateTimeFormatter` immutable.",
+            "- Java 25 có `ScopedValue` final (JEP 506): giá trị bất biến gắn với một phạm vi gọi hàm, tự hết hiệu lực khi ra khỏi phạm vi và được subtask của structured concurrency kế thừa an toàn."
+          ],
+          "en": [
+            "```java",
+            "public final class TenantContext {",
+            "    private static final ThreadLocal<String> TENANT = new ThreadLocal<>();",
+            "    public static void set(String id) { TENANT.set(id); }",
+            "    public static String get() { return TENANT.get(); }",
+            "    public static void clear() { TENANT.remove(); }",
+            "}",
+            "",
+            "// in a servlet filter or a message-listener wrapper",
+            "try {",
+            "    TenantContext.set(tenantFrom(request));",
+            "    chain.doFilter(request, response);",
+            "} finally {",
+            "    TenantContext.clear();   // always, even on exceptions",
+            "}",
+            "```",
+            "- Propagate context to other threads explicitly: capture it on the calling thread, set it and clear it inside the task (Spring's `TaskDecorator`, Micrometer Context Propagation for traceId and MDC).",
+            "- Declare ThreadLocals `static final`; use `ThreadLocal.withInitial(...)` for expensive, non-thread-safe objects. `java.time` needs none of this, because `DateTimeFormatter` is immutable.",
+            "- Java 25 has final `ScopedValue`s (JEP 506): immutable values bound to a call scope, gone when the scope ends, and safely inherited by structured-concurrency subtasks."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Context theo request mà truyền bằng tham số thì quá rườm rà: tenant id, user, traceId, transaction. Luôn có set và clear ở **một** chỗ (filter, interceptor, listener wrapper).",
+            "- Cache theo thread cho object không thread-safe (buffer, formatter cũ) khi profile cho thấy tạo mới tốn kém.",
+            "- Với virtual thread: ThreadLocal vẫn chạy đúng, nhưng hàng triệu thread nhân với value nặng là tốn heap; không dùng ThreadLocal để cache object đắt khi chạy trên virtual thread."
+          ],
+          "en": [
+            "- Per-request context that would be clumsy to pass as parameters: tenant id, user, traceId, transaction. Always set and clear it in **one** place (filter, interceptor, listener wrapper).",
+            "- Per-thread caches of non-thread-safe objects (buffers, legacy formatters) when profiling shows that creating them is expensive.",
+            "- Virtual threads: ThreadLocals still work, but millions of threads times heavy values cost a lot of heap; do not cache expensive objects in ThreadLocals on virtual threads."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Thiếu `remove()` trong `finally`: dữ liệu rò sang request khác, sai tenant, sai user.",
+            "- ThreadLocal giữ object của web app trên thread của container: redeploy không unload được class loader cũ, metaspace tăng sau mỗi lần deploy.",
+            "- Tin rằng `@Async` hay `CompletableFuture.supplyAsync` tự mang MDC và SecurityContext theo: log mất traceId, kiểm tra quyền chạy với context rỗng.",
+            "- `InheritableThreadLocal` kết hợp thread pool: context sai theo cách rất khó tái hiện.",
+            "- Dùng ThreadLocal như biến global để né truyền tham số: dependency bị ẩn, test khó."
+          ],
+          "en": [
+            "- No `remove()` in `finally`: data leaks into other requests, with the wrong tenant or user.",
+            "- A ThreadLocal holding web-app objects on a container thread: the old class loader cannot unload on redeploy, and Metaspace grows with every deploy.",
+            "- Assuming `@Async` or `CompletableFuture.supplyAsync` carry MDC and the SecurityContext along: logs lose their traceId and authorization checks run with an empty context.",
+            "- `InheritableThreadLocal` combined with a thread pool: wrong context in ways that are very hard to reproduce.",
+            "- Using ThreadLocals as globals to avoid passing parameters: hidden dependencies and hard tests."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-completablefuture",
+      "title": { "vi": "CompletableFuture: kết hợp, xử lý lỗi và timeout", "en": "CompletableFuture: composition, error handling and timeouts" },
+      "priority": "important",
+      "requires": ["java-executors-futures", "java-lambdas-functional"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "CompletableFuture API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html" },
+        { "type": "docs", "title": "CompletionStage API: execution and exception rules (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletionStage.html" },
+        { "type": "docs", "title": "ForkJoinPool API: the common pool (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `CompletableFuture<T>` là `Future` có thể được hoàn thành từ bên ngoài và nối tiếp được (`CompletionStage`). Mỗi bước tạo future mới; bước sau chạy khi bước trước xong, không block thread gọi.",
+            "- Nhóm method: biến đổi `thenApply` (map), nối future khác `thenCompose` (flatMap), gộp hai future độc lập `thenCombine`, chờ nhiều future `allOf` / `anyOf`, side effect `thenAccept` / `thenRun`.",
+            "- Xử lý lỗi: `exceptionally(fn)` (chỉ chạy khi lỗi, trả giá trị thay thế), `handle((v, ex) -> ...)` (luôn chạy, đổi được kết quả), `whenComplete((v, ex) -> ...)` (luôn chạy, không đổi kết quả). Lỗi ở một bước bỏ qua các `thenApply` phía sau, đi thẳng tới handler đầu tiên.",
+            "- Exception đi qua các bước thường được bọc trong `CompletionException`; `join()` ném nó (unchecked), `get()` ném `ExecutionException` (checked). Lấy nguyên nhân bằng `getCause()`.",
+            "- Thread nào chạy: `xxxAsync(fn)` không truyền executor dùng `ForkJoinPool.commonPool()`; `thenApply` (không Async) chạy trên thread hoàn thành bước trước, hoặc ngay trên thread gọi nếu bước trước đã xong.",
+            "- Timeout (Java 9+): `orTimeout(d, unit)` hoàn thành bằng `TimeoutException`, `completeOnTimeout(value, d, unit)` hoàn thành bằng giá trị mặc định. `cancel(true)` **không** interrupt task đang chạy."
+          ],
+          "en": [
+            "- `CompletableFuture<T>` is a `Future` that can be completed from outside and chained (`CompletionStage`). Each step creates a new future; a step runs when the previous one completes, without blocking the caller.",
+            "- Method families: transform with `thenApply` (map), chain another future with `thenCompose` (flatMap), join two independent futures with `thenCombine`, wait for many with `allOf` / `anyOf`, side effects with `thenAccept` / `thenRun`.",
+            "- Errors: `exceptionally(fn)` (runs only on failure, returns a substitute), `handle((v, ex) -> ...)` (always runs, can change the result), `whenComplete((v, ex) -> ...)` (always runs, cannot change the result). A failure skips the following `thenApply` steps and goes straight to the first handler.",
+            "- Exceptions passed between stages are usually wrapped in `CompletionException`; `join()` throws it (unchecked), `get()` throws `ExecutionException` (checked). Unwrap with `getCause()`.",
+            "- Which thread runs what: `xxxAsync(fn)` without an executor uses `ForkJoinPool.commonPool()`; a non-async `thenApply` runs on the thread that completed the previous stage, or on the caller if it had already completed.",
+            "- Timeouts (Java 9+): `orTimeout(d, unit)` completes with `TimeoutException`, `completeOnTimeout(value, d, unit)` completes with a default. `cancel(true)` does **not** interrupt the running task."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "ExecutorService io = Executors.newFixedThreadPool(32); // or a virtual-thread executor",
+            "",
+            "CompletableFuture<Customer> customer = CompletableFuture",
+            "        .supplyAsync(() -> customerClient.get(id), io)",
+            "        .orTimeout(800, TimeUnit.MILLISECONDS);",
+            "CompletableFuture<List<Invoice>> invoices = CompletableFuture",
+            "        .supplyAsync(() -> invoiceClient.openInvoices(id), io)",
+            "        .completeOnTimeout(List.of(), 800, TimeUnit.MILLISECONDS); // degrade, do not fail",
+            "",
+            "Statement statement = customer.thenCombine(invoices, Statement::new)",
+            "        .exceptionally(ex -> Statement.unavailable(id, ex.getCause()))",
+            "        .join();",
+            "```",
+            "- Luôn truyền executor riêng cho việc I/O; kích thước pool theo giới hạn của hệ thống phía sau (connection pool, rate limit), không theo số core.",
+            "- `allOf` trả `CompletableFuture<Void>`: lấy kết quả bằng `join()` từng future sau khi `allOf` xong. Một future lỗi làm `allOf` lỗi, nhưng các future khác vẫn chạy tiếp.",
+            "- Mang context (MDC traceId, tenant) sang thread của executor bằng wrapper hoặc thư viện context propagation."
+          ],
+          "en": [
+            "```java",
+            "ExecutorService io = Executors.newFixedThreadPool(32); // or a virtual-thread executor",
+            "",
+            "CompletableFuture<Customer> customer = CompletableFuture",
+            "        .supplyAsync(() -> customerClient.get(id), io)",
+            "        .orTimeout(800, TimeUnit.MILLISECONDS);",
+            "CompletableFuture<List<Invoice>> invoices = CompletableFuture",
+            "        .supplyAsync(() -> invoiceClient.openInvoices(id), io)",
+            "        .completeOnTimeout(List.of(), 800, TimeUnit.MILLISECONDS); // degrade, do not fail",
+            "",
+            "Statement statement = customer.thenCombine(invoices, Statement::new)",
+            "        .exceptionally(ex -> Statement.unavailable(id, ex.getCause()))",
+            "        .join();",
+            "```",
+            "- Always pass a dedicated executor for I/O, sized by the downstream limits (connection pool, rate limit), not by the core count.",
+            "- `allOf` returns `CompletableFuture<Void>`: collect results by `join()`ing each future once `allOf` completes. One failure fails `allOf`, but the other futures keep running.",
+            "- Carry context (MDC traceId, tenant) onto executor threads with a wrapper or a context-propagation library."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Fan-out gọi nhiều service độc lập rồi gộp kết quả (API composition, BFF), mỗi lời gọi có timeout và fallback riêng.",
+            "- Từ Java 21, nhiều trường hợp viết code blocking tuần tự trên virtual thread (hoặc structured concurrency) dễ đọc hơn; CompletableFuture vẫn hợp khi API vốn đã async hoặc cần pipeline non-blocking.",
+            "- Câu hỏi phỏng vấn: `thenApply` vs `thenCompose`; `exceptionally` vs `handle`; future lỗi mà không ai `join` thì sao; executor mặc định là gì và vì sao nguy hiểm."
+          ],
+          "en": [
+            "- Fan-out to several independent services and merge the results (API composition, BFF), each call with its own timeout and fallback.",
+            "- From Java 21, many of these cases read better as sequential blocking code on virtual threads (or with structured concurrency); CompletableFuture still fits APIs that are already async or need non-blocking pipelines.",
+            "- Interview questions: `thenApply` vs `thenCompose`; `exceptionally` vs `handle`; what happens to a failed future nobody joins; which executor is the default and why that is dangerous."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Blocking I/O trong `supplyAsync` không có executor: chiếm common pool (ít thread), làm nghẽn cả parallel stream và mọi async khác trong JVM.",
+            "- Không có timeout: một service chậm giữ thread và request mãi.",
+            "- Lỗi bị nuốt: future lỗi mà không ai `join` hay gắn `exceptionally` thì exception biến mất, không có log.",
+            "- `join()` ngay sau mỗi `supplyAsync` trong vòng lặp: thành tuần tự, mất hết lợi ích.",
+            "- Tưởng `cancel(true)` hay `orTimeout` dừng được HTTP call đang chạy; timeout phải đặt ở chính client (connect timeout, read timeout).",
+            "- `thenApply` với hàm trả `CompletableFuture`: ra `CompletableFuture<CompletableFuture<T>>`; dùng `thenCompose`."
+          ],
+          "en": [
+            "- Blocking I/O in `supplyAsync` without an executor: it occupies the small common pool and stalls parallel streams and every other async task in the JVM.",
+            "- No timeout: one slow service holds threads and requests forever.",
+            "- Swallowed errors: a failed future that nobody joins or handles loses its exception without a log line.",
+            "- `join()` right after each `supplyAsync` in a loop: the work becomes sequential and the benefit is gone.",
+            "- Expecting `cancel(true)` or `orTimeout` to stop an in-flight HTTP call; set timeouts on the client itself (connect and read timeouts).",
+            "- `thenApply` with a function returning a `CompletableFuture` yields `CompletableFuture<CompletableFuture<T>>`; use `thenCompose`."
+          ]
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,590 @@
+{
+  "id": "behavioral-method",
+  "name": { "vi": "Giai đoạn 1 · Phương pháp", "en": "Phase 1 · Method" },
+  "items": [
+    {
+      "id": "behavioral-star",
+      "title": { "vi": "STAR+L: khung kể một story", "en": "STAR+L: how to structure a story" },
+      "priority": "must",
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Behavioral interviews", "url": "https://www.techinterviewhandbook.org/behavioral-interview/" },
+        { "type": "docs", "title": "Amazon: SDE II interview prep (STAR method)", "url": "https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Behavioral question hỏi về việc bạn **đã làm**: “Tell me about a time when…”, “Give me an example of…”. Interviewer tin rằng cách bạn đã xử lý một chuyện thật là dấu hiệu tốt nhất cho cách bạn sẽ làm ở team của họ, nên họ cần một chuyện cụ thể, có bạn ở giữa.",
+            "",
+            "STAR+L là khung để kể chuyện đó gọn và đủ ý:",
+            "- **Situation**: bối cảnh, vừa đủ để hiểu vì sao chuyện này khó hay quan trọng",
+            "- **Task**: phần việc của **bạn**, mục tiêu và ràng buộc",
+            "- **Action**: các bước bạn đã làm, và vì sao chọn cách đó",
+            "- **Result**: kết quả đo được, cho hệ thống, team hay người dùng",
+            "- **Learning**: bạn rút ra gì, lần sau làm khác ở đâu; phần này cho thấy mức senior"
+          ],
+          "en": [
+            "Behavioral questions ask about what you **have done**: “Tell me about a time when…”, “Give me an example of…”. Interviewers assume that how you handled a real situation is the best predictor of how you will act on their team, so they need one specific story with you at the centre.",
+            "",
+            "STAR+L keeps that story short and complete:",
+            "- **Situation**: just enough context to see why it was hard or mattered",
+            "- **Task**: **your** part, the goal and the constraints",
+            "- **Action**: the steps you took, and why you chose them",
+            "- **Result**: a measurable outcome for the system, the team or the users",
+            "- **Learning**: what you took away and would do differently; this is where seniority shows"
+          ]
+        },
+        "task": {
+          "vi": [
+            "Interviewer không chấm câu chuyện hay hay dở. Họ ghi **bằng chứng về hành vi** vào rubric: bạn quyết định thế nào, ưu tiên gì, làm việc với người khác ra sao. Câu trả lời cho họ đủ bằng chứng khi:",
+            "- Là một chuyện cụ thể đã xảy ra, không phải “thường thì tôi…”",
+            "- Bạn là chủ ngữ: “I decided…”, không phải “we did…”",
+            "- Kết quả có số, hoặc ít nhất có before/after rõ ràng",
+            "- Dài 2–3 phút, rồi dừng để interviewer hỏi sâu"
+          ],
+          "en": [
+            "Interviewers do not grade how exciting the story is. They write down **evidence of behaviour** against a rubric: how you decided, what you prioritised, how you worked with people. An answer gives them that evidence when:",
+            "- It is one specific thing that happened, not “usually I…”",
+            "- You are the subject: “I decided…”, not “we did…”",
+            "- The result has a number, or at least a clear before and after",
+            "- It lasts 2–3 minutes, then stops so they can dig in"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Chia thời gian: Situation + Task khoảng 20%, Action khoảng 60%, Result + Learning khoảng 20%. Lỗi hay gặp là làm ngược lại: kể bối cảnh 2 phút, action 30 giây.",
+            "",
+            "1. Mở bằng một câu headline: “This is about the time I made our order events safe to retry.”",
+            "2. Situation và Task: 2–4 câu. Chỉ giữ chi tiết người nghe cần để hiểu vì sao khó.",
+            "3. Action: 3–5 bước, mỗi bước là một quyết định; nói lý do và phương án đã loại.",
+            "4. Result: số trước và sau, rồi ảnh hưởng tới người dùng hay team.",
+            "5. Learning: một điều cụ thể, và bạn đã áp dụng nó ở đâu sau đó.",
+            "",
+            "Câu nối dùng được: “The constraint was…”, “I considered X and Y, and chose Y because…”, “As a result…”, “Looking back, I would…”."
+          ],
+          "en": [
+            "Split the time: Situation + Task about 20%, Action about 60%, Result + Learning about 20%. The usual mistake is the reverse: two minutes of context, thirty seconds of action.",
+            "",
+            "1. Open with a one-line headline: “This is about the time I made our order events safe to retry.”",
+            "2. Situation and Task: 2–4 sentences. Keep only what the listener needs to see why it was hard.",
+            "3. Action: 3–5 steps, each one a decision; say why, and what you ruled out.",
+            "4. Result: the number before and after, then the effect on users or the team.",
+            "5. Learning: one concrete lesson, and where you have applied it since.",
+            "",
+            "Useful links between parts: “The constraint was…”, “I considered X and Y, and chose Y because…”, “As a result…”, “Looking back, I would…”."
+          ]
+        },
+        "result": {
+          "vi": [
+            "Tự chấm một bản nháp:",
+            "- Câu đầu có headline không?",
+            "- Action chiếm hơn nửa thời gian không?",
+            "- Mỗi action có “vì sao” không?",
+            "- Result có số, hay ít nhất before/after rõ ràng không?",
+            "- Learning có cụ thể không (không phải “I learned that communication matters”)?",
+            "",
+            "**Mạnh:** “I proposed making every consumer idempotent with a processed-message table; duplicate processing dropped to zero and the on-call pages for that flow stopped.”",
+            "",
+            "**Yếu:** “We had some issues with the system, so we fixed them and it worked well.”"
+          ],
+          "en": [
+            "Grade a draft yourself:",
+            "- Is there a headline in the first sentence?",
+            "- Does Action take more than half the time?",
+            "- Does every action have a “why”?",
+            "- Does Result have a number, or at least a clear before and after?",
+            "- Is the learning concrete (not “I learned that communication matters”)?",
+            "",
+            "**Strong:** “I proposed making every consumer idempotent with a processed-message table; duplicate processing dropped to zero and the on-call pages for that flow stopped.”",
+            "",
+            "**Weak:** “We had some issues with the system, so we fixed them and it worked well.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Dùng STAR+L cho mọi câu dạng:",
+            "- Tell me about a time when…",
+            "- Give me an example of…",
+            "- Describe a situation where…",
+            "- What did you do when…",
+            "",
+            "Follow-up hay gặp sau mọi story:",
+            "- What exactly was your part, versus the team's?",
+            "- How did you measure success?",
+            "- What was the hardest part?",
+            "- What would you do differently now?"
+          ],
+          "en": [
+            "Use STAR+L for every question shaped like:",
+            "- Tell me about a time when…",
+            "- Give me an example of…",
+            "- Describe a situation where…",
+            "- What did you do when…",
+            "",
+            "Follow-ups that come after almost any story:",
+            "- What exactly was your part, versus the team's?",
+            "- How did you measure success?",
+            "- What was the hardest part?",
+            "- What would you do differently now?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-senior-signals",
+      "title": { "vi": "Interviewer tìm gì ở một Senior", "en": "What senior interviewers listen for" },
+      "priority": "must",
+      "requires": ["behavioral-star"],
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Behavioral interview rubrics", "url": "https://www.techinterviewhandbook.org/behavioral-interview-rubrics/" },
+        { "type": "docs", "title": "Amazon Leadership Principles", "url": "https://www.amazon.jobs/content/en/our-workplace/leadership-principles" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Cùng một câu hỏi, junior và senior được chấm khác nhau. Với vị trí Senior backend, người hỏi (thường là hiring manager hoặc một senior, staff engineer) tìm bằng chứng bạn làm được việc **không ai giao chi tiết**: tự thấy vấn đề, tự chia việc, kéo người khác đi cùng.",
+            "",
+            "Một story đúng STAR nhưng chỉ kể “tôi làm xong ticket được giao” vẫn bị chấm ở mức mid-level."
+          ],
+          "en": [
+            "The same question is graded differently for a junior and a senior. For a Senior backend role, the interviewer (often the hiring manager or a senior or staff engineer) looks for evidence that you deliver work **nobody specified in detail**: you spot the problem, break it down and bring other people along.",
+            "",
+            "A story that follows STAR perfectly but only says “I finished the ticket I was given” still gets graded at mid level."
+          ]
+        },
+        "task": {
+          "vi": [
+            "Các signal họ ghi lại:",
+            "",
+            "| Signal | Họ nghe gì trong story |",
+            "| --- | --- |",
+            "| Ownership | Bạn nhận vấn đề tới cùng, cả phần không ai giao: monitoring, runbook, dọn dẹp sau release |",
+            "| Scope | Impact vượt ra ngoài task của bạn: nhiều service, nhiều team, người dùng thật |",
+            "| Ambiguity | Bạn biến một yêu cầu mơ hồ thành kế hoạch: hỏi đúng câu, chia giai đoạn, chọn việc làm trước |",
+            "| Influence without authority | Bạn thuyết phục người không báo cáo cho bạn bằng dữ liệu, prototype, design doc |",
+            "| Judgement on trade-offs | Bạn nêu được các phương án, cái giá của từng cái, và vì sao chọn cái này lúc này |",
+            "| Growing others | Bạn làm team tốt hơn: review, mentoring, tài liệu, tooling |",
+            "| Learning | Bạn nhìn lại được, và cách làm của bạn đã đổi sau đó |"
+          ],
+          "en": [
+            "The signals they write down:",
+            "",
+            "| Signal | What they listen for in a story |",
+            "| --- | --- |",
+            "| Ownership | You carry the problem to the end, including the parts nobody assigned: monitoring, runbooks, clean-up after release |",
+            "| Scope | The impact reaches beyond your task: several services, several teams, real users |",
+            "| Ambiguity | You turn a vague request into a plan: ask the right questions, phase the work, pick what comes first |",
+            "| Influence without authority | You persuade people who do not report to you, with data, prototypes, design docs |",
+            "| Judgement on trade-offs | You name the options, the cost of each, and why this one fits now |",
+            "| Growing others | You make the team better: reviews, mentoring, docs, tooling |",
+            "| Learning | You can look back, and the way you work changed afterwards |"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Cách để các signal hiện ra trong câu trả lời:",
+            "- Nói “I” cho phần của bạn, “we” cho phần của team, và tách rõ hai phần.",
+            "- Mỗi story nêu ít nhất một trade-off: “I chose X over Y because…, accepting that…”.",
+            "- Nói về người: ai bị ảnh hưởng, ai cần đồng ý, bạn đã thuyết phục họ thế nào.",
+            "- Kết bằng việc bạn làm để chuyện đó không lặp lại (alert, test, process, tài liệu), không chỉ sửa lần này.",
+            "- Story nhỏ về scope thì nói phần bạn đã mở rộng ra: chia sẻ cho team khác, viết guideline, làm thành thư viện dùng chung."
+          ],
+          "en": [
+            "How to make the signals visible in your answers:",
+            "- Say “I” for your part and “we” for the team's, and keep the two clearly apart.",
+            "- Name at least one trade-off per story: “I chose X over Y because…, accepting that…”.",
+            "- Talk about people: who was affected, who had to agree, how you convinced them.",
+            "- End with what you did so it would not happen again (alerts, tests, process, docs), not only the fix this time.",
+            "- If the story is small in scope, say how you widened it: shared it with other teams, wrote a guideline, turned it into a shared library."
+          ]
+        },
+        "result": {
+          "vi": [
+            "Red flag làm mất điểm senior:",
+            "- Đổ lỗi cho người khác hay cho “management”",
+            "- Chỉ làm đúng ticket được giao, không hỏi vì sao",
+            "- Không biết số liệu của chính hệ thống mình làm",
+            "- Không cân nhắc phương án nào khác",
+            "- Không học được gì, hoặc learning chung chung",
+            "",
+            "**Mạnh:** “Nobody owned alerting for this flow, so I wrote the runbook and set up the alerts before I closed the ticket.”",
+            "",
+            "**Yếu:** “My lead told me to add a retry, so I added it.”"
+          ],
+          "en": [
+            "Red flags that cost senior points:",
+            "- Blaming other people or “management”",
+            "- Doing exactly the ticket, never asking why",
+            "- Not knowing the numbers of the system you worked on",
+            "- No alternative ever considered",
+            "- No learning, or a generic one",
+            "",
+            "**Strong:** “Nobody owned alerting for this flow, so I wrote the runbook and set up the alerts before I closed the ticket.”",
+            "",
+            "**Weak:** “My lead told me to add a retry, so I added it.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Câu hỏi được thiết kế để dò từng signal:",
+            "- Tell me about the most complex project you owned end to end. (ownership, scope)",
+            "- Tell me about a time the requirements were unclear. (ambiguity)",
+            "- Tell me about a time you convinced others to adopt your idea. (influence)",
+            "- Tell me about a technical decision you would make differently today. (judgement, learning)",
+            "- How have you helped others on your team grow? (growing others)",
+            "",
+            "Follow-up để kiểm tra mức senior:",
+            "- What was the alternative?",
+            "- Who disagreed, and why?",
+            "- What did it cost?",
+            "- What happened six months later?"
+          ],
+          "en": [
+            "Questions designed to probe each signal:",
+            "- Tell me about the most complex project you owned end to end. (ownership, scope)",
+            "- Tell me about a time the requirements were unclear. (ambiguity)",
+            "- Tell me about a time you convinced others to adopt your idea. (influence)",
+            "- Tell me about a technical decision you would make differently today. (judgement, learning)",
+            "- How have you helped others on your team grow? (growing others)",
+            "",
+            "Follow-ups that test the senior level:",
+            "- What was the alternative?",
+            "- Who disagreed, and why?",
+            "- What did it cost?",
+            "- What happened six months later?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-quantify-impact",
+      "title": { "vi": "Nói impact bằng con số", "en": "Quantifying impact" },
+      "priority": "must",
+      "requires": ["behavioral-star"],
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Resume guide (quantify achievements)", "url": "https://www.techinterviewhandbook.org/resume/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Result không có số thì interviewer không biết nó lớn hay nhỏ: “improved performance” có thể là 2% hay nhanh gấp 20 lần. Senior được kỳ vọng biết số liệu của hệ thống mình làm: traffic, latency, error rate, chi phí, thời gian của team.",
+            "",
+            "Số liệu cũng là thứ follow-up hay đào nhất, nên một con số bạn không giải thích được còn tệ hơn không có số."
+          ],
+          "en": [
+            "Without a number, the interviewer cannot tell whether a result was big or small: “improved performance” could mean 2% or twenty times faster. A senior is expected to know the numbers of their system: traffic, latency, error rate, cost, the team's time.",
+            "",
+            "Numbers are also what follow-ups dig into most, so a number you cannot explain is worse than none."
+          ]
+        },
+        "task": {
+          "vi": [
+            "Với mỗi story, tìm 1–2 con số trả lời câu “so what?”. Các loại impact hay có ở backend:",
+            "",
+            "| Loại | Đơn vị đo |",
+            "| --- | --- |",
+            "| Performance | p95/p99 latency, throughput, thời gian chạy job, thời gian query |",
+            "| Reliability | error rate, số incident, số lần on-call bị gọi, MTTR, uptime |",
+            "| Correctness | số bản ghi duplicate hay sai lệch, số bug user báo |",
+            "| Cost | CPU, memory, số instance, chi phí cloud, dung lượng storage |",
+            "| Team speed | thời gian release, thời gian review, số bước làm tay bỏ được, thời gian onboard |",
+            "| Business | số user, đơn hàng, giao dịch được phục vụ; doanh thu được bảo vệ |"
+          ],
+          "en": [
+            "For each story, find 1–2 numbers that answer “so what?”. Kinds of impact common in backend work:",
+            "",
+            "| Kind | Unit |",
+            "| --- | --- |",
+            "| Performance | p95/p99 latency, throughput, job run time, query time |",
+            "| Reliability | error rate, number of incidents, on-call pages, MTTR, uptime |",
+            "| Correctness | duplicate or wrong records, bugs reported by users |",
+            "| Cost | CPU, memory, instance count, cloud bill, storage |",
+            "| Team speed | release time, review time, manual steps removed, onboarding time |",
+            "| Business | users, orders or transactions served; revenue protected |"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Lấy số từ dashboard, ticket, postmortem, design doc, review cuối năm. Ghi lại ngay khi còn ở công ty: sau này không lấy lại được.",
+            "2. Luôn nói before → after và khoảng thời gian: “from X to Y within N weeks”.",
+            "3. Không có số chính xác thì nói ước lượng và cách ước lượng: “roughly X, based on…”. Đừng bịa: follow-up sẽ hỏi bạn đo bằng gì.",
+            "4. Nối số kỹ thuật với người dùng hay business: “p99 dropped from X to Y ms, so checkout stopped timing out at peak.”",
+            "5. Số là bí mật của công ty thì dùng tỷ lệ (%, số lần) thay số tuyệt đối.",
+            "",
+            "Khuôn câu: “I did [action], which changed [metric] from [X] to [Y], so that [who benefits].”"
+          ],
+          "en": [
+            "1. Take numbers from dashboards, tickets, postmortems, design docs, performance reviews. Write them down while you still work there: you cannot get them later.",
+            "2. Always give before → after and a time frame: “from X to Y within N weeks”.",
+            "3. No exact number? Give an estimate and how you got it: “roughly X, based on…”. Never invent one: the follow-up will ask how you measured it.",
+            "4. Tie the technical number to users or the business: “p99 dropped from X to Y ms, so checkout stopped timing out at peak.”",
+            "5. If the number is confidential, use ratios (%, times) instead of absolute values.",
+            "",
+            "Sentence shape: “I did [action], which changed [metric] from [X] to [Y], so that [who benefits].”"
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “After I added a composite index and rewrote the query, the search endpoint's p99 went from X ms to Y ms, and the timeout alerts at peak stopped.”",
+            "",
+            "**Yếu:** “I optimized the database and it became much faster.”",
+            "",
+            "**Mạnh:** “The retry and circuit breaker cut failed checkouts during the provider's outages from X% to under Y%.”",
+            "",
+            "**Yếu:** “The system became more reliable.”"
+          ],
+          "en": [
+            "**Strong:** “After I added a composite index and rewrote the query, the search endpoint's p99 went from X ms to Y ms, and the timeout alerts at peak stopped.”",
+            "",
+            "**Weak:** “I optimized the database and it became much faster.”",
+            "",
+            "**Strong:** “The retry and circuit breaker cut failed checkouts during the provider's outages from X% to under Y%.”",
+            "",
+            "**Weak:** “The system became more reliable.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Follow-up về số liệu interviewer hay hỏi:",
+            "- How did you measure that?",
+            "- What was the baseline?",
+            "- How do you know it was your change and not something else?",
+            "- Was the improvement worth the cost?",
+            "- What happened to that metric later?"
+          ],
+          "en": [
+            "Follow-ups on numbers that interviewers often ask:",
+            "- How did you measure that?",
+            "- What was the baseline?",
+            "- How do you know it was your change and not something else?",
+            "- Was the improvement worth the cost?",
+            "- What happened to that metric later?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-story-bank",
+      "title": { "vi": "Story bank: chọn và dùng lại story", "en": "Story bank: pick and reuse stories" },
+      "priority": "must",
+      "requires": ["behavioral-senior-signals"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: The 30 most common behavioral questions", "url": "https://www.techinterviewhandbook.org/behavioral-interview-questions/" },
+        { "type": "docs", "title": "Amazon Leadership Principles", "url": "https://www.amazon.jobs/content/en/our-workplace/leadership-principles" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Có hàng chục câu behavioral, nhưng bạn chỉ cần 8–10 story tốt. Mỗi story chạm nhiều theme (ownership, conflict, failure, ambiguity…), nên một story trả lời được 3–5 câu khác nhau nếu bạn đổi góc kể.",
+            "",
+            "Các mục ở giai đoạn 2–4 là các **slot**: mỗi slot cần một story của bạn. Story bank cho biết story nào lấp slot nào."
+          ],
+          "en": [
+            "There are dozens of behavioral questions, but you only need 8–10 good stories. Each story touches several themes (ownership, conflict, failure, ambiguity…), so one story answers 3–5 different questions if you change the angle.",
+            "",
+            "The items in phases 2–4 are **slots**: each one needs a story of yours. The story bank says which story fills which slot."
+          ]
+        },
+        "task": {
+          "vi": [
+            "Làm một bảng: hàng là story, cột là theme. Mục tiêu: mỗi theme có ít nhất 2 story (để không kể một chuyện hai lần trong cùng một vòng), và mỗi story mạnh ở 2–3 theme.",
+            "",
+            "| Story (tên ngắn) | Ownership | Conflict | Failure | Ambiguity | Influence | Trade-off |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| A: … | ✓ |  |  | ✓ |  | ✓ |",
+            "| B: … |  | ✓ |  |  | ✓ |  |",
+            "| C: … |  |  | ✓ |  |  | ✓ |"
+          ],
+          "en": [
+            "Build a table: one row per story, one column per theme. Goal: every theme has at least 2 stories (so you never tell the same one twice in a loop), and every story is strong in 2–3 themes.",
+            "",
+            "| Story (short name) | Ownership | Conflict | Failure | Ambiguity | Influence | Trade-off |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| A: … | ✓ |  |  | ✓ |  | ✓ |",
+            "| B: … |  | ✓ |  |  | ✓ |  |",
+            "| C: … |  |  | ✓ |  |  | ✓ |"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Liệt kê mọi project của 2–3 năm gần nhất, mỗi project một dòng. Nguồn: CV, ticket lớn, postmortem, design doc, review cuối năm.",
+            "2. Chọn chuyện có vấn đề thật, bạn giữ vai trò chính, có quyết định khó, có kết quả đo được. Ưu tiên chuyện gần đây và chuyện ở mức senior.",
+            "3. Đặt cho mỗi story một tên ngắn dễ nhớ (“the duplicate-jobs story”) và đánh dấu các theme của nó.",
+            "4. Mỗi story chuẩn bị bản 2 phút và các ý sâu cho follow-up: số liệu, kiến trúc, người liên quan, phương án đã loại.",
+            "5. Trước mỗi vòng, đọc company values và job description để chọn story nào kể trước.",
+            "",
+            "Đổi góc kể: cùng một migration là story về risk control (hỏi về kỹ thuật), về thuyết phục (hỏi về influence), hay về áp lực (hỏi về deadline). Giữ Situation và Task, đổi trọng tâm của Action và Result."
+          ],
+          "en": [
+            "1. List every project of the last 2–3 years, one line each. Sources: your CV, big tickets, postmortems, design docs, performance reviews.",
+            "2. Keep the ones with a real problem, a central role for you, a hard decision and a measurable result. Prefer recent stories and senior-level ones.",
+            "3. Give each story a short memorable name (“the duplicate-jobs story”) and tick its themes.",
+            "4. For each story, prepare the 2-minute version and the depth for follow-ups: numbers, architecture, people involved, options ruled out.",
+            "5. Before each round, read the company values and the job description to pick which stories to lead with.",
+            "",
+            "Changing the angle: the same migration is a risk-control story (technical question), a persuasion story (influence question) or a pressure story (deadline question). Keep Situation and Task, shift the focus of Action and Result."
+          ]
+        },
+        "result": {
+          "vi": [
+            "Kết quả của mục này là bảng story bank của bạn. Kiểm tra:",
+            "- Mọi slot ở giai đoạn 2–4 có ít nhất một story ứng viên",
+            "- Có ít nhất một failure thật (không phải “I work too hard”)",
+            "- Có cả story kỹ thuật sâu và story về con người",
+            "- Không story nào cần tới thông tin mật của công ty cũ",
+            "- Không kể cùng một story cho hai câu trong cùng một buổi"
+          ],
+          "en": [
+            "The output of this item is your story bank table. Check:",
+            "- Every slot in phases 2–4 has at least one candidate story",
+            "- There is at least one real failure (not “I work too hard”)",
+            "- There are both deep technical stories and people stories",
+            "- No story depends on a former employer's confidential information",
+            "- You never use the same story for two questions in one interview"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Gặp câu lạ, tự hỏi “câu này hỏi theme nào?” rồi lấy story của theme đó:",
+            "",
+            "| Câu hỏi | Theme |",
+            "| --- | --- |",
+            "| Tell me about a time you went above and beyond. | Ownership |",
+            "| Tell me about a time you received critical feedback. | Failure, learning |",
+            "| Tell me about a decision you made with incomplete data. | Ambiguity, judgement |",
+            "| Tell me about a time you had to say no. | Influence, scope |",
+            "| What are you most proud of? | Ownership, impact |",
+            "| Tell me about a time you helped someone outside your team. | Collaboration |"
+          ],
+          "en": [
+            "When a question is new to you, ask “which theme is this?” and take a story from that theme:",
+            "",
+            "| Question | Theme |",
+            "| --- | --- |",
+            "| Tell me about a time you went above and beyond. | Ownership |",
+            "| Tell me about a time you received critical feedback. | Failure, learning |",
+            "| Tell me about a decision you made with incomplete data. | Ambiguity, judgement |",
+            "| Tell me about a time you had to say no. | Influence, scope |",
+            "| What are you most proud of? | Ownership, impact |",
+            "| Tell me about a time you helped someone outside your team. | Collaboration |"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-tell-me-about-yourself",
+      "title": { "vi": "Giới thiệu bản thân trong 2 phút", "en": "A 2-minute “tell me about yourself”" },
+      "priority": "must",
+      "requires": ["behavioral-quantify-impact", "behavioral-story-bank"],
+      "minutes": 60,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Self introduction", "url": "https://www.techinterviewhandbook.org/self-introduction/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Câu mở đầu của gần như mọi vòng: recruiter, technical, hiring manager. Nó đặt khung cho cả buổi, vì interviewer thường hỏi tiếp từ những gì bạn vừa nhắc tới.",
+            "",
+            "Đây không phải đọc lại CV từ đầu tới cuối."
+          ],
+          "en": [
+            "The opener of almost every round: recruiter, technical, hiring manager. It frames the whole interview, because interviewers often follow up on whatever you mention.",
+            "",
+            "It is not a reading of your CV from top to bottom."
+          ]
+        },
+        "task": {
+          "vi": [
+            "Trong khoảng 2 phút, để lại 3 ý:",
+            "- Bạn là backend engineer kiểu gì (mảng, thế mạnh)",
+            "- 2–3 việc nổi bật nhất, có impact",
+            "- Vì sao bạn đang tìm vị trí Senior này",
+            "",
+            "Mỗi ý là một cái móc: bạn chọn trước câu hỏi tiếp theo mà mình muốn được hỏi."
+          ],
+          "en": [
+            "In about 2 minutes, leave three points:",
+            "- What kind of backend engineer you are (area, strengths)",
+            "- Your 2–3 most impactful achievements",
+            "- Why you are looking for this Senior role",
+            "",
+            "Each point is a hook: you choose the follow-up question you want to get."
+          ]
+        },
+        "action": {
+          "vi": [
+            "Khung Present → Past → Future:",
+            "1. **Hiện tại** (khoảng 20 giây): vai trò, mảng chính, stack. “I'm a backend engineer with about N years of experience, mostly Java and Spring, building event-driven services.”",
+            "2. **Điểm nổi bật** (khoảng 60 giây): 2–3 việc, mỗi việc một câu có số. Chọn từ story bank, ưu tiên ownership và reliability.",
+            "3. **Hướng đi** (khoảng 20 giây): vì sao vị trí này. “I'm looking for a senior role where I can own the design of core services and help the team raise its engineering bar.”",
+            "",
+            "CV có nhiều công ty trong thời gian ngắn: kể theo **chủ đề** (những gì bạn đã xây được) thay vì từng công ty một, và nối chúng bằng một mạch phát triển. Bỏ: học vấn chi tiết, danh sách công nghệ dài.",
+            "",
+            "Viết ra, đọc to, bấm giờ, cắt tới khi dưới 2 phút 15 giây. Đừng học thuộc từng chữ: nhớ 5–6 ý chính."
+          ],
+          "en": [
+            "Present → Past → Future:",
+            "1. **Present** (about 20 seconds): role, main area, stack. “I'm a backend engineer with about N years of experience, mostly Java and Spring, building event-driven services.”",
+            "2. **Highlights** (about 60 seconds): 2–3 achievements, one sentence each with a number. Take them from your story bank, ownership and reliability first.",
+            "3. **Direction** (about 20 seconds): why this role. “I'm looking for a senior role where I can own the design of core services and help the team raise its engineering bar.”",
+            "",
+            "If your CV has several companies in a short time, tell it by **theme** (what you built) rather than company by company, and connect the moves with one line of growth. Drop: education details, long technology lists.",
+            "",
+            "Write it, say it aloud, time it, cut until it is under 2 minutes 15 seconds. Do not memorise word for word: remember 5–6 key points."
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “Over the last few years I've focused on making backend systems reliable. I owned an order-processing service end to end, cut its p99 latency by about half, and led the migration of a legacy module with no downtime. I'm now looking for a senior role where I can shape the design across services, which is why this position caught my attention.”",
+            "",
+            "**Yếu:** “I graduated in… then I joined company A, then company B, then company C, where I used Java, Spring, MySQL, Redis, Kafka, Docker…”",
+            "",
+            "Kiểm tra:",
+            "- Dưới 2 phút 15 giây khi nói to",
+            "- Có ít nhất 2 con số",
+            "- Câu cuối nói vì sao bạn ở đây hôm nay",
+            "- Không có ý nào bạn chưa sẵn sàng bị hỏi sâu"
+          ],
+          "en": [
+            "**Strong:** “Over the last few years I've focused on making backend systems reliable. I owned an order-processing service end to end, cut its p99 latency by about half, and led the migration of a legacy module with no downtime. I'm now looking for a senior role where I can shape the design across services, which is why this position caught my attention.”",
+            "",
+            "**Weak:** “I graduated in… then I joined company A, then company B, then company C, where I used Java, Spring, MySQL, Redis, Kafka, Docker…”",
+            "",
+            "Check:",
+            "- Under 2 minutes 15 seconds when spoken",
+            "- At least 2 numbers",
+            "- The last sentence says why you are here today",
+            "- Nothing you are not ready to be questioned on"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- Tell me about yourself.",
+            "- Walk me through your background.",
+            "- Introduce yourself briefly.",
+            "- What should I know about you that isn't on your resume?",
+            "",
+            "Follow-up:",
+            "- You mentioned X. Tell me more about it.",
+            "- Which of those are you most proud of?",
+            "- Why did you move between those roles? (xem mục “Vì sao rời công ty”)"
+          ],
+          "en": [
+            "- Tell me about yourself.",
+            "- Walk me through your background.",
+            "- Introduce yourself briefly.",
+            "- What should I know about you that isn't on your resume?",
+            "",
+            "Follow-ups:",
+            "- You mentioned X. Tell me more about it.",
+            "- Which of those are you most proud of?",
+            "- Why did you move between those roles? (see “Why leave, and why several moves”)"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,423 @@
+{
+  "id": "database-indexing",
+  "name": { "vi": "Giai đoạn 3 · Index", "en": "Phase 3 · Indexes" },
+  "items": [
+    {
+      "id": "database-btree-index",
+      "title": { "vi": "B-tree index: cấu trúc, seek và scan", "en": "B-tree indexes: structure, seek and scan" },
+      "priority": "must",
+      "requires": ["database-relational-model"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "Use The Index, Luke · Anatomy of an index", "url": "https://use-the-index-luke.com/sql/anatomy" },
+        { "type": "docs", "title": "PostgreSQL · B-tree implementation", "url": "https://www.postgresql.org/docs/current/btree.html#BTREE-IMPLEMENTATION" },
+        { "type": "docs", "title": "SQL Server · Index architecture and design guide", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide" },
+        { "type": "docs", "title": "PostgreSQL · Combining multiple indexes (bitmap scans)", "url": "https://www.postgresql.org/docs/current/indexes-bitmap-scans.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- B-tree (thực chất là B+tree) là cây cân bằng gồm các page (8 KB ở PostgreSQL và SQL Server, 16 KB ở InnoDB). Leaf page chứa key đã sort kèm con trỏ tới row (PostgreSQL: TID; SQL Server, InnoDB: clustered key) và được nối với nhau thành doubly linked list.",
+            "- Mỗi page chứa vài trăm key nên cây chỉ cao 3–4 tầng cho hàng trăm triệu row: tìm một key tốn vài page read.",
+            "- **Index seek** (PostgreSQL gọi là Index Scan có `Index Cond`): đi từ root xuống leaf rồi đọc dọc theo leaf trong khoảng cần. **Full index scan** hoặc **table scan** (Seq Scan): đọc hết.",
+            "- Chi phí thật nằm ở **bước lấy row**: mỗi key khớp có thể cần một random read vào heap hoặc clustered index. Vì vậy index chỉ có lợi khi lọc ra **ít** row.",
+            "- **Selectivity** = tỷ lệ row khớp. Lọc 0,1% → seek; lọc 30% → full scan thường rẻ hơn (sequential I/O). PostgreSQL có **bitmap scan** ở giữa: gom TID, sort theo page rồi đọc heap tuần tự."
+          ],
+          "en": [
+            "- A B-tree (really a B+tree) is a balanced tree of pages (8 KB in PostgreSQL and SQL Server, 16 KB in InnoDB). Leaf pages hold sorted keys with a pointer to the row (PostgreSQL: a TID; SQL Server, InnoDB: the clustered key) and are chained as a doubly linked list.",
+            "- Each page holds hundreds of keys, so the tree is 3–4 levels high for hundreds of millions of rows: one key costs a few page reads.",
+            "- **Index seek** (PostgreSQL: an Index Scan with an `Index Cond`): walk root to leaf, then read along the leaves for the needed range. A **full index scan** or **table scan** (Seq Scan) reads everything.",
+            "- The real cost is **fetching the rows**: each matching key may need a random read into the heap or clustered index. So an index pays off only when it filters down to **few** rows.",
+            "- **Selectivity** = the fraction of rows that match. 0.1% → seek; 30% → a full scan is usually cheaper (sequential I/O). PostgreSQL has a **bitmap scan** in between: collect TIDs, sort by page, read the heap in order."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- B-tree hỗ trợ `=`, `<`, `>`, `BETWEEN`, `IN`, `LIKE 'abc%'` (prefix) và trả row đã sort cho `ORDER BY`, `MIN`, `MAX`.",
+            "```sql",
+            "CREATE INDEX ix_shipment_etd ON shipment (etd);",
+            "EXPLAIN SELECT * FROM shipment WHERE etd >= now() - interval '1 day';    -- Index Scan: few rows",
+            "EXPLAIN SELECT * FROM shipment WHERE etd >= now() - interval '5 years';  -- Seq Scan: most rows",
+            "```",
+            "- Đo, đừng đoán: cùng một query có thể seek hoặc scan tùy giá trị tham số và statistics.",
+            "- Mỗi index làm chậm `INSERT`/`UPDATE`/`DELETE` và tốn RAM, disk: định kỳ tìm index không dùng (`pg_stat_user_indexes.idx_scan = 0`, `sys.dm_db_index_usage_stats`)."
+          ],
+          "en": [
+            "- A B-tree serves `=`, `<`, `>`, `BETWEEN`, `IN`, `LIKE 'abc%'` (prefix) and returns rows sorted for `ORDER BY`, `MIN`, `MAX`.",
+            "```sql",
+            "CREATE INDEX ix_shipment_etd ON shipment (etd);",
+            "EXPLAIN SELECT * FROM shipment WHERE etd >= now() - interval '1 day';    -- Index Scan: few rows",
+            "EXPLAIN SELECT * FROM shipment WHERE etd >= now() - interval '5 years';  -- Seq Scan: most rows",
+            "```",
+            "- Measure, do not guess: the same query may seek or scan depending on parameter values and statistics.",
+            "- Every index slows `INSERT`/`UPDATE`/`DELETE` and costs RAM and disk: periodically find unused ones (`pg_stat_user_indexes.idx_scan = 0`, `sys.dm_db_index_usage_stats`)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Index cho column lọc có selectivity cao trong `WHERE`, column join (FK), column `ORDER BY` đi với `LIMIT`.",
+            "- Không cần index cho table nhỏ (vài trăm row) hay column ít giá trị (boolean, status 3 giá trị), trừ partial index cho giá trị hiếm.",
+            "- Table ghi rất nhiều (log, event): giữ số index tối thiểu; cân nhắc BRIN hoặc partition."
+          ],
+          "en": [
+            "- Index selective `WHERE` columns, join columns (FKs), and `ORDER BY` columns used with `LIMIT`.",
+            "- Skip indexes on tiny tables (a few hundred rows) and low-cardinality columns (booleans, a 3-value status), except a partial index for a rare value.",
+            "- Write-heavy tables (logs, events): keep indexes to a minimum; consider BRIN or partitioning."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Kỳ vọng index giúp mọi query: lọc ra phần lớn table thì optimizer chọn scan, và như vậy là đúng.",
+            "- Biểu thức trên column (`WHERE lower(email) = ...`, `WHERE DATE(created_at) = ...`, implicit conversion) làm index không dùng được để seek (non-sargable).",
+            "- `LIKE '%abc'` (wildcard ở đầu) không seek được bằng B-tree; cần trigram hoặc full-text.",
+            "- Index trùng lặp: `(a)` và `(a, b)` cùng tồn tại, `(a)` thường thừa.",
+            "- Key ngẫu nhiên (UUIDv4) gây page split, index phình to và cache miss."
+          ],
+          "en": [
+            "- Expecting an index to help every query: when most of the table matches, the optimizer scans, and that is correct.",
+            "- Expressions on the column (`WHERE lower(email) = ...`, `WHERE DATE(created_at) = ...`, implicit conversions) prevent seeks (non-sargable).",
+            "- `LIKE '%abc'` (leading wildcard) cannot seek a B-tree; use trigram or full-text indexes.",
+            "- Redundant indexes: with `(a, b)` present, a separate `(a)` is usually waste.",
+            "- Random keys (UUIDv4) cause page splits, bloated indexes and cache misses."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-composite-covering-index",
+      "title": { "vi": "Composite index, thứ tự column và covering index", "en": "Composite indexes, column order and covering indexes" },
+      "priority": "must",
+      "requires": ["database-btree-index"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "Use The Index, Luke · Concatenated keys", "url": "https://use-the-index-luke.com/sql/where-clause/the-equals-operator/concatenated-keys" },
+        { "type": "article", "title": "Use The Index, Luke · Index-only scan", "url": "https://use-the-index-luke.com/sql/clustering/index-only-scan-covering-index" },
+        { "type": "docs", "title": "PostgreSQL · Index-only scans and covering indexes", "url": "https://www.postgresql.org/docs/current/indexes-index-only-scans.html" },
+        { "type": "docs", "title": "SQL Server · Indexes with included columns", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-indexes-with-included-columns" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Composite index `(a, b, c)` sort theo `a`, rồi theo `b` trong cùng `a`, rồi `c`: như danh bạ sort theo họ rồi tên. Seek được với prefix `a`, `a, b`, `a, b, c`; chỉ lọc `b` thì **không** seek được (PostgreSQL 18 có skip scan cho một số trường hợp).",
+            "- Thứ tự column: column lọc bằng `=` trước, column lọc theo range (`<`, `>`, `BETWEEN`) sau. Sau column range, các column còn lại chỉ là filter trong leaf (filter predicate), không thu hẹp khoảng đọc (access predicate).",
+            "- Index phục vụ cả `ORDER BY`: `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` với `(customer_id, created_at)` đọc đúng 20 row, không sort.",
+            "- **Covering index**: index chứa mọi column query cần nên không phải đọc table (PostgreSQL: Index Only Scan; SQL Server: không có Key Lookup). `INCLUDE (cols)` thêm column vào leaf mà không thành key.",
+            "- PostgreSQL Index Only Scan chỉ bỏ qua heap khi page được đánh dấu all-visible trong visibility map (do VACUUM): table update nhiều vẫn phải đọc heap (`Heap Fetches`)."
+          ],
+          "en": [
+            "- A composite index `(a, b, c)` is sorted by `a`, then `b` within `a`, then `c`: like a phone book by surname then first name. It can seek on the prefixes `a`, `a, b`, `a, b, c`; filtering only on `b` **cannot** seek (PostgreSQL 18 adds skip scan for some cases).",
+            "- Column order: equality (`=`) columns first, range (`<`, `>`, `BETWEEN`) columns after. After a range column, the remaining columns are only filters inside the leaves (filter predicates); they do not narrow the range read (access predicates).",
+            "- An index also serves `ORDER BY`: `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20` with `(customer_id, created_at)` reads exactly 20 rows, no sort.",
+            "- A **covering index** contains every column the query needs, so the table is not read (PostgreSQL: Index Only Scan; SQL Server: no Key Lookup). `INCLUDE (cols)` adds leaf-only columns that are not part of the key.",
+            "- A PostgreSQL Index Only Scan skips the heap only for pages marked all-visible in the visibility map (set by VACUUM): heavily updated tables still read the heap (`Heap Fetches`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- query: a tenant's open shipments from a date, newest first",
+            "SELECT id, customer_id, etd FROM shipment",
+            "WHERE tenant_id = :t AND status = 'OPEN' AND etd >= :from",
+            "ORDER BY etd DESC LIMIT 50;",
+            "",
+            "-- equality columns first, the range/sort column last, extra columns in INCLUDE",
+            "CREATE INDEX ix_shipment_tenant_status_etd",
+            "  ON shipment (tenant_id, status, etd DESC) INCLUDE (customer_id, id);",
+            "-- SQL Server: the clustered key (id) is already in every nonclustered index",
+            "```",
+            "- Đọc plan: `Index Cond` (access) với `Filter` ở PostgreSQL; `Seek Predicates` với `Predicate` ở SQL Server. `Rows Removed by Filter` lớn nghĩa là thứ tự column chưa đúng.",
+            "- Một composite index đúng thường thay được nhiều index một column; PostgreSQL có thể bitmap-AND nhiều index nhưng chậm hơn."
+          ],
+          "en": [
+            "```sql",
+            "-- query: a tenant's open shipments from a date, newest first",
+            "SELECT id, customer_id, etd FROM shipment",
+            "WHERE tenant_id = :t AND status = 'OPEN' AND etd >= :from",
+            "ORDER BY etd DESC LIMIT 50;",
+            "",
+            "-- equality columns first, the range/sort column last, extra columns in INCLUDE",
+            "CREATE INDEX ix_shipment_tenant_status_etd",
+            "  ON shipment (tenant_id, status, etd DESC) INCLUDE (customer_id, id);",
+            "-- SQL Server: the clustered key (id) is already in every nonclustered index",
+            "```",
+            "- Reading plans: `Index Cond` (access) versus `Filter` in PostgreSQL; `Seek Predicates` versus `Predicate` in SQL Server. A large `Rows Removed by Filter` means the column order is wrong.",
+            "- One well-ordered composite index often replaces several single-column ones; PostgreSQL can bitmap-AND indexes, but more slowly."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Query nóng có nhiều điều kiện cố định (tenant + status + ngày): composite theo quy tắc equality → range.",
+            "- Multi-tenant: gần như mọi index bắt đầu bằng `tenant_id`.",
+            "- Covering/`INCLUDE` cho query rất nóng đọc ít column; cái giá: index to hơn, ghi chậm hơn."
+          ],
+          "en": [
+            "- Hot queries with several fixed conditions (tenant + status + date): a composite index following equality → range.",
+            "- Multi-tenant schemas: nearly every index starts with `tenant_id`.",
+            "- Covering/`INCLUDE` for very hot queries reading few columns; the price is a bigger index and slower writes."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Column range đứng trước column equality: `(etd, tenant_id)` đọc mọi tenant trong khoảng ngày.",
+            "- Coi 'column selective nhất lên đầu' là luật cứng: quan trọng hơn là query nào dùng prefix nào và column nào lọc bằng `=`.",
+            "- `ORDER BY a ASC, b DESC` với index `(a, b)`: đọc ngược chỉ cho `a DESC, b DESC`; cần index `(a, b DESC)`.",
+            "- Nhét quá nhiều column vào `INCLUDE` 'cho chắc': index gần bằng table, write amplification.",
+            "- SQL Server: seek + Key Lookup lặp hàng nghìn lần vì estimate sai, chậm hơn cả scan."
+          ],
+          "en": [
+            "- A range column before an equality column: `(etd, tenant_id)` reads every tenant in the date range.",
+            "- Treating 'most selective column first' as a hard rule: what matters is which prefix each query uses and which columns are compared with `=`.",
+            "- `ORDER BY a ASC, b DESC` with an index on `(a, b)`: a backward read gives only `a DESC, b DESC`; you need `(a, b DESC)`.",
+            "- Stuffing many columns into `INCLUDE` 'just in case': the index nears the table's size, with write amplification.",
+            "- SQL Server: a seek plus thousands of Key Lookups because of a bad estimate, slower than a scan."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-clustered-vs-heap",
+      "title": { "vi": "Clustered index và heap", "en": "Clustered indexes vs heaps" },
+      "priority": "important",
+      "requires": ["database-btree-index"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "SQL Server · Clustered and nonclustered indexes", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/indexes/clustered-and-nonclustered-indexes-described" },
+        { "type": "docs", "title": "SQL Server · Heaps (tables without clustered indexes)", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/indexes/heaps-tables-without-clustered-indexes" },
+        { "type": "article", "title": "Use The Index, Luke · Index-organized tables and clustered indexes", "url": "https://use-the-index-luke.com/sql/clustering/index-organized-clustered-index" },
+        { "type": "docs", "title": "PostgreSQL · CLUSTER", "url": "https://www.postgresql.org/docs/current/sql-cluster.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Clustered index** (SQL Server, InnoDB): leaf của index **chính là** data row; table được lưu theo thứ tự clustered key. Mỗi table có tối đa một. InnoDB luôn cluster theo PK.",
+            "- Nonclustered (secondary) index trên table có clustered index lưu **clustered key** làm row locator → lấy row = seek lần hai vào clustered index (Key Lookup).",
+            "- **Heap**: row không có thứ tự; index trỏ bằng địa chỉ vật lý (SQL Server: RID; PostgreSQL: TID/`ctid`). Ở PostgreSQL **mọi table là heap**; `CLUSTER` chỉ sắp lại một lần, không duy trì.",
+            "- Hệ quả: clustered key rộng (GUID, composite dài) làm **mọi** nonclustered index to ra; key tăng dần (identity) cho insert vào cuối, ít page split."
+          ],
+          "en": [
+            "- A **clustered index** (SQL Server, InnoDB): the index leaves **are** the data rows; the table is stored in clustered-key order. At most one per table. InnoDB always clusters by the PK.",
+            "- A nonclustered (secondary) index on a clustered table stores the **clustered key** as its row locator → fetching a row is a second seek into the clustered index (Key Lookup).",
+            "- A **heap**: rows in no order; indexes point by physical address (SQL Server: RID; PostgreSQL: TID/`ctid`). In PostgreSQL **every table is a heap**; `CLUSTER` reorders once and does not maintain it.",
+            "- Consequences: a wide clustered key (GUID, long composite) inflates **every** nonclustered index; an ever-increasing key (identity) appends at the end with few page splits."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- SQL Server: chọn clustered key hẹp, duy nhất, tăng dần, không đổi (`bigint IDENTITY`). PK mặc định tạo clustered index nhưng có thể tách: PK nonclustered trên natural key, clustered index trên column khác.",
+            "- Range query theo clustered key (cluster theo ngày rồi `WHERE invoice_date BETWEEN ...`) đọc các page liền nhau: rất nhanh.",
+            "- Đọc plan SQL Server: `Clustered Index Seek` (tốt), `Index Seek` + `Key Lookup` (xem lại covering), `Table Scan` / `RID Lookup` (heap).",
+            "- PostgreSQL: row mới ghi vào page còn trống (free space map), thứ tự vật lý dần lệch với thứ tự index; `correlation` trong `pg_stats` cho biết mức lệch."
+          ],
+          "en": [
+            "- SQL Server: pick a narrow, unique, ever-increasing, immutable clustered key (`bigint IDENTITY`). A PK creates the clustered index by default, but they can be split: a nonclustered PK on the natural key and the clustered index on another column.",
+            "- Range queries on the clustered key (cluster by date, then `WHERE invoice_date BETWEEN ...`) read adjacent pages: very fast.",
+            "- Reading SQL Server plans: `Clustered Index Seek` (good), `Index Seek` + `Key Lookup` (revisit covering), `Table Scan` / `RID Lookup` (heap).",
+            "- PostgreSQL: new rows go wherever there is free space (free space map), so physical order drifts from index order; `correlation` in `pg_stats` shows how far."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- SQL Server/InnoDB OLTP: gần như mọi table nên có clustered index; heap chỉ hợp cho staging hay bulk load rồi xóa.",
+            "- Câu hỏi 'vì sao index seek vẫn chậm trên table invoice lớn?' → seek + hàng nghìn Key Lookup; sửa bằng covering index hoặc đổi thứ tự column.",
+            "- PostgreSQL: table lớn chỉ insert, query range theo thời gian: dữ liệu tự nhiên gần đúng thứ tự → BRIN hiệu quả."
+          ],
+          "en": [
+            "- SQL Server/InnoDB OLTP: nearly every table should have a clustered index; heaps suit staging or bulk loads that are then dropped.",
+            "- 'Why is an index seek still slow on a large invoice table?' → the seek plus thousands of Key Lookups; fix with a covering index or a different column order.",
+            "- PostgreSQL: a large insert-only table queried by time range is naturally near order → BRIN works well."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- GUID ngẫu nhiên (`NEWID()`) làm clustered key: page split, fragmentation, buffer pool kém hiệu quả; dùng `NEWSEQUENTIALID()` hoặc `bigint`.",
+            "- Heap trong SQL Server bị update làm row to ra → **forwarded records**, tốn thêm I/O mỗi lần đọc.",
+            "- Đổi giá trị clustered key: row phải di chuyển và mọi nonclustered index phải cập nhật.",
+            "- Nghĩ PostgreSQL có clustered index như SQL Server: `CLUSTER` lấy lock `ACCESS EXCLUSIVE` và không duy trì thứ tự."
+          ],
+          "en": [
+            "- A random GUID (`NEWID()`) as the clustered key: page splits, fragmentation, a poor buffer pool; use `NEWSEQUENTIALID()` or `bigint`.",
+            "- Updated rows growing in a SQL Server heap → **forwarded records** and extra I/O on every read.",
+            "- Changing a clustered key value: the row moves and every nonclustered index is updated.",
+            "- Assuming PostgreSQL has SQL Server-style clustered indexes: `CLUSTER` takes an `ACCESS EXCLUSIVE` lock and does not keep the order."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-specialized-indexes",
+      "title": { "vi": "Partial, expression, GIN, BRIN và các loại index khác", "en": "Partial, expression, GIN, BRIN and other index types" },
+      "priority": "important",
+      "requires": ["database-composite-covering-index"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Index types", "url": "https://www.postgresql.org/docs/current/indexes-types.html" },
+        { "type": "docs", "title": "PostgreSQL · Partial indexes", "url": "https://www.postgresql.org/docs/current/indexes-partial.html" },
+        { "type": "docs", "title": "PostgreSQL · BRIN indexes", "url": "https://www.postgresql.org/docs/current/brin.html" },
+        { "type": "docs", "title": "SQL Server · Filtered indexes", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Partial index** (SQL Server: filtered index): chỉ index các row thỏa `WHERE`. Nhỏ, rẻ, hợp cho giá trị hiếm (`status = 'PENDING'`) hoặc unique có điều kiện.",
+            "- **Expression index** (SQL Server: index trên computed column): index kết quả của biểu thức như `lower(email)`, `(payload ->> 'type')`; query phải viết đúng biểu thức đó.",
+            "- **GIN** (Generalized Inverted Index): map từng phần tử → danh sách row; cho `jsonb` (`@>`), array, full-text `tsvector`, trigram (`pg_trgm`) để `LIKE '%x%'` dùng được index. Đọc nhanh, ghi chậm.",
+            "- **BRIN** (Block Range Index): lưu min/max cho mỗi dải block; cực nhỏ, hợp table rất lớn chỉ insert có column tương quan với thứ tự vật lý (`created_at` của log, event).",
+            "- Khác: **GiST** (range, hình học, exclusion constraint), **hash** (chỉ `=`), **columnstore** của SQL Server cho analytics."
+          ],
+          "en": [
+            "- A **partial index** (SQL Server: filtered index) covers only rows matching a `WHERE`. Small and cheap; good for rare values (`status = 'PENDING'`) or conditional uniqueness.",
+            "- An **expression index** (SQL Server: an index on a computed column) indexes an expression such as `lower(email)` or `(payload ->> 'type')`; queries must use that exact expression.",
+            "- **GIN** (Generalized Inverted Index) maps each element → a list of rows; for `jsonb` (`@>`), arrays, full-text `tsvector`, and trigrams (`pg_trgm`) so `LIKE '%x%'` can use an index. Fast reads, slow writes.",
+            "- **BRIN** (Block Range Index) stores min/max per range of blocks; tiny, for very large insert-only tables whose column correlates with physical order (`created_at` of logs and events).",
+            "- Others: **GiST** (ranges, geometry, exclusion constraints), **hash** (`=` only), SQL Server **columnstore** for analytics."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- only pending jobs are indexed: tiny and hot",
+            "CREATE INDEX ix_job_pending ON job (created_at) WHERE status = 'PENDING';",
+            "-- at most one active contract per customer",
+            "CREATE UNIQUE INDEX uq_contract_active ON contract (customer_id) WHERE active;",
+            "-- case-insensitive lookup",
+            "CREATE INDEX ix_customer_email_lower ON customer (lower(email));",
+            "-- jsonb containment, and substring search (needs CREATE EXTENSION pg_trgm)",
+            "CREATE INDEX ix_edi_payload ON edi_message USING gin (payload jsonb_path_ops);",
+            "CREATE INDEX ix_customer_name_trgm ON customer USING gin (name gin_trgm_ops);",
+            "-- huge append-only table, time-range queries",
+            "CREATE INDEX ix_event_created_brin ON tracking_event USING brin (created_at);",
+            "```",
+            "- Table lớn đang chạy: `CREATE INDEX CONCURRENTLY` (PostgreSQL) hoặc `WITH (ONLINE = ON)` (SQL Server) để không chặn ghi."
+          ],
+          "en": [
+            "```sql",
+            "-- only pending jobs are indexed: tiny and hot",
+            "CREATE INDEX ix_job_pending ON job (created_at) WHERE status = 'PENDING';",
+            "-- at most one active contract per customer",
+            "CREATE UNIQUE INDEX uq_contract_active ON contract (customer_id) WHERE active;",
+            "-- case-insensitive lookup",
+            "CREATE INDEX ix_customer_email_lower ON customer (lower(email));",
+            "-- jsonb containment, and substring search (needs CREATE EXTENSION pg_trgm)",
+            "CREATE INDEX ix_edi_payload ON edi_message USING gin (payload jsonb_path_ops);",
+            "CREATE INDEX ix_customer_name_trgm ON customer USING gin (name gin_trgm_ops);",
+            "-- huge append-only table, time-range queries",
+            "CREATE INDEX ix_event_created_brin ON tracking_event USING brin (created_at);",
+            "```",
+            "- Large live tables: `CREATE INDEX CONCURRENTLY` (PostgreSQL) or `WITH (ONLINE = ON)` (SQL Server) so writes are not blocked."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Partial: điều kiện cố định chiếm phần nhỏ dữ liệu (job đang chờ, record chưa soft delete).",
+            "- Expression: query lọc theo hàm mà không đổi được query hay schema.",
+            "- GIN: tìm trong `jsonb`, array, text. BRIN: table event/tracking hàng chục triệu row mỗi ngày, query theo khoảng thời gian, chấp nhận index lossy."
+          ],
+          "en": [
+            "- Partial: a fixed condition matching a small slice of data (pending jobs, rows not soft-deleted).",
+            "- Expression: queries filter on a function and neither the query nor the schema can change.",
+            "- GIN: searching inside `jsonb`, arrays, text. BRIN: event/tracking tables with tens of millions of rows per day, time-range queries, a lossy index is acceptable."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Query có tham số (`WHERE status = :s`) với generic plan/prepared statement: planner không chứng minh được điều kiện của partial index nên không dùng nó.",
+            "- SQL Server: filtered index với parameterized query cũng hay bị bỏ qua, và cần đúng các `SET` option (`ANSI_NULLS`, `QUOTED_IDENTIFIER`...).",
+            "- BRIN trên column không tương quan với thứ tự vật lý (update nhiều, insert lộn xộn): gần như vô dụng.",
+            "- GIN trên table ghi nhiều: insert chậm, pending list lớn làm query chậm khi chưa được merge.",
+            "- `CREATE INDEX CONCURRENTLY` thất bại để lại index `INVALID`: phải drop rồi tạo lại."
+          ],
+          "en": [
+            "- A parameterized query (`WHERE status = :s`) under a generic plan/prepared statement: the planner cannot prove the partial index's predicate, so it skips the index.",
+            "- SQL Server: filtered indexes are also often ignored by parameterized queries, and require the right `SET` options (`ANSI_NULLS`, `QUOTED_IDENTIFIER`...).",
+            "- BRIN on a column uncorrelated with physical order (frequent updates, scattered inserts): nearly useless.",
+            "- GIN on write-heavy tables: slow inserts, and a large pending list slows queries until merged.",
+            "- A failed `CREATE INDEX CONCURRENTLY` leaves an `INVALID` index: drop and recreate it."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-full-text-search",
+      "title": { "vi": "Full-text search cơ bản", "en": "Full-text search basics" },
+      "priority": "optional",
+      "requires": ["database-specialized-indexes"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Full text search introduction", "url": "https://www.postgresql.org/docs/current/textsearch-intro.html" },
+        { "type": "docs", "title": "PostgreSQL · Tables and indexes for text search", "url": "https://www.postgresql.org/docs/current/textsearch-tables.html" },
+        { "type": "docs", "title": "SQL Server · Full-text search", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/search/full-text-search" },
+        { "type": "docs", "title": "PostgreSQL · pg_trgm", "url": "https://www.postgresql.org/docs/current/pgtrgm.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Full-text search tách text thành **token**, chuẩn hóa thành **lexeme** (lowercase, stemming, bỏ stop word) và dùng **inverted index** từ lexeme → document; kết quả được xếp hạng theo độ liên quan.",
+            "- PostgreSQL: `tsvector` (document đã xử lý), `tsquery` (câu hỏi), toán tử `@@`, index GIN, xếp hạng bằng `ts_rank`; cấu hình theo ngôn ngữ (`english`, `simple`).",
+            "- SQL Server: full-text catalog/index, `CONTAINS`, `FREETEXT`. MySQL/MariaDB: index `FULLTEXT`, `MATCH ... AGAINST`.",
+            "- Khác `LIKE '%x%'`: LIKE so ký tự, không hiểu từ, không xếp hạng. Trigram (`pg_trgm`) hợp cho tìm gần đúng, gõ sai chính tả trên tên ngắn."
+          ],
+          "en": [
+            "- Full-text search splits text into **tokens**, normalizes them into **lexemes** (lowercase, stemming, stop words removed) and uses an **inverted index** from lexeme → document; results are ranked by relevance.",
+            "- PostgreSQL: `tsvector` (the processed document), `tsquery` (the query), the `@@` operator, a GIN index, ranking with `ts_rank`; per-language configurations (`english`, `simple`).",
+            "- SQL Server: full-text catalogs/indexes, `CONTAINS`, `FREETEXT`. MySQL/MariaDB: `FULLTEXT` indexes, `MATCH ... AGAINST`.",
+            "- Unlike `LIKE '%x%'`, which compares characters with no notion of words or ranking. Trigrams (`pg_trgm`) suit fuzzy, typo-tolerant search on short names."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "ALTER TABLE cargo ADD COLUMN search tsvector",
+            "  GENERATED ALWAYS AS (to_tsvector('simple', coalesce(description, '') || ' ' || coalesce(hs_code, ''))) STORED;",
+            "CREATE INDEX ix_cargo_search ON cargo USING gin (search);",
+            "",
+            "SELECT id, ts_rank(search, q) AS rank",
+            "FROM cargo, websearch_to_tsquery('simple', 'frozen fish') q",
+            "WHERE search @@ q",
+            "ORDER BY rank DESC LIMIT 20;",
+            "```",
+            "- Tiếng Việt: không có stemmer sẵn; dùng cấu hình `simple` + extension `unaccent` để tìm không dấu (cần bọc trong hàm `IMMUTABLE` nếu dùng trong index)."
+          ],
+          "en": [
+            "```sql",
+            "ALTER TABLE cargo ADD COLUMN search tsvector",
+            "  GENERATED ALWAYS AS (to_tsvector('simple', coalesce(description, '') || ' ' || coalesce(hs_code, ''))) STORED;",
+            "CREATE INDEX ix_cargo_search ON cargo USING gin (search);",
+            "",
+            "SELECT id, ts_rank(search, q) AS rank",
+            "FROM cargo, websearch_to_tsquery('simple', 'frozen fish') q",
+            "WHERE search @@ q",
+            "ORDER BY rank DESC LIMIT 20;",
+            "```",
+            "- Vietnamese has no built-in stemmer: use the `simple` configuration plus the `unaccent` extension for accent-insensitive search (wrap it in an `IMMUTABLE` function to use it in an index)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Tìm trong mô tả hàng, ghi chú, địa chỉ với vài triệu row, yêu cầu vừa phải: full-text của DB là đủ, không thêm hạ tầng.",
+            "- Cần fuzzy, synonym, facet, highlight, scale lớn, nhiều ngôn ngữ → search engine riêng (Elasticsearch/OpenSearch) đồng bộ qua CDC hoặc outbox, chấp nhận eventual consistency.",
+            "- Tìm theo mã hay tên ngắn, có thể gõ sai → `pg_trgm` thay cho full-text."
+          ],
+          "en": [
+            "- Searching cargo descriptions, notes and addresses over a few million rows with modest needs: the database's full-text search is enough, no extra infrastructure.",
+            "- Fuzzy matching, synonyms, facets, highlighting, large scale, many languages → a dedicated search engine (Elasticsearch/OpenSearch) fed by CDC or an outbox, accepting eventual consistency.",
+            "- Searching short codes or names with typos → `pg_trgm` rather than full-text."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `LIKE '%keyword%'` trên table lớn: full scan mỗi lần tìm.",
+            "- Cấu hình ngôn ngữ sai (stemmer tiếng Anh cho text tiếng Việt) làm token sai, mất kết quả.",
+            "- Gọi `to_tsvector(...)` trong `WHERE` với config khác biểu thức đã index → không dùng được index.",
+            "- Đồng bộ sang search engine bằng dual write trong app: lệch dữ liệu khi một bên lỗi."
+          ],
+          "en": [
+            "- `LIKE '%keyword%'` on a large table: a full scan per search.",
+            "- The wrong language configuration (an English stemmer on Vietnamese text) produces wrong tokens and missing results.",
+            "- Calling `to_tsvector(...)` in `WHERE` with a different configuration from the indexed expression → the index is not used.",
+            "- Syncing to a search engine with dual writes from the app: data drifts when one side fails."
+          ]
+        }
+      }
+    }
+  ]
+}

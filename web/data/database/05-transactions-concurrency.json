@@ -1,0 +1,562 @@
+{
+  "id": "database-transactions",
+  "name": { "vi": "Giai đoạn 5 · Transaction và concurrency", "en": "Phase 5 · Transactions and concurrency" },
+  "items": [
+    {
+      "id": "database-acid-transactions",
+      "title": { "vi": "Transaction, ACID và WAL", "en": "Transactions, ACID and the WAL" },
+      "priority": "must",
+      "requires": ["database-relational-model"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Transactions tutorial", "url": "https://www.postgresql.org/docs/current/tutorial-transactions.html" },
+        { "type": "docs", "title": "PostgreSQL · Write-Ahead Logging", "url": "https://www.postgresql.org/docs/current/wal-intro.html" },
+        { "type": "docs", "title": "SQL Server · Transaction log architecture and management", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide" },
+        { "type": "docs", "title": "Spring · Transaction management", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Transaction** gom nhiều thao tác thành một đơn vị: hoặc commit tất cả, hoặc rollback tất cả.",
+            "- **Atomicity**: không có trạng thái nửa chừng. **Consistency**: đi từ trạng thái hợp lệ sang trạng thái hợp lệ theo constraint (phần lớn là trách nhiệm của app + constraint). **Isolation**: các transaction đồng thời không thấy trạng thái dở dang của nhau, mức độ tùy isolation level. **Durability**: đã commit thì còn sau crash.",
+            "- **WAL** (write-ahead log; SQL Server: transaction log; InnoDB: redo log): mọi thay đổi được ghi tuần tự vào log và `fsync` **trước** khi commit trả về; data page được ghi xuống sau (checkpoint). Crash → replay log (redo) và bỏ phần chưa commit (undo, hoặc MVCC visibility).",
+            "- WAL cũng là nền của replication và point-in-time recovery."
+          ],
+          "en": [
+            "- A **transaction** groups operations into one unit: all commit or all roll back.",
+            "- **Atomicity**: no half-done state. **Consistency**: from one valid state to another under the constraints (mostly the app's job plus constraints). **Isolation**: concurrent transactions do not see each other's partial state, to a degree set by the isolation level. **Durability**: once committed, it survives a crash.",
+            "- The **WAL** (write-ahead log; SQL Server: transaction log; InnoDB: redo log): every change is appended to the log and `fsync`ed **before** the commit returns; data pages are written later (checkpoints). After a crash the log is replayed (redo) and uncommitted work is discarded (undo, or MVCC visibility).",
+            "- The WAL is also the basis of replication and point-in-time recovery."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "BEGIN;",
+            "UPDATE account SET balance = balance - 100 WHERE id = 1;",
+            "UPDATE account SET balance = balance + 100 WHERE id = 2;",
+            "INSERT INTO ledger (from_id, to_id, amount) VALUES (1, 2, 100);",
+            "COMMIT;   -- or ROLLBACK on any error",
+            "```",
+            "- Spring: `@Transactional` trên method public được gọi từ bean khác (đi qua proxy); gọi nội bộ trong cùng class (self-invocation) không đi qua proxy nên không có transaction.",
+            "- `SAVEPOINT` để rollback một phần. PostgreSQL: một lỗi làm cả transaction ở trạng thái aborted cho tới `ROLLBACK` (hoặc `ROLLBACK TO SAVEPOINT`).",
+            "- Durability có thể nới để đổi lấy tốc độ: `synchronous_commit = off` (PostgreSQL) có thể mất vài trăm ms giao dịch cuối khi crash nhưng không làm hỏng dữ liệu."
+          ],
+          "en": [
+            "```sql",
+            "BEGIN;",
+            "UPDATE account SET balance = balance - 100 WHERE id = 1;",
+            "UPDATE account SET balance = balance + 100 WHERE id = 2;",
+            "INSERT INTO ledger (from_id, to_id, amount) VALUES (1, 2, 100);",
+            "COMMIT;   -- or ROLLBACK on any error",
+            "```",
+            "- Spring: `@Transactional` on a public method called from another bean (through the proxy); a call inside the same class (self-invocation) bypasses the proxy and gets no transaction.",
+            "- `SAVEPOINT` for partial rollback. PostgreSQL: any error leaves the whole transaction aborted until `ROLLBACK` (or `ROLLBACK TO SAVEPOINT`).",
+            "- Durability can be relaxed for speed: `synchronous_commit = off` (PostgreSQL) may lose the last few hundred ms of commits on a crash, but never corrupts data."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Thay đổi nhiều table phải đúng cùng nhau (invoice + invoice_line + ledger) → một transaction.",
+            "- Giữ transaction **ngắn**: không gọi HTTP, không gửi email, không chờ người dùng trong transaction; transaction dài giữ lock và chặn VACUUM.",
+            "- Thay đổi trải qua nhiều service → không có ACID chung: dùng outbox, saga, idempotency (xem System Design)."
+          ],
+          "en": [
+            "- Changes to several tables that must agree (invoice + invoice_line + ledger) → one transaction.",
+            "- Keep transactions **short**: no HTTP calls, emails or waiting for users inside; long transactions hold locks and block VACUUM.",
+            "- Changes spanning services have no shared ACID: use an outbox, sagas and idempotency (see System Design)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Gọi API bên ngoài trong `@Transactional`: transaction treo theo network, giữ connection và lock; DB rollback nhưng API đã gửi đi.",
+            "- Tưởng là một transaction nhưng thực ra auto-commit từng câu (JDBC/MyBatis không mở transaction).",
+            "- Spring mặc định **không** rollback với checked exception (chỉ `RuntimeException` và `Error`); cần `rollbackFor`.",
+            "- Bắt rồi nuốt exception trong method `@Transactional` → commit dữ liệu dở; hoặc gặp `UnexpectedRollbackException` khi transaction đã bị đánh dấu rollback-only.",
+            "- Session `idle in transaction` kéo dài ở PostgreSQL: chặn VACUUM, bloat tăng; đặt `idle_in_transaction_session_timeout`."
+          ],
+          "en": [
+            "- Calling an external API inside `@Transactional`: the transaction hangs on the network holding a connection and locks; the database rolls back but the API call already went out.",
+            "- Believing you have one transaction while JDBC/MyBatis auto-commits each statement.",
+            "- Spring does **not** roll back on checked exceptions by default (only `RuntimeException` and `Error`); use `rollbackFor`.",
+            "- Catching and swallowing an exception inside `@Transactional` → partial data is committed; or an `UnexpectedRollbackException` when the transaction was already marked rollback-only.",
+            "- Long `idle in transaction` sessions in PostgreSQL block VACUUM and grow bloat; set `idle_in_transaction_session_timeout`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-isolation-levels",
+      "title": { "vi": "Isolation level và các anomaly", "en": "Isolation levels and anomalies" },
+      "priority": "must",
+      "requires": ["database-acid-transactions"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Transaction isolation", "url": "https://www.postgresql.org/docs/current/transaction-iso.html" },
+        { "type": "docs", "title": "SQL Server · SET TRANSACTION ISOLATION LEVEL", "url": "https://learn.microsoft.com/en-us/sql/t-sql/statements/set-transaction-isolation-level-transact-sql" },
+        { "type": "article", "title": "Hermitage · Isolation levels tested on real databases", "url": "https://github.com/ept/hermitage" },
+        { "type": "article", "title": "Jepsen · Consistency models", "url": "https://jepsen.io/consistency" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Dirty read**: đọc dữ liệu chưa commit. **Non-repeatable read**: đọc lại một row thấy giá trị khác. **Phantom**: chạy lại cùng điều kiện thấy tập row khác (có row mới chen vào).",
+            "- **Lost update**: hai transaction cùng read-modify-write một row, transaction commit sau ghi đè transaction trước. **Write skew**: hai transaction đọc cùng một tập dữ liệu rồi mỗi bên sửa một row **khác nhau**; từng bên hợp lệ nhưng kết quả chung vi phạm luật (hai bác sĩ cùng xin nghỉ sau khi đều thấy 'còn ít nhất 1 người trực').",
+            "- Chuẩn SQL định nghĩa Read Uncommitted, Read Committed, Repeatable Read, Serializable qua các phenomena; DB thực tế cài đặt rất khác nhau:",
+            "| Level | PostgreSQL | SQL Server (locking mặc định) | MySQL/MariaDB InnoDB |",
+            "| --- | --- | --- | --- |",
+            "| Mặc định | Read Committed | Read Committed (Azure SQL: RCSI) | Repeatable Read |",
+            "| Read Uncommitted | chạy như Read Committed | có dirty read (`NOLOCK`) | có dirty read |",
+            "| Repeatable Read | snapshot isolation: không phantom, lost update thành lỗi | giữ shared lock tới cuối, vẫn có phantom | snapshot cho đọc thường, lost update vẫn xảy ra |",
+            "| Serializable | SSI: phát hiện xung đột, abort một bên | key-range lock | đọc thường thành locking read |"
+          ],
+          "en": [
+            "- **Dirty read**: reading uncommitted data. **Non-repeatable read**: rereading a row returns a different value. **Phantom**: rerunning the same condition returns a different set of rows (a new row slipped in).",
+            "- **Lost update**: two transactions read-modify-write the same row and the later commit overwrites the earlier one. **Write skew**: two transactions read the same data, then each changes a **different** row; each is valid alone but together they break a rule (two doctors both go off call after each sees 'at least 1 on call').",
+            "- The SQL standard defines Read Uncommitted, Read Committed, Repeatable Read and Serializable by phenomena; real databases implement them very differently:",
+            "| Level | PostgreSQL | SQL Server (default locking) | MySQL/MariaDB InnoDB |",
+            "| --- | --- | --- | --- |",
+            "| Default | Read Committed | Read Committed (Azure SQL: RCSI) | Repeatable Read |",
+            "| Read Uncommitted | behaves as Read Committed | dirty reads (`NOLOCK`) | dirty reads |",
+            "| Repeatable Read | snapshot isolation: no phantoms, lost updates raise an error | shared locks held to the end, phantoms possible | snapshot for plain reads, lost updates still happen |",
+            "| Serializable | SSI: detects conflicts, aborts one side | key-range locks | plain reads become locking reads |"
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Tái hiện bằng hai session (psql, SSMS): mỗi anomaly là một kịch bản hai transaction xen kẽ; Hermitage có sẵn kịch bản cho từng DB.",
+            "```sql",
+            "-- lost update under Read Committed",
+            "-- A",
+            "BEGIN; SELECT stock FROM item WHERE id = 1;           -- 10",
+            "-- B",
+            "BEGIN; SELECT stock FROM item WHERE id = 1;           -- 10",
+            "-- A",
+            "UPDATE item SET stock = 9 WHERE id = 1; COMMIT;",
+            "-- B overwrites A: stock is 9, should be 8",
+            "UPDATE item SET stock = 9 WHERE id = 1; COMMIT;",
+            "",
+            "-- fix: an atomic update, no read-modify-write in the app",
+            "UPDATE item SET stock = stock - 1 WHERE id = 1 AND stock > 0;",
+            "```",
+            "- Ở Repeatable Read/Serializable của PostgreSQL, transaction có thể nhận lỗi `40001` (serialization_failure): app **phải retry** cả transaction.",
+            "- Chọn isolation cho từng transaction: `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;` hoặc `@Transactional(isolation = Isolation.SERIALIZABLE)`."
+          ],
+          "en": [
+            "- Reproduce each anomaly with two sessions (psql, SSMS) interleaving two transactions; Hermitage has ready-made scripts per database.",
+            "```sql",
+            "-- lost update under Read Committed",
+            "-- A",
+            "BEGIN; SELECT stock FROM item WHERE id = 1;           -- 10",
+            "-- B",
+            "BEGIN; SELECT stock FROM item WHERE id = 1;           -- 10",
+            "-- A",
+            "UPDATE item SET stock = 9 WHERE id = 1; COMMIT;",
+            "-- B overwrites A: stock is 9, should be 8",
+            "UPDATE item SET stock = 9 WHERE id = 1; COMMIT;",
+            "",
+            "-- fix: an atomic update, no read-modify-write in the app",
+            "UPDATE item SET stock = stock - 1 WHERE id = 1 AND stock > 0;",
+            "```",
+            "- Under PostgreSQL Repeatable Read/Serializable a transaction may fail with `40001` (serialization_failure): the app **must retry** the whole transaction.",
+            "- Pick the level per transaction: `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;` or `@Transactional(isolation = Isolation.SERIALIZABLE)`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Read Committed + update atomic hoặc lock có chủ đích là đủ cho đa số OLTP.",
+            "- Báo cáo cần snapshot nhất quán qua nhiều query → Repeatable Read/Snapshot, read-only.",
+            "- Luật nghiệp vụ trải trên nhiều row (không vượt hạn mức tín dụng của customer qua nhiều booking, không trùng lịch) → Serializable + retry, hoặc lock tường minh một row đại diện (materialize the conflict)."
+          ],
+          "en": [
+            "- Read Committed plus atomic updates or deliberate locks is enough for most OLTP.",
+            "- Reports needing one consistent snapshot across queries → read-only Repeatable Read/Snapshot.",
+            "- Business rules spanning rows (a customer's credit limit across bookings, no overlapping schedules) → Serializable with retries, or an explicit lock on a representative row (materialize the conflict)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Nghĩ 'Repeatable Read' giống nhau ở mọi DB: PostgreSQL chặn lost update bằng lỗi, InnoDB thì không, SQL Server dùng lock.",
+            "- Dùng Serializable mà không có retry: người dùng thấy lỗi ngẫu nhiên lúc tải cao.",
+            "- `WITH (NOLOCK)` khắp nơi trong SQL Server để 'hết block': đọc dữ liệu chưa commit, đọc trùng hoặc sót row khi có page split.",
+            "- Check-then-insert (`SELECT` không thấy rồi `INSERT`) ở Read Committed: tạo duplicate; chỉ UNIQUE constraint hoặc lock chặn được.",
+            "- Snapshot isolation không chặn write skew."
+          ],
+          "en": [
+            "- Assuming 'Repeatable Read' means the same everywhere: PostgreSQL turns lost updates into errors, InnoDB does not, SQL Server uses locks.",
+            "- Using Serializable without retries: users see random errors under load.",
+            "- `WITH (NOLOCK)` everywhere in SQL Server to 'stop blocking': uncommitted data, and rows read twice or missed during page splits.",
+            "- Check-then-insert (`SELECT` finds nothing, then `INSERT`) under Read Committed creates duplicates; only a UNIQUE constraint or a lock prevents it.",
+            "- Snapshot isolation does not prevent write skew."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-mvcc",
+      "title": { "vi": "MVCC: PostgreSQL, SQL Server snapshot, InnoDB", "en": "MVCC: PostgreSQL, SQL Server snapshots, InnoDB" },
+      "priority": "must",
+      "requires": ["database-isolation-levels"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Concurrency control (MVCC)", "url": "https://www.postgresql.org/docs/current/mvcc-intro.html" },
+        { "type": "docs", "title": "SQL Server · Transaction locking and row versioning guide", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide" },
+        { "type": "docs", "title": "PostgreSQL · Heap-only tuples (HOT)", "url": "https://www.postgresql.org/docs/current/storage-hot.html" },
+        { "type": "docs", "title": "MariaDB · Transactions and isolation levels for SQL Server users", "url": "https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/migrating-to-mariadb/migrating-to-mariadb-from-sql-server/mariadb-transactions-and-isolation-levels-for-sql-server-users" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **MVCC** (multi-version concurrency control): ghi tạo version mới thay vì ghi đè tại chỗ đối với người đọc; mỗi transaction đọc theo một **snapshot** nên **reader không block writer, writer không block reader**. Writer vẫn block writer trên cùng row.",
+            "- **PostgreSQL**: version nằm ngay trong heap. Mỗi tuple có `xmin` (transaction tạo ra) và `xmax` (transaction xóa hoặc update). `UPDATE` = đánh dấu tuple cũ là chết + insert tuple mới; tuple chết được VACUUM dọn.",
+            "- **SQL Server**: Read Committed mặc định dùng **shared lock** (reader bị writer block). Bật `READ_COMMITTED_SNAPSHOT` (RCSI) hoặc `ALLOW_SNAPSHOT_ISOLATION` thì version cũ được giữ trong **version store** (tempdb, hoặc ngay trong database khi bật Accelerated Database Recovery), mỗi row thêm 14 byte.",
+            "- **InnoDB** (MySQL/MariaDB): row mới ghi tại chỗ trong clustered index; version cũ được dựng lại từ **undo log**; purge thread dọn undo khi không còn snapshot nào cần.",
+            "- Snapshot ở Read Committed lấy **cho mỗi câu lệnh**; ở Repeatable Read/Snapshot lấy **một lần cho cả transaction**."
+          ],
+          "en": [
+            "- **MVCC** (multi-version concurrency control): writes create new versions instead of overwriting in place for readers; each transaction reads a **snapshot**, so **readers do not block writers and writers do not block readers**. Writers still block writers on the same row.",
+            "- **PostgreSQL** keeps versions in the heap. Each tuple has `xmin` (the creating transaction) and `xmax` (the deleting or updating one). An `UPDATE` marks the old tuple dead and inserts a new one; VACUUM removes dead tuples.",
+            "- **SQL Server**: default Read Committed uses **shared locks** (writers block readers). With `READ_COMMITTED_SNAPSHOT` (RCSI) or `ALLOW_SNAPSHOT_ISOLATION`, old versions live in the **version store** (tempdb, or inside the database with Accelerated Database Recovery), adding 14 bytes per row.",
+            "- **InnoDB** (MySQL/MariaDB) updates rows in place in the clustered index and rebuilds old versions from the **undo log**; the purge thread removes undo once no snapshot needs it.",
+            "- Read Committed takes a snapshot **per statement**; Repeatable Read/Snapshot takes **one per transaction**."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- PostgreSQL: the versions behind a row",
+            "SELECT xmin, xmax, ctid, * FROM shipment WHERE id = 1;",
+            "UPDATE shipment SET status = 'SAILED' WHERE id = 1;",
+            "SELECT xmin, xmax, ctid, * FROM shipment WHERE id = 1;   -- a new ctid: a new tuple",
+            "",
+            "-- SQL Server: readers stop waiting for writers",
+            "ALTER DATABASE freight SET READ_COMMITTED_SNAPSHOT ON;",
+            "```",
+            "- Theo dõi chi phí: PostgreSQL `n_dead_tup` trong `pg_stat_user_tables`; SQL Server dung lượng version store; InnoDB `History list length` trong `SHOW ENGINE INNODB STATUS`."
+          ],
+          "en": [
+            "```sql",
+            "-- PostgreSQL: the versions behind a row",
+            "SELECT xmin, xmax, ctid, * FROM shipment WHERE id = 1;",
+            "UPDATE shipment SET status = 'SAILED' WHERE id = 1;",
+            "SELECT xmin, xmax, ctid, * FROM shipment WHERE id = 1;   -- a new ctid: a new tuple",
+            "",
+            "-- SQL Server: readers stop waiting for writers",
+            "ALTER DATABASE freight SET READ_COMMITTED_SNAPSHOT ON;",
+            "```",
+            "- Watch the cost: PostgreSQL `n_dead_tup` in `pg_stat_user_tables`; SQL Server version store size; InnoDB `History list length` in `SHOW ENGINE INNODB STATUS`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Hệ thống vừa đọc nhiều vừa ghi (ERP: màn hình list chạy cùng lúc với nhập liệu): MVCC/RCSI loại bỏ phần lớn blocking giữa đọc và ghi.",
+            "- SQL Server bị blocking reader–writer nhiều → cân nhắc RCSI; nó đổi ngữ nghĩa đọc nên phải test lại code dựa vào việc đọc bị block.",
+            "- Phỏng vấn: so sánh 'version cũ nằm ở đâu và ai dọn': heap + VACUUM (PostgreSQL), tempdb/persistent version store (SQL Server), undo log + purge (InnoDB)."
+          ],
+          "en": [
+            "- Read-heavy systems with concurrent writes (ERP list screens running while users enter data): MVCC/RCSI removes most reader–writer blocking.",
+            "- SQL Server with heavy reader–writer blocking → consider RCSI; it changes read semantics, so retest code that relies on reads being blocked.",
+            "- Interviews: compare 'where old versions live and who cleans them': heap + VACUUM (PostgreSQL), tempdb/persistent version store (SQL Server), undo log + purge (InnoDB)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Transaction dài (hoặc replication slot, `hot_standby_feedback`) giữ snapshot cũ: VACUUM/purge không dọn được, bloat, version store hay undo phình to.",
+            "- Bật RCSI mà code cũ dựa vào việc đọc bị block để tuần tự hóa (đọc rồi update): giờ đọc thấy version cũ → race condition.",
+            "- Nghĩ MVCC loại bỏ mọi lock: hai `UPDATE` cùng row vẫn chờ nhau; DDL vẫn cần lock.",
+            "- PostgreSQL update một column trên row rộng vẫn ghi cả tuple mới, và nếu không phải HOT update thì thêm entry vào mọi index."
+          ],
+          "en": [
+            "- Long transactions (or replication slots, `hot_standby_feedback`) pin old snapshots: VACUUM/purge cannot clean up, causing bloat and a growing version store or undo.",
+            "- Enabling RCSI when code relied on blocked reads to serialize (read then update): reads now see old versions → race conditions.",
+            "- Thinking MVCC removes all locking: two `UPDATE`s of one row still wait for each other; DDL still needs locks.",
+            "- In PostgreSQL, updating one column of a wide row writes a whole new tuple and, unless it is a HOT update, a new entry in every index."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-locking-deadlocks",
+      "title": { "vi": "Lock, lock escalation và deadlock", "en": "Locks, lock escalation and deadlocks" },
+      "priority": "must",
+      "requires": ["database-mvcc"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Explicit locking", "url": "https://www.postgresql.org/docs/current/explicit-locking.html" },
+        { "type": "docs", "title": "SQL Server · Deadlocks guide", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-deadlocks-guide" },
+        { "type": "docs", "title": "MariaDB · InnoDB lock modes", "url": "https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-lock-modes" },
+        { "type": "article", "title": "PostgreSQL wiki · Lock monitoring", "url": "https://wiki.postgresql.org/wiki/Lock_Monitoring" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Granularity**: row (key), page, table (và partition). **Mode**: shared (S, đọc), exclusive (X, ghi), update (U, SQL Server), intent lock (IS/IX) ở cấp cao hơn để báo 'bên dưới đang có lock'.",
+            "- PostgreSQL lưu row lock ngay trong tuple (không giới hạn số lượng, không có escalation); table lock có 8 mode, ví dụ phần lớn `ALTER TABLE` lấy `ACCESS EXCLUSIVE`, chặn cả `SELECT`.",
+            "- SQL Server **lock escalation**: khi một câu lệnh giữ khoảng 5 000 lock trên một object, engine thử nâng thành table (hoặc partition) lock → chặn mọi người khác.",
+            "- InnoDB lock trên index record; ở Repeatable Read có **gap lock** và **next-key lock** để chặn phantom: `UPDATE ... WHERE` không có index phù hợp có thể lock gần như cả table.",
+            "- **Deadlock**: A giữ X1 chờ X2, B giữ X2 chờ X1. DB phát hiện chu trình trong wait-for graph và chọn một **victim** để rollback (PostgreSQL kiểm tra sau `deadlock_timeout` = 1 s; SQL Server lock monitor mặc định 5 s, lỗi 1205)."
+          ],
+          "en": [
+            "- **Granularity**: row (key), page, table (and partition). **Modes**: shared (S, read), exclusive (X, write), update (U, SQL Server), intent locks (IS/IX) at higher levels announcing 'locks exist below'.",
+            "- PostgreSQL stores row locks in the tuple (no limit, no escalation); table locks have 8 modes, e.g. most `ALTER TABLE` forms take `ACCESS EXCLUSIVE`, which blocks even `SELECT`.",
+            "- SQL Server **lock escalation**: once a statement holds about 5,000 locks on one object, the engine tries to escalate to a table (or partition) lock → everyone else is blocked.",
+            "- InnoDB locks index records; under Repeatable Read it adds **gap locks** and **next-key locks** against phantoms: an `UPDATE ... WHERE` without a usable index can lock nearly the whole table.",
+            "- A **deadlock**: A holds X1 and waits for X2, B holds X2 and waits for X1. The database finds the cycle in the wait-for graph and rolls back a **victim** (PostgreSQL checks after `deadlock_timeout` = 1 s; SQL Server's lock monitor runs every 5 s by default, error 1205)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Đọc deadlock: PostgreSQL log `deadlock detected` kèm các process và câu lệnh; SQL Server: deadlock graph XML trong Extended Events session `system_health` (mỗi process có câu lệnh, lock đang giữ, lock đang chờ, ai là victim).",
+            "```sql",
+            "-- PostgreSQL: who is blocking whom right now",
+            "SELECT pid, pg_blocking_pids(pid) AS blocked_by, wait_event_type, state, query",
+            "FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0;",
+            "",
+            "-- DDL on a hot table: give up instead of queueing everyone behind you",
+            "SET lock_timeout = '5s';",
+            "```",
+            "- Phòng deadlock: lock theo **thứ tự cố định** (sort id trước khi update hàng loạt), transaction ngắn, index cho điều kiện `UPDATE`/`DELETE` (ít row bị lock), tránh nâng S lên X trong cùng transaction.",
+            "- Deadlock ở mức thấp là bình thường: app phải **retry** transaction bị chọn làm victim (SQLSTATE `40P01` ở PostgreSQL, lỗi 1205 ở SQL Server)."
+          ],
+          "en": [
+            "- Reading deadlocks: PostgreSQL logs `deadlock detected` with the processes and statements; SQL Server: the deadlock graph XML in the `system_health` Extended Events session (per process: statement, locks held, lock waited on, the victim).",
+            "```sql",
+            "-- PostgreSQL: who is blocking whom right now",
+            "SELECT pid, pg_blocking_pids(pid) AS blocked_by, wait_event_type, state, query",
+            "FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0;",
+            "",
+            "-- DDL on a hot table: give up instead of queueing everyone behind you",
+            "SET lock_timeout = '5s';",
+            "```",
+            "- Preventing deadlocks: lock in a **fixed order** (sort ids before bulk updates), keep transactions short, index `UPDATE`/`DELETE` conditions (fewer rows locked), avoid upgrading S to X in one transaction.",
+            "- A low rate of deadlocks is normal: the app must **retry** the victim transaction (SQLSTATE `40P01` in PostgreSQL, error 1205 in SQL Server)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Batch update hàng nghìn invoice trên SQL Server: chia lô dưới 5 000 row để tránh escalation và giữ lock ngắn.",
+            "- Hai luồng xử lý cùng tập shipment theo thứ tự khác nhau (job import EDI và màn hình nhập tay) là nguồn deadlock kinh điển.",
+            "- Phỏng vấn: đọc được một deadlock graph và nêu ba cách giảm (thứ tự, index, transaction ngắn) cộng với retry."
+          ],
+          "en": [
+            "- Bulk-updating thousands of invoices in SQL Server: batches below 5,000 rows avoid escalation and keep locks short.",
+            "- Two flows touching the same shipments in different orders (an EDI import job and a manual entry screen) are a classic deadlock source.",
+            "- Interviews: read a deadlock graph and name three mitigations (ordering, indexes, short transactions) plus retries."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `ALTER TABLE` chờ một transaction dài; mọi query sau xếp hàng sau nó → app đứng dù câu DDL 'chạy rất nhanh'.",
+            "- Thiếu index cho FK hay điều kiện `UPDATE`: lock nhiều row/range hơn cần (InnoDB next-key lock, SQL Server escalation).",
+            "- Retry deadlock không giới hạn và không backoff; hoặc chỉ retry câu lệnh cuối thay vì cả transaction.",
+            "- Chữa blocking bằng `NOLOCK` / `READ UNCOMMITTED` thay vì sửa nguyên nhân.",
+            "- Advisory lock dạng session ở PostgreSQL sống tới khi đóng connection; connection pool giữ connection nên lock không bao giờ được nhả nếu quên unlock."
+          ],
+          "en": [
+            "- An `ALTER TABLE` waiting behind a long transaction; every later query queues behind it → the app stalls although the DDL itself is 'instant'.",
+            "- Missing indexes on FKs or `UPDATE` conditions: more rows/ranges locked than needed (InnoDB next-key locks, SQL Server escalation).",
+            "- Retrying deadlocks forever with no backoff, or retrying only the last statement instead of the whole transaction.",
+            "- Curing blocking with `NOLOCK` / `READ UNCOMMITTED` instead of fixing the cause.",
+            "- PostgreSQL session-level advisory locks live until the connection closes; a pool keeps connections open, so a forgotten unlock is never released."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-optimistic-pessimistic",
+      "title": { "vi": "Optimistic và pessimistic concurrency, FOR UPDATE, SKIP LOCKED", "en": "Optimistic vs pessimistic concurrency, FOR UPDATE, SKIP LOCKED" },
+      "priority": "must",
+      "requires": ["database-locking-deadlocks"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · The locking clause (FOR UPDATE, SKIP LOCKED)", "url": "https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE" },
+        { "type": "docs", "title": "Spring Data JPA · Locking", "url": "https://docs.spring.io/spring-data/jpa/reference/jpa/locking.html" },
+        { "type": "article", "title": "Martin Fowler · Optimistic Offline Lock", "url": "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html" },
+        { "type": "article", "title": "Brandur · Postgres job queues and failure by MVCC", "url": "https://brandur.org/postgres-queues" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Pessimistic**: lock trước khi sửa, người khác phải chờ. `SELECT ... FOR UPDATE` (SQL Server: `WITH (UPDLOCK, ROWLOCK)`), JPA `@Lock(LockModeType.PESSIMISTIC_WRITE)`.",
+            "- **Optimistic**: không lock lúc đọc; khi ghi kiểm tra không ai sửa trong lúc đó bằng **version column**: `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`; 0 row bị ảnh hưởng nghĩa là xung đột → báo người dùng hoặc retry. JPA `@Version` ném `OptimisticLockException`.",
+            "- Optimistic hợp với **offline lock**: người dùng mở form sửa shipment 10 phút; không thể giữ DB lock suốt thời gian đó.",
+            "- `FOR UPDATE SKIP LOCKED`: bỏ qua row đang bị lock thay vì chờ → nhiều worker lấy job từ cùng một table mà không tranh nhau. `NOWAIT`: báo lỗi ngay thay vì chờ. SQL Server tương đương: `WITH (UPDLOCK, READPAST, ROWLOCK)`."
+          ],
+          "en": [
+            "- **Pessimistic**: lock before changing; others wait. `SELECT ... FOR UPDATE` (SQL Server: `WITH (UPDLOCK, ROWLOCK)`), JPA `@Lock(LockModeType.PESSIMISTIC_WRITE)`.",
+            "- **Optimistic**: no lock when reading; on write, check nobody changed the row using a **version column**: `UPDATE ... SET version = version + 1 WHERE id = ? AND version = ?`; 0 rows affected means a conflict → tell the user or retry. JPA `@Version` throws `OptimisticLockException`.",
+            "- Optimistic locking fits **offline locks**: a user keeps a shipment edit form open for 10 minutes; no database lock can be held that long.",
+            "- `FOR UPDATE SKIP LOCKED` skips locked rows instead of waiting → many workers take jobs from one table without contention. `NOWAIT` errors at once instead of waiting. SQL Server equivalent: `WITH (UPDLOCK, READPAST, ROWLOCK)`."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- optimistic: the version travels with the edit form",
+            "UPDATE shipment",
+            "SET status = :status, version = version + 1",
+            "WHERE id = :id AND version = :version;     -- 0 rows: someone else saved first",
+            "",
+            "-- pessimistic: lock the row for the rest of this short transaction",
+            "BEGIN;",
+            "SELECT credit_used FROM customer WHERE id = :c FOR UPDATE;",
+            "-- check the limit, insert the booking, update credit_used",
+            "COMMIT;",
+            "",
+            "-- job queue: each worker claims a different batch",
+            "UPDATE job SET status = 'RUNNING', worker = :w, started_at = now()",
+            "WHERE id IN (",
+            "  SELECT id FROM job WHERE status = 'PENDING'",
+            "  ORDER BY id LIMIT 10",
+            "  FOR UPDATE SKIP LOCKED)",
+            "RETURNING id;",
+            "```",
+            "- MyBatis không tự làm optimistic lock: tự thêm `version` vào `WHERE` và kiểm tra số row update trả về.",
+            "- SQL Server: column `rowversion` cho optimistic lock."
+          ],
+          "en": [
+            "```sql",
+            "-- optimistic: the version travels with the edit form",
+            "UPDATE shipment",
+            "SET status = :status, version = version + 1",
+            "WHERE id = :id AND version = :version;     -- 0 rows: someone else saved first",
+            "",
+            "-- pessimistic: lock the row for the rest of this short transaction",
+            "BEGIN;",
+            "SELECT credit_used FROM customer WHERE id = :c FOR UPDATE;",
+            "-- check the limit, insert the booking, update credit_used",
+            "COMMIT;",
+            "",
+            "-- job queue: each worker claims a different batch",
+            "UPDATE job SET status = 'RUNNING', worker = :w, started_at = now()",
+            "WHERE id IN (",
+            "  SELECT id FROM job WHERE status = 'PENDING'",
+            "  ORDER BY id LIMIT 10",
+            "  FOR UPDATE SKIP LOCKED)",
+            "RETURNING id;",
+            "```",
+            "- MyBatis has no built-in optimistic locking: add `version` to the `WHERE` yourself and check the returned update count.",
+            "- SQL Server: a `rowversion` column for optimistic locking."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Optimistic: xung đột hiếm, sửa qua UI lâu, không muốn chặn người đọc (form sửa shipment/invoice nhiều người cùng mở).",
+            "- Pessimistic: xung đột thường xuyên trên một row nóng (tồn kho, số dư, số thứ tự nghiệp vụ như số invoice) và retry tốn kém.",
+            "- `SKIP LOCKED`: queue hoặc outbox ngay trong DB khi chưa cần message broker, khối lượng vừa phải.",
+            "- Hoặc tránh cả hai: update atomic (`SET stock = stock - 1 WHERE stock > 0`) khi luật đơn giản."
+          ],
+          "en": [
+            "- Optimistic: rare conflicts, long UI edits, readers must not be blocked (shipment/invoice forms opened by several users).",
+            "- Pessimistic: frequent conflicts on a hot row (stock, balances, business sequences such as invoice numbers) where retries are expensive.",
+            "- `SKIP LOCKED`: a queue or outbox inside the database before a message broker is needed, at moderate volume.",
+            "- Or avoid both: an atomic update (`SET stock = stock - 1 WHERE stock > 0`) when the rule is simple."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Optimistic lock nhưng version không đi theo request (load lại entity mới nhất trước khi save) → không bao giờ phát hiện xung đột.",
+            "- `FOR UPDATE` trên query không có index → lock nhiều row; hoặc giữ lock trong khi gọi API bên ngoài.",
+            "- Tự động retry optimistic cho thao tác của người dùng: ghi đè ý định của người kia; nên báo xung đột cho người dùng.",
+            "- Queue bằng `SKIP LOCKED`: không xử lý job kẹt ở `RUNNING` khi worker chết (cần timeout/heartbeat); table job update liên tục → bloat, cần autovacuum mạnh.",
+            "- JPA bulk update bằng JPQL (`UPDATE ... SET`) không tự tăng `@Version`."
+          ],
+          "en": [
+            "- Optimistic locking where the version does not travel with the request (the latest entity is reloaded before saving) → conflicts are never detected.",
+            "- `FOR UPDATE` on an unindexed query → many rows locked; or locks held while calling an external API.",
+            "- Auto-retrying optimistic failures for user edits: overwrites the other user's intent; report the conflict instead.",
+            "- `SKIP LOCKED` queues: jobs stuck in `RUNNING` after a worker dies need a timeout/heartbeat; a constantly updated job table bloats and needs aggressive autovacuum.",
+            "- JPA bulk updates in JPQL (`UPDATE ... SET`) do not increment `@Version`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-vacuum-bloat",
+      "title": { "vi": "VACUUM, autovacuum và bloat (PostgreSQL)", "en": "VACUUM, autovacuum and bloat (PostgreSQL)" },
+      "priority": "important",
+      "requires": ["database-mvcc"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Routine vacuuming", "url": "https://www.postgresql.org/docs/current/routine-vacuuming.html" },
+        { "type": "docs", "title": "PostgreSQL · Automatic vacuuming settings", "url": "https://www.postgresql.org/docs/current/runtime-config-autovacuum.html" },
+        { "type": "docs", "title": "PostgreSQL · pgstattuple", "url": "https://www.postgresql.org/docs/current/pgstattuple.html" },
+        { "type": "article", "title": "PostgreSQL wiki · Show database bloat", "url": "https://wiki.postgresql.org/wiki/Show_database_bloat" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Vì MVCC, `UPDATE`/`DELETE` để lại **dead tuple**. **VACUUM** đánh dấu chỗ của dead tuple là dùng lại được (free space map), cập nhật **visibility map** (cần cho Index Only Scan) và **freeze** các transaction id cũ.",
+            "- VACUUM thường không trả dung lượng về OS (trừ các page trống ở cuối table); `VACUUM FULL` viết lại cả table và giữ lock `ACCESS EXCLUSIVE`.",
+            "- **Bloat**: table/index lớn hơn nhiều so với dữ liệu còn sống → scan chậm, cache kém.",
+            "- **Transaction ID wraparound**: XID là 32 bit; row chưa được freeze trước khi tuổi XID tới khoảng 2 tỷ thì DB buộc ngừng nhận ghi để bảo vệ dữ liệu. Autovacuum chạy 'anti-wraparound' bắt buộc để tránh điều đó.",
+            "- **Autovacuum** chạy khi số dead tuple vượt `autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor × số row` (mặc định 50 + 20%) và tự `ANALYZE`."
+          ],
+          "en": [
+            "- Under MVCC, `UPDATE`/`DELETE` leave **dead tuples**. **VACUUM** marks their space reusable (free space map), updates the **visibility map** (needed for Index Only Scans) and **freezes** old transaction ids.",
+            "- VACUUM usually returns no space to the OS (except empty pages at the end of the table); `VACUUM FULL` rewrites the table under an `ACCESS EXCLUSIVE` lock.",
+            "- **Bloat**: a table/index much larger than its live data → slower scans, worse caching.",
+            "- **Transaction ID wraparound**: XIDs are 32-bit; if rows are not frozen before XID age nears about 2 billion, the database stops accepting writes to protect data. Autovacuum runs mandatory 'anti-wraparound' vacuums to prevent it.",
+            "- **Autovacuum** runs when dead tuples exceed `autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor × rows` (50 + 20% by default), and also runs `ANALYZE`."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "SELECT relname, n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze",
+            "FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;",
+            "",
+            "-- big, hot table: vacuum after 1% changes instead of 20%",
+            "ALTER TABLE shipment_event SET (autovacuum_vacuum_scale_factor = 0.01,",
+            "                                autovacuum_analyze_scale_factor = 0.02);",
+            "```",
+            "- Tìm thứ giữ snapshot cũ: `pg_stat_activity` (`backend_xmin`, `xact_start`, state `idle in transaction`), `pg_replication_slots`, `pg_prepared_xacts`.",
+            "- Table partition theo thời gian: `DROP`/`DETACH` partition cũ thay vì `DELETE` hàng loạt → không tạo dead tuple.",
+            "- Giảm bloat do update: `fillfactor` dưới 100 để có chỗ cho HOT update (không phải cập nhật index khi các column được index không đổi).",
+            "- Thu hồi bloat không lock lâu: `pg_repack` (extension ngoài), `REINDEX CONCURRENTLY` cho index."
+          ],
+          "en": [
+            "```sql",
+            "SELECT relname, n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze",
+            "FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;",
+            "",
+            "-- big, hot table: vacuum after 1% changes instead of 20%",
+            "ALTER TABLE shipment_event SET (autovacuum_vacuum_scale_factor = 0.01,",
+            "                                autovacuum_analyze_scale_factor = 0.02);",
+            "```",
+            "- Find what pins old snapshots: `pg_stat_activity` (`backend_xmin`, `xact_start`, state `idle in transaction`), `pg_replication_slots`, `pg_prepared_xacts`.",
+            "- Time-partitioned tables: `DROP`/`DETACH` old partitions instead of mass `DELETE`s → no dead tuples.",
+            "- Less update bloat: a `fillfactor` below 100 leaves room for HOT updates (no index changes when indexed columns are unchanged).",
+            "- Reclaiming bloat without long locks: `pg_repack` (an external extension), `REINDEX CONCURRENTLY` for indexes."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Table update/delete nhiều (status job, tracking, outbox): chỉnh autovacuum theo từng table, theo dõi `n_dead_tup`.",
+            "- Sau bulk delete/update lớn: chạy `VACUUM (ANALYZE)` thủ công.",
+            "- Phỏng vấn: giải thích chuỗi transaction dài → VACUUM không dọn được → bloat → query chậm hoặc đầy disk, và nguy cơ wraparound."
+          ],
+          "en": [
+            "- Tables with heavy updates/deletes (job status, tracking, outbox): tune autovacuum per table and watch `n_dead_tup`.",
+            "- After a large bulk delete/update: run `VACUUM (ANALYZE)` by hand.",
+            "- Interviews: explain the chain long transaction → VACUUM cannot clean → bloat → slow queries or a full disk, plus the wraparound risk."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tắt autovacuum vì 'tốn I/O': bloat, statistics cũ, và cuối cùng là wraparound.",
+            "- Session `idle in transaction` hoặc replication slot bị bỏ quên giữ `xmin`: không VACUUM nào dọn được.",
+            "- Chạy `VACUUM FULL` trên production giờ cao điểm: table bị lock hoàn toàn.",
+            "- Xóa dữ liệu cũ bằng `DELETE` hàng triệu row mỗi ngày thay vì partition: VACUUM chạy không kịp."
+          ],
+          "en": [
+            "- Disabling autovacuum because 'it costs I/O': bloat, stale statistics and eventually wraparound.",
+            "- An `idle in transaction` session or a forgotten replication slot pins `xmin`: no VACUUM can clean up.",
+            "- `VACUUM FULL` on production at peak time: the table is fully locked.",
+            "- Purging old data with daily multi-million-row `DELETE`s instead of partitions: VACUUM cannot keep up."
+          ]
+        }
+      }
+    }
+  ]
+}

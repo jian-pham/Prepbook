@@ -1,0 +1,494 @@
+{
+  "id": "spring-messaging-jobs",
+  "name": { "vi": "Giai đoạn 7 · Kafka, scheduling và async", "en": "Phase 7 · Kafka, scheduling and async" },
+  "items": [
+    {
+      "id": "spring-kafka-consumers",
+      "title": { "vi": "Spring for Apache Kafka: producer, consumer group và offset", "en": "Spring for Apache Kafka: producers, consumer groups and offsets" },
+      "priority": "must",
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "@KafkaListener Annotation", "url": "https://docs.spring.io/spring-kafka/reference/kafka/receiving-messages/listener-annotation.html" },
+        { "type": "docs", "title": "Message Listener Containers", "url": "https://docs.spring.io/spring-kafka/reference/kafka/receiving-messages/message-listener-container.html" },
+        { "type": "docs", "title": "Apache Kafka Support (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/messaging/kafka.html" },
+        { "type": "docs", "title": "Apache Kafka Documentation", "url": "https://kafka.apache.org/documentation/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Topic chia thành partition; thứ tự chỉ được đảm bảo **trong một partition**; record cùng key luôn vào cùng partition (theo hash của key).",
+            "- Consumer group: mỗi partition được giao cho đúng một consumer trong group, nên số consumer làm việc tối đa bằng số partition. Thêm hoặc bớt consumer → rebalance (giao lại partition).",
+            "- Offset là vị trí đã xử lý tới trong partition, được commit vào topic `__consumer_offsets`. Commit sau khi xử lý → at-least-once (có thể xử lý lặp); commit trước khi xử lý → at-most-once (có thể mất).",
+            "- Spring Kafka: `KafkaTemplate` để gửi; `@KafkaListener` chạy trong `ConcurrentMessageListenerContainer` (`concurrency` = số consumer thread, mỗi thread một `KafkaConsumer`). Container tự poll, gọi listener và commit offset theo `AckMode` (mặc định `BATCH`: commit sau khi xử lý xong các record của một lần poll)."
+          ],
+          "en": [
+            "- A topic is split into partitions; ordering is guaranteed **within one partition** only; records with the same key always land in the same partition (by key hash).",
+            "- Consumer groups: each partition is assigned to exactly one consumer in the group, so at most as many consumers do work as there are partitions. Consumers joining or leaving → a rebalance (partitions reassigned).",
+            "- The offset is how far a partition has been processed, committed to the `__consumer_offsets` topic. Commit after processing → at-least-once (possible duplicates); commit before → at-most-once (possible loss).",
+            "- Spring Kafka: `KafkaTemplate` sends; `@KafkaListener` runs inside a `ConcurrentMessageListenerContainer` (`concurrency` = consumer threads, one `KafkaConsumer` each). The container polls, invokes the listener and commits offsets per `AckMode` (default `BATCH`: commit once the records of one poll are processed)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@KafkaListener(topics = \"orders\", groupId = \"billing\", concurrency = \"3\")",
+            "public void on(ConsumerRecord<String, OrderPlaced> rec) {",
+            "    if (inbox.alreadyProcessed(rec.value().eventId())) return;    // idempotent consumer",
+            "    billing.createInvoice(rec.value());",
+            "}",
+            "```",
+            "- Producer an toàn: `acks=all`, `enable.idempotence=true` (mặc định từ Kafka 3.0), key = id của aggregate (orderId) để giữ thứ tự theo từng đơn. `send()` là async: kiểm tra kết quả trên `CompletableFuture` trả về.",
+            "- Idempotent consumer: vì là at-least-once, một message có thể tới hai lần (rebalance, retry, producer gửi lại). Lưu `eventId` đã xử lý (bảng inbox có unique constraint) trong **cùng transaction** với thay đổi nghiệp vụ.",
+            "- `max.poll.interval.ms` (mặc định 5 phút): xử lý một lần poll lâu hơn mức này → consumer bị coi là chết, rebalance, các record đó được consumer khác xử lý lại. Giảm `max.poll.records` hoặc xử lý nhanh hơn."
+          ],
+          "en": [
+            "```java",
+            "@KafkaListener(topics = \"orders\", groupId = \"billing\", concurrency = \"3\")",
+            "public void on(ConsumerRecord<String, OrderPlaced> rec) {",
+            "    if (inbox.alreadyProcessed(rec.value().eventId())) return;    // idempotent consumer",
+            "    billing.createInvoice(rec.value());",
+            "}",
+            "```",
+            "- A safe producer: `acks=all`, `enable.idempotence=true` (the default since Kafka 3.0), key = the aggregate id (orderId) to keep per-order ordering. `send()` is async: check the result on the returned `CompletableFuture`.",
+            "- Idempotent consumers: at-least-once means a message can arrive twice (rebalance, retry, producer resend). Store processed `eventId`s (an inbox table with a unique constraint) in the **same transaction** as the business change.",
+            "- `max.poll.interval.ms` (default 5 minutes): if processing one poll takes longer, the consumer is considered dead, the group rebalances and another consumer reprocesses those records. Lower `max.poll.records` or process faster."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Giao tiếp bất đồng bộ giữa service (event-driven), hấp thụ tải đột biến, nhiều consumer độc lập cùng đọc một luồng event, replay lại lịch sử.",
+            "- Không hợp khi cần câu trả lời đồng bộ ngay, hoặc hàng đợi tác vụ cần độ ưu tiên hay delay riêng cho từng message.",
+            "- Phỏng vấn: đảm bảo thứ tự, scale consumer, at-least-once vs exactly-once, xử lý message trùng, rebalance."
+          ],
+          "en": [
+            "- Asynchronous communication between services (event-driven), absorbing traffic spikes, many independent consumers of one event stream, replaying history.",
+            "- A poor fit when an immediate synchronous answer is needed, or for task queues needing per-message priority or delay.",
+            "- Interview: ordering guarantees, scaling consumers, at-least-once vs exactly-once, handling duplicates, rebalances."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `concurrency` lớn hơn số partition → thread thừa ngồi không.",
+            "- Đẩy record sang thread pool riêng trong listener rồi để container commit offset → mất message khi app chết, mất thứ tự.",
+            "- Key `null` hoặc ngẫu nhiên → event của cùng một đơn rơi vào nhiều partition, xử lý sai thứ tự.",
+            "- Xử lý chậm vượt `max.poll.interval.ms` → rebalance liên tục, xử lý lặp lại.",
+            "- Consumer không idempotent → gửi email hay trừ tiền hai lần khi message lặp.",
+            "- Tăng số partition của topic đang chạy → key được map sang partition khác, mất thứ tự trong lúc chuyển."
+          ],
+          "en": [
+            "- `concurrency` above the partition count → idle threads.",
+            "- Handing records to your own thread pool inside the listener while the container commits offsets → lost messages when the app dies, lost ordering.",
+            "- `null` or random keys → events of one order spread over partitions and get processed out of order.",
+            "- Processing slower than `max.poll.interval.ms` → endless rebalances and reprocessing.",
+            "- Non-idempotent consumers → e-mails sent or money charged twice on redelivery.",
+            "- Adding partitions to a live topic → keys map to different partitions and ordering breaks during the switch."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-kafka-error-handling",
+      "title": { "vi": "Kafka: retry, DLT và poison pill", "en": "Kafka error handling: retries, DLT and poison pills" },
+      "priority": "must",
+      "requires": ["spring-kafka-consumers"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Handling Exceptions (Spring Kafka)", "url": "https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html" },
+        { "type": "docs", "title": "Non-Blocking Retries", "url": "https://docs.spring.io/spring-kafka/reference/retrytopic.html" },
+        { "type": "docs", "title": "How the Non-Blocking Retry Pattern Works", "url": "https://docs.spring.io/spring-kafka/reference/retrytopic/how-the-pattern-works.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Listener ném exception → `DefaultErrorHandler` của container seek lại về record lỗi và thử lại theo `BackOff` (mặc định `FixedBackOff(0, 9)`: tổng 10 lần, không chờ), hết lượt thì gọi recoverer (mặc định chỉ log), rồi commit và đi tiếp.",
+            "- **Blocking retry** (trong `DefaultErrorHandler`): giữ thứ tự, nhưng chặn cả partition trong lúc chờ. **Non-blocking retry** (`@RetryableTopic`): chuyển record sang các topic `-retry-N` có delay, partition chính đi tiếp; đổi lại mất thứ tự so với các record sau.",
+            "- **DLT** (dead letter topic): nơi chứa record đã hết lượt thử (`DeadLetterPublishingRecoverer`, mặc định cùng partition), kèm header về exception và offset gốc để điều tra và replay. Tên mặc định đổi giữa các bản (`<topic>.DLT` ở 3.x, `<topic>-dlt` ở 4.x): nên đặt tên tường minh.",
+            "- **Poison pill**: record không deserialize được → lỗi xảy ra trước khi tới listener và lặp vô hạn. `ErrorHandlingDeserializer` bọc deserializer thật, biến lỗi thành exception để error handler đưa record vào DLT."
+          ],
+          "en": [
+            "- When a listener throws, the container's `DefaultErrorHandler` seeks back to the failed record and retries it per its `BackOff` (default `FixedBackOff(0, 9)`: 10 attempts in total, no delay), then calls the recoverer (logging only by default), commits and moves on.",
+            "- **Blocking retries** (inside `DefaultErrorHandler`) keep ordering but stall the whole partition while waiting. **Non-blocking retries** (`@RetryableTopic`) forward the record to delayed `-retry-N` topics so the main partition keeps flowing, at the cost of ordering relative to later records.",
+            "- **DLT** (dead letter topic): where exhausted records go (`DeadLetterPublishingRecoverer`, same partition by default), with headers holding the exception and original offset for investigation and replay. The default name changed between versions (`<topic>.DLT` in 3.x, `<topic>-dlt` in 4.x): name it explicitly.",
+            "- **Poison pill**: a record that cannot be deserialized fails before the listener and loops forever. `ErrorHandlingDeserializer` wraps the real deserializer and turns the failure into an exception the error handler can send to the DLT."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Bean",
+            "DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> template) {",
+            "    var recoverer = new DeadLetterPublishingRecoverer(template,",
+            "            (rec, ex) -> new TopicPartition(rec.topic() + \".dead\", rec.partition()));",
+            "    var backOff = new ExponentialBackOffWithMaxRetries(4);",
+            "    backOff.setInitialInterval(500);",
+            "    backOff.setMultiplier(2.0);",
+            "    var handler = new DefaultErrorHandler(recoverer, backOff);",
+            "    handler.addNotRetryableExceptions(ValidationException.class, DeserializationException.class);",
+            "    return handler;                                 // Boot wires a CommonErrorHandler bean into the listener factory",
+            "}",
+            "```",
+            "- Phân loại lỗi: tạm thời (DB timeout, downstream 503) → retry có backoff; vĩnh viễn (validation, dữ liệu sai, không deserialize được) → không retry, vào DLT ngay.",
+            "- Handler mặc định ngủ ngay trên consumer thread trong lúc backoff: tổng thời gian retry vượt `max.poll.interval.ms` → rebalance giữa chừng. Backoff dài thì dùng `ContainerPausingBackOffHandler` hoặc non-blocking retry.",
+            "- DLT cần quy trình: alert khi có record mới, dashboard, công cụ replay sau khi sửa lỗi (consumer phải idempotent để replay an toàn)."
+          ],
+          "en": [
+            "```java",
+            "@Bean",
+            "DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> template) {",
+            "    var recoverer = new DeadLetterPublishingRecoverer(template,",
+            "            (rec, ex) -> new TopicPartition(rec.topic() + \".dead\", rec.partition()));",
+            "    var backOff = new ExponentialBackOffWithMaxRetries(4);",
+            "    backOff.setInitialInterval(500);",
+            "    backOff.setMultiplier(2.0);",
+            "    var handler = new DefaultErrorHandler(recoverer, backOff);",
+            "    handler.addNotRetryableExceptions(ValidationException.class, DeserializationException.class);",
+            "    return handler;                                 // Boot wires a CommonErrorHandler bean into the listener factory",
+            "}",
+            "```",
+            "- Classify failures: transient (database timeout, downstream 503) → retry with backoff; permanent (validation, bad data, undeserializable) → no retry, straight to the DLT.",
+            "- The default handler sleeps on the consumer thread during backoff: a total retry time above `max.poll.interval.ms` → a rebalance mid-retry. For long backoffs use `ContainerPausingBackOffHandler` or non-blocking retries.",
+            "- A DLT needs a process: alerts on new records, a dashboard, a replay tool once the bug is fixed (consumers must be idempotent for safe replay)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Blocking retry khi thứ tự theo key là bắt buộc (trạng thái đơn hàng, sự kiện tài khoản); non-blocking khi throughput quan trọng hơn thứ tự và lỗi thường kéo dài.",
+            "- Phỏng vấn: poison pill là gì, retry có làm mất thứ tự không, DLT xử lý tiếp thế nào, khác nhau giữa lỗi tạm thời và vĩnh viễn."
+          ],
+          "en": [
+            "- Blocking retries when per-key ordering is mandatory (order status, account events); non-blocking when throughput matters more than ordering and failures tend to last.",
+            "- Interview: what a poison pill is, whether retries break ordering, what happens to the DLT afterwards, transient vs permanent failures."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Không cấu hình gì: lỗi vĩnh viễn được thử 10 lần rồi chỉ log, record coi như mất.",
+            "- Retry vô hạn (`FixedBackOff.UNLIMITED_ATTEMPTS`) với lỗi vĩnh viễn → partition kẹt mãi, lag tăng.",
+            "- Không dùng `ErrorHandlingDeserializer` → một record hỏng chặn cả partition.",
+            "- DLT không ai theo dõi → dữ liệu mất mà không ai biết.",
+            "- Non-blocking retry cho event cần thứ tự → event cũ được xử lý sau event mới (vd. `CANCELLED` trước `CREATED`).",
+            "- Retry thao tác có side effect không idempotent (gọi payment) → trừ tiền nhiều lần."
+          ],
+          "en": [
+            "- No configuration at all: a permanent failure is tried 10 times, then only logged, and the record is effectively lost.",
+            "- Infinite retries (`FixedBackOff.UNLIMITED_ATTEMPTS`) on permanent failures → a stuck partition and growing lag.",
+            "- No `ErrorHandlingDeserializer` → one corrupt record blocks the partition.",
+            "- A DLT nobody watches → silent data loss.",
+            "- Non-blocking retries for events that need ordering → an old event processed after a newer one (say `CANCELLED` before `CREATED`).",
+            "- Retrying non-idempotent side effects (payment calls) → charging several times."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-kafka-outbox",
+      "title": { "vi": "Kafka transaction, Outbox, Inbox và Saga", "en": "Kafka transactions, Outbox, Inbox and Saga" },
+      "priority": "must",
+      "requires": ["spring-kafka-error-handling", "spring-transaction-events"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "Transactions (Spring Kafka)", "url": "https://docs.spring.io/spring-kafka/reference/kafka/transactions.html" },
+        { "type": "docs", "title": "Exactly Once Semantics (Spring Kafka)", "url": "https://docs.spring.io/spring-kafka/reference/kafka/exactly-once.html" },
+        { "type": "article", "title": "Pattern: Transactional outbox", "url": "https://microservices.io/patterns/data/transactional-outbox.html" },
+        { "type": "article", "title": "Pattern: Saga", "url": "https://microservices.io/patterns/data/saga.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Kafka transaction (producer có `transactional.id`): gửi nhiều record và commit offset của consumer một cách **nguyên tử**; consumer đặt `isolation.level=read_committed` không thấy record của transaction bị abort. Exactly-once chỉ đúng cho chu trình **đọc Kafka → xử lý → ghi Kafka**.",
+            "- DB và Kafka không chung transaction (không có XA trong thực tế). Spring đồng bộ hai transaction manager (commit DB rồi commit Kafka, hoặc ngược lại) chỉ là best effort: app chết giữa hai lần commit thì hai bên vẫn lệch.",
+            "- **Transactional outbox**: ghi thay đổi nghiệp vụ và một dòng event vào bảng `outbox` trong **cùng một transaction DB**; một relay đọc outbox, publish lên Kafka rồi đánh dấu đã gửi. Kết quả: at-least-once giữa DB và Kafka.",
+            "- **Inbox** (idempotent consumer): consumer lưu `eventId` đã xử lý trong cùng transaction với thay đổi của nó; message lặp bị bỏ qua.",
+            "- **Saga**: chuỗi transaction cục bộ trên nhiều service, bước nào thất bại thì chạy **compensating action** cho các bước đã xong. Choreography (service phản ứng với event của nhau) vs orchestration (một orchestrator gửi command và giữ state machine)."
+          ],
+          "en": [
+            "- Kafka transactions (a producer with a `transactional.id`) send several records and commit consumer offsets **atomically**; consumers with `isolation.level=read_committed` never see records of aborted transactions. Exactly-once only holds for the **consume from Kafka → process → produce to Kafka** loop.",
+            "- A database and Kafka share no transaction (no XA in practice). Spring synchronizing two transaction managers (database commit then Kafka commit, or the reverse) is best effort: a crash between the two commits still leaves them inconsistent.",
+            "- **Transactional outbox**: write the business change and an event row into an `outbox` table in **one database transaction**; a relay reads the outbox, publishes to Kafka and marks rows as sent. Result: at-least-once between the database and Kafka.",
+            "- **Inbox** (idempotent consumer): the consumer stores processed `eventId`s in the same transaction as its own changes; duplicates are skipped.",
+            "- **Saga**: a sequence of local transactions across services; when a step fails, **compensating actions** undo the completed ones. Choreography (services react to each other's events) vs orchestration (an orchestrator sends commands and owns the state machine)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- **Polling publisher**: job đọc `SELECT ... WHERE sent_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, gửi, chờ ack rồi cập nhật `sent_at`. Đơn giản; đổi lại có độ trễ và tải query lên DB.",
+            "- **CDC** (Debezium đọc binlog/WAL, Outbox Event Router): độ trễ thấp, không query bảng; đổi lại thêm một hệ thống phải vận hành.",
+            "```java",
+            "@Transactional",
+            "public void approve(long invoiceId) {",
+            "    Invoice invoice = invoices.findById(invoiceId).orElseThrow();",
+            "    invoice.approve();",
+            "    outbox.save(OutboxEvent.of(\"invoice\", invoice.getId(), \"InvoiceApproved\", toJson(invoice)));",
+            "}   // one database commit: both rows or neither",
+            "",
+            "@Scheduled(fixedDelay = 500)",
+            "@Transactional",
+            "public void relay() {",
+            "    for (OutboxEvent e : outbox.lockNextBatch(100)) {                       // FOR UPDATE SKIP LOCKED",
+            "        kafka.send(\"invoice-events\", e.aggregateId(), e.payload()).join();  // wait for the broker ack",
+            "        e.markSent();",
+            "    }",
+            "}",
+            "```",
+            "- Thứ tự: key Kafka = aggregate id, relay gửi theo thứ tự `id` của outbox; chạy nhiều relay song song thì chia việc theo aggregate để không đảo thứ tự.",
+            "- Saga: lưu trạng thái saga (bảng `saga_instance`), mọi bước và compensation phải idempotent, có timeout cho bước không phản hồi. Compensation là thao tác nghiệp vụ (hoàn tiền, huỷ giữ chỗ), không phải rollback DB.",
+            "- Dọn bảng outbox/inbox định kỳ (xoá theo tuổi hoặc partition theo ngày) để bảng không phình."
+          ],
+          "en": [
+            "- **Polling publisher**: a job runs `SELECT ... WHERE sent_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`, sends, waits for the ack, then sets `sent_at`. Simple; costs latency and query load on the database.",
+            "- **CDC** (Debezium reading the binlog/WAL, the Outbox Event Router): low latency and no table polling; one more system to operate.",
+            "```java",
+            "@Transactional",
+            "public void approve(long invoiceId) {",
+            "    Invoice invoice = invoices.findById(invoiceId).orElseThrow();",
+            "    invoice.approve();",
+            "    outbox.save(OutboxEvent.of(\"invoice\", invoice.getId(), \"InvoiceApproved\", toJson(invoice)));",
+            "}   // one database commit: both rows or neither",
+            "",
+            "@Scheduled(fixedDelay = 500)",
+            "@Transactional",
+            "public void relay() {",
+            "    for (OutboxEvent e : outbox.lockNextBatch(100)) {                       // FOR UPDATE SKIP LOCKED",
+            "        kafka.send(\"invoice-events\", e.aggregateId(), e.payload()).join();  // wait for the broker ack",
+            "        e.markSent();",
+            "    }",
+            "}",
+            "```",
+            "- Ordering: Kafka key = aggregate id, and the relay sends in outbox `id` order; with several relays in parallel, partition the work by aggregate so ordering holds.",
+            "- Saga: persist saga state (a `saga_instance` table), make every step and compensation idempotent, add timeouts for steps that never answer. A compensation is a business action (refund, release a reservation), not a database rollback.",
+            "- Clean the outbox/inbox tables regularly (delete by age or partition by day) so they do not grow forever."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi chỗ \"ghi DB rồi publish event\" mà mất event là sai nghiệp vụ: đơn hàng, thanh toán, trạng thái vận đơn, hoá đơn.",
+            "- Saga khi một nghiệp vụ đi qua nhiều service, mỗi service sở hữu DB riêng; nếu dữ liệu vẫn đan chéo chặt, cân nhắc gộp service thay vì dựng saga.",
+            "- Kafka transaction khi pipeline thuần Kafka (stream processing) cần exactly-once.",
+            "- Phỏng vấn senior: vẽ outbox, polling vs CDC, vì sao không dùng 2PC, choreography vs orchestration, xử lý message trùng và sai thứ tự."
+          ],
+          "en": [
+            "- Every \"write to the database, then publish an event\" where losing the event is a business error: orders, payments, shipment status, invoices.",
+            "- A saga when one business process spans services that own separate databases; if the data is still tightly entangled, consider merging services instead of building a saga.",
+            "- Kafka transactions for pure Kafka pipelines (stream processing) that need exactly-once.",
+            "- Senior interview: draw the outbox, polling vs CDC, why not 2PC, choreography vs orchestration, handling duplicates and out-of-order messages."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Nghĩ rằng exactly-once của Kafka bao cả DB hay lời gọi HTTP trong listener.",
+            "- Relay đánh dấu đã gửi trước khi broker ack → mất event. Gửi rồi chết trước khi đánh dấu → gửi lặp; điều này bình thường, consumer phải idempotent.",
+            "- Nhiều instance cùng chạy relay mà không có `SKIP LOCKED` hay lock → gửi trùng hàng loạt hoặc đảo thứ tự.",
+            "- Payload trong outbox là entity serialize trực tiếp → schema event đổi theo entity; định nghĩa schema event riêng, có version.",
+            "- Saga thiếu compensation cho một bước, hoặc compensation không idempotent → dữ liệu kẹt nửa chừng.",
+            "- Choreography qua quá nhiều service → không ai nhìn thấy toàn bộ luồng; cần tracing và trạng thái tập trung.",
+            "- Producer-only transaction mà nhiều instance dùng chung `transaction-id-prefix` → producer chặn (fence) lẫn nhau, lỗi `ProducerFencedException`."
+          ],
+          "en": [
+            "- Believing Kafka's exactly-once covers the database or HTTP calls made inside the listener.",
+            "- The relay marks a row as sent before the broker ack → a lost event. Sending and crashing before marking → a duplicate send; that is normal and consumers must be idempotent.",
+            "- Several relay instances without `SKIP LOCKED` or a lock → mass duplicates or reordering.",
+            "- An entity serialized straight into the outbox payload → the event schema changes with the entity; define a separate, versioned event schema.",
+            "- A saga step without a compensation, or a non-idempotent compensation → data stuck halfway.",
+            "- Choreography across too many services → nobody can see the whole flow; add tracing and central state.",
+            "- Producer-only transactions with the same `transaction-id-prefix` on every instance → producers fence each other (`ProducerFencedException`)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-scheduling-quartz",
+      "title": { "vi": "@Scheduled, Quartz cluster và ShedLock", "en": "@Scheduled, Quartz clustering and ShedLock" },
+      "priority": "important",
+      "requires": ["spring-data-locking"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Task Execution and Scheduling (Spring Framework)", "url": "https://docs.spring.io/spring-framework/reference/integration/scheduling.html" },
+        { "type": "docs", "title": "Quartz Scheduler (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/io/quartz.html" },
+        { "type": "docs", "title": "Configure Clustering with JDBC-JobStore (Quartz)", "url": "https://www.quartz-scheduler.org/documentation/quartz-2.3.0/configuration/ConfigJDBCJobStoreClustering.html" },
+        { "type": "docs", "title": "ShedLock", "url": "https://github.com/lukas-krecan/ShedLock" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@Scheduled` (cần `@EnableScheduling`): `fixedRate` (tính từ lúc lần trước **bắt đầu**), `fixedDelay` (tính từ lúc lần trước **kết thúc**), `cron` (6 trường, có giây; nên khai báo `zone`). Chạy trên `ThreadPoolTaskScheduler` của Boot, mặc định **1 thread**: một job chậm làm mọi job khác trễ theo.",
+            "- `@Scheduled` không biết cluster: 3 pod → job chạy 3 lần.",
+            "- ShedLock: trước khi chạy, job lấy lock theo tên trong DB hoặc Redis (`lockAtMostFor` để tự nhả nếu pod chết, `lockAtLeastFor` để pod khác không chạy lại ngay khi đồng hồ lệch nhau). Nó chỉ chặn chạy trùng, không phải scheduler phân tán: không chạy bù, không chia tải.",
+            "- Quartz: scheduler đầy đủ với `Job`, `Trigger`, `JobStore`. JDBC JobStore + `org.quartz.jobStore.isClustered=true`: các node dùng chung bảng `QRTZ_*` và lock dòng trong `QRTZ_LOCKS` để mỗi lần kích hoạt chỉ một node chạy; job `requestsRecovery` của node chết được node khác nhận lại; có misfire instruction cho lần chạy bị lỡ."
+          ],
+          "en": [
+            "- `@Scheduled` (needs `@EnableScheduling`): `fixedRate` (measured from the previous **start**), `fixedDelay` (from the previous **end**), `cron` (6 fields, seconds included; set a `zone`). It runs on Boot's `ThreadPoolTaskScheduler`, **one thread** by default: one slow job delays every other job.",
+            "- `@Scheduled` knows nothing about clusters: 3 pods → the job runs 3 times.",
+            "- ShedLock: before running, the job takes a named lock in the database or Redis (`lockAtMostFor` releases it if the pod dies, `lockAtLeastFor` stops another pod rerunning it at once under clock skew). It only prevents overlapping runs; it is not a distributed scheduler: no catch-up runs, no load sharing.",
+            "- Quartz: a full scheduler with `Job`s, `Trigger`s and a `JobStore`. The JDBC JobStore with `org.quartz.jobStore.isClustered=true` makes nodes share the `QRTZ_*` tables and lock rows in `QRTZ_LOCKS` so each firing runs on one node; `requestsRecovery` jobs of a dead node are picked up by another; misfire instructions handle missed firings."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Scheduled(cron = \"0 0 2 * * *\", zone = \"Asia/Ho_Chi_Minh\")",
+            "@SchedulerLock(name = \"closeDailyInvoices\", lockAtMostFor = \"PT30M\", lockAtLeastFor = \"PT1M\")",
+            "public void closeDailyInvoices() {",
+            "    invoiceService.closeDay(LocalDate.now(clock).minusDays(1));",
+            "}",
+            "```",
+            "- Boot + Quartz: `spring.quartz.job-store-type=jdbc` (mặc định `memory`), `spring.quartz.properties.org.quartz.jobStore.isClustered=true`; job là bean Spring nên inject được service. `@DisallowConcurrentExecution` để một `JobDetail` không chạy chồng lên chính nó.",
+            "- Job xử lý dữ liệu lớn: chia batch nhỏ, mỗi batch một transaction, lưu checkpoint để chạy lại được (idempotent); không dùng một transaction cho cả triệu dòng.",
+            "- Quartz cluster yêu cầu đồng hồ các node được đồng bộ (NTP)."
+          ],
+          "en": [
+            "```java",
+            "@Scheduled(cron = \"0 0 2 * * *\", zone = \"Asia/Ho_Chi_Minh\")",
+            "@SchedulerLock(name = \"closeDailyInvoices\", lockAtMostFor = \"PT30M\", lockAtLeastFor = \"PT1M\")",
+            "public void closeDailyInvoices() {",
+            "    invoiceService.closeDay(LocalDate.now(clock).minusDays(1));",
+            "}",
+            "```",
+            "- Boot + Quartz: `spring.quartz.job-store-type=jdbc` (default `memory`), `spring.quartz.properties.org.quartz.jobStore.isClustered=true`; jobs are Spring beans and can inject services. `@DisallowConcurrentExecution` keeps one `JobDetail` from overlapping itself.",
+            "- Jobs over large data: small batches, one transaction per batch, a stored checkpoint so the job can rerun safely (idempotent); never one transaction for a million rows.",
+            "- A Quartz cluster requires synchronized clocks (NTP)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Job đơn giản, lặp đều: `@Scheduled` + ShedLock.",
+            "- Lịch động (người dùng tạo và sửa lịch, lưu trong DB), nhiều job, cần misfire handling, recovery khi node chết, lịch sử chạy: Quartz JDBC cluster.",
+            "- Trên Kubernetes, job định kỳ không cần context của app đang chạy có thể là một `CronJob` riêng.",
+            "- Phỏng vấn: chạy job trên nhiều instance thế nào, `fixedRate` vs `fixedDelay`, misfire, xử lý job chạy dở khi deploy."
+          ],
+          "en": [
+            "- Simple recurring jobs: `@Scheduled` + ShedLock.",
+            "- Dynamic schedules (users create and edit them, stored in the database), many jobs, misfire handling, recovery when a node dies, run history: a clustered Quartz JDBC store.",
+            "- On Kubernetes, a periodic job that does not need the running app's context can be a separate `CronJob`.",
+            "- Interview: running jobs on several instances, `fixedRate` vs `fixedDelay`, misfires, jobs interrupted by a deploy."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Quên scheduler mặc định chỉ có 1 thread; tăng `spring.task.scheduling.pool.size` hoặc dùng executor riêng.",
+            "- Exception trong `@Scheduled` chỉ được log, lần sau vẫn chạy; không có metrics và alert thì không ai biết job hỏng.",
+            "- `lockAtMostFor` ngắn hơn thời gian chạy thật → lock hết hạn, pod khác chạy chồng.",
+            "- Cron chạy theo timezone của container (thường UTC) thay vì giờ nghiệp vụ → lệch 7 tiếng.",
+            "- Quartz `memory` job store trên nhiều pod → mỗi pod tự chạy riêng, mất lịch khi restart.",
+            "- Đồng hồ các node Quartz lệch nhau → job chạy sai lúc, recovery sai."
+          ],
+          "en": [
+            "- Forgetting the default scheduler has one thread; raise `spring.task.scheduling.pool.size` or use a dedicated executor.",
+            "- An exception in `@Scheduled` is only logged and the next run happens anyway; without metrics and alerts nobody knows the job is broken.",
+            "- `lockAtMostFor` shorter than the real run time → the lock expires and another pod runs concurrently.",
+            "- Cron evaluated in the container's timezone (often UTC) instead of business time → off by hours.",
+            "- Quartz's `memory` job store on several pods → each pod runs its own schedule and loses it on restart.",
+            "- Clock skew between Quartz nodes → jobs fire at the wrong time and recovery misbehaves."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-async-virtual-threads",
+      "title": { "vi": "@Async, executor và virtual threads", "en": "@Async, executors and virtual threads" },
+      "priority": "important",
+      "requires": ["spring-aop-proxies", "spring-hikaricp-pool"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Task Execution and Scheduling (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html" },
+        { "type": "docs", "title": "JEP 444: Virtual Threads", "url": "https://openjdk.org/jeps/444" },
+        { "type": "docs", "title": "JEP 491: Synchronize Virtual Threads without Pinning", "url": "https://openjdk.org/jeps/491" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@Async` (cần `@EnableAsync`) là AOP: proxy đẩy lời gọi sang một `Executor` và trả về ngay (`void` hoặc `CompletableFuture<T>`).",
+            "- Executor mặc định của Boot (`applicationTaskExecutor`): `ThreadPoolTaskExecutor` 8 core thread, queue **không giới hạn**, nên `max-size` không bao giờ được dùng và task dồn vô hạn trong bộ nhớ khi quá tải.",
+            "- Virtual threads (Java 21, `spring.threads.virtual.enabled=true`, Boot 3.2+): Tomcat, `@Async`, `@Scheduled`, Kafka listener... chạy trên virtual thread. Hợp với code blocking I/O; không làm việc CPU-bound nhanh hơn.",
+            "- Context không tự đi sang thread khác: transaction, `SecurityContext`, MDC (traceId), request scope đều gắn với thread gọi."
+          ],
+          "en": [
+            "- `@Async` (needs `@EnableAsync`) is AOP: the proxy hands the call to an `Executor` and returns immediately (`void` or `CompletableFuture<T>`).",
+            "- Boot's default executor (`applicationTaskExecutor`) is a `ThreadPoolTaskExecutor` with 8 core threads and an **unbounded** queue, so `max-size` is never used and tasks pile up in memory under overload.",
+            "- Virtual threads (Java 21, `spring.threads.virtual.enabled=true`, Boot 3.2+): Tomcat, `@Async`, `@Scheduled`, Kafka listeners and more run on virtual threads. Great for blocking I/O code; no faster for CPU-bound work.",
+            "- Context does not follow work to another thread: the transaction, `SecurityContext`, MDC (traceId) and request scope are all bound to the calling thread."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Bean",
+            "ThreadPoolTaskExecutor reportExecutor(TaskDecorator contextCopyingDecorator) {",
+            "    var executor = new ThreadPoolTaskExecutor();",
+            "    executor.setCorePoolSize(4);",
+            "    executor.setMaxPoolSize(8);",
+            "    executor.setQueueCapacity(200);                                   // bounded: back-pressure",
+            "    executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());",
+            "    executor.setTaskDecorator(contextCopyingDecorator);               // MDC and security context",
+            "    executor.setWaitForTasksToCompleteOnShutdown(true);",
+            "    executor.setAwaitTerminationSeconds(30);",
+            "    executor.setThreadNamePrefix(\"report-\");",
+            "    return executor;",
+            "}",
+            "",
+            "@Async(\"reportExecutor\")",
+            "public CompletableFuture<Report> build(long id) { /* ... */ }",
+            "```",
+            "- Exception: method trả `CompletableFuture` thì caller nhận lỗi qua future; method `void` thì lỗi chỉ tới `AsyncUncaughtExceptionHandler` (mặc định chỉ log), nên cần cấu hình.",
+            "- Truyền context bằng `TaskDecorator`; với Micrometer Context Propagation, `ContextPropagatingTaskDecorator` truyền được cả trace.",
+            "- Virtual threads: giới hạn concurrency bằng resource thật (connection pool, `Semaphore`, bulkhead), không bằng kích thước thread pool. Trên JDK 21, `synchronized` bao quanh blocking I/O gây **pinning** (virtual thread giữ luôn carrier thread); JDK 24 (JEP 491) đã sửa. Theo dõi bằng JFR event `jdk.VirtualThreadPinned`."
+          ],
+          "en": [
+            "```java",
+            "@Bean",
+            "ThreadPoolTaskExecutor reportExecutor(TaskDecorator contextCopyingDecorator) {",
+            "    var executor = new ThreadPoolTaskExecutor();",
+            "    executor.setCorePoolSize(4);",
+            "    executor.setMaxPoolSize(8);",
+            "    executor.setQueueCapacity(200);                                   // bounded: back-pressure",
+            "    executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());",
+            "    executor.setTaskDecorator(contextCopyingDecorator);               // MDC and security context",
+            "    executor.setWaitForTasksToCompleteOnShutdown(true);",
+            "    executor.setAwaitTerminationSeconds(30);",
+            "    executor.setThreadNamePrefix(\"report-\");",
+            "    return executor;",
+            "}",
+            "",
+            "@Async(\"reportExecutor\")",
+            "public CompletableFuture<Report> build(long id) { /* ... */ }",
+            "```",
+            "- Exceptions: a `CompletableFuture` method reports failures through the future; a `void` method only reaches the `AsyncUncaughtExceptionHandler` (logging by default), so configure one.",
+            "- Carry context with a `TaskDecorator`; with Micrometer Context Propagation, `ContextPropagatingTaskDecorator` carries the trace as well.",
+            "- Virtual threads: cap concurrency with real resources (connection pools, a `Semaphore`, bulkheads), not with thread pool size. On JDK 21, `synchronized` around blocking I/O causes **pinning** (the virtual thread holds its carrier thread); JDK 24 (JEP 491) fixed it. Watch the JFR event `jdk.VirtualThreadPinned`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Việc không cần kết quả để trả lời request (gửi mail, ghi audit, làm mới cache); hoặc gọi song song nhiều downstream rồi gộp (`CompletableFuture.allOf`).",
+            "- Việc phải chắc chắn hoàn thành (không được mất khi pod restart) → message queue hoặc outbox, không phải `@Async` trong bộ nhớ.",
+            "- Virtual threads khi service chủ yếu chờ I/O và đang bị giới hạn bởi số platform thread; đo trước và sau khi bật."
+          ],
+          "en": [
+            "- Work whose result the response does not need (e-mails, audit records, cache refreshes); or calling several downstreams in parallel and combining them (`CompletableFuture.allOf`).",
+            "- Work that must surely complete (survive a pod restart) → a message queue or an outbox, not in-memory `@Async`.",
+            "- Virtual threads when the service mostly waits on I/O and is limited by platform thread count; measure before and after."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Self-invocation → `@Async` chạy đồng bộ, không báo lỗi gì.",
+            "- Queue không giới hạn → OOM khi tải tăng; rejection không được xử lý → mất task.",
+            "- Gọi `@Async` từ trong `@Transactional`: task chạy ngoài transaction và có thể chưa thấy dữ liệu chưa commit; publish sau commit thay vì gọi ngay.",
+            "- Không copy MDC → log của thread async mất traceId và user.",
+            "- Bật virtual threads rồi hàng nghìn request cùng tranh 10 connection DB → timeout lấy connection, downstream bị dội request.",
+            "- Cache đắt trong `ThreadLocal` (formatter, buffer) trên virtual thread: mỗi task là một thread mới, cache vô dụng và tốn bộ nhớ.",
+            "- Shutdown không chờ task → mất việc đang chạy khi deploy."
+          ],
+          "en": [
+            "- Self-invocation → `@Async` runs synchronously with no error.",
+            "- An unbounded queue → OOM under load; unhandled rejections → lost tasks.",
+            "- Calling `@Async` from inside `@Transactional`: the task runs outside the transaction and may not yet see uncommitted data; publish after commit instead.",
+            "- MDC not copied → async logs lose traceId and user.",
+            "- Enabling virtual threads and letting thousands of requests fight over 10 database connections → connection timeouts and a flood on downstreams.",
+            "- Expensive `ThreadLocal` caches (formatters, buffers) on virtual threads: each task is a new thread, so the cache is useless and costs memory.",
+            "- Shutdown that does not wait for tasks → in-flight work lost on deploy."
+          ]
+        }
+      }
+    }
+  ]
+}

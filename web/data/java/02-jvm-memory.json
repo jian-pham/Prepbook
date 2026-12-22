@@ -5,6 +5,9 @@
     {
       "id": "java-jvm-runtime-data-area",
       "title": { "vi": "JVM chạy chương trình như thế nào?", "en": "How the JVM runs a program" },
+      "priority": "must",
+      "requires": ["java-platform-jdk-jre-jvm"],
+      "minutes": 120,
       "resources": [
         { "type": "docs", "title": "Java Virtual Machine Specification · Java SE 21", "url": "https://docs.oracle.com/javase/specs/jvms/se21/html/index.html" },
         { "type": "docs", "title": "Class Loading, Linking, and Initialization", "url": "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html" }
@@ -65,6 +68,9 @@
     {
       "id": "java-jvm-memory-areas",
       "title": { "vi": "Heap, thread stack, PC register và native memory", "en": "Heap, thread stacks, PC registers and native memory" },
+      "priority": "must",
+      "requires": ["java-jvm-runtime-data-area"],
+      "minutes": 90,
       "resources": [
         { "type": "docs", "title": "JVM Runtime Data Areas · JVMS 2.5", "url": "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5" },
         { "type": "docs", "title": "Java Thread API", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html" }
@@ -125,6 +131,9 @@
     {
       "id": "java-jvm-metaspaces-and-class-metadata",
       "title": { "vi": "Metaspace, class metadata và class unloading", "en": "Metaspace, class metadata and class unloading" },
+      "priority": "important",
+      "requires": ["java-jvm-memory-areas"],
+      "minutes": 90,
       "resources": [
         { "type": "docs", "title": "JVM Specification · Runtime Data Areas", "url": "https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5" },
         { "type": "docs", "title": "HotSpot VM Options · Metaspace", "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html" }
@@ -182,8 +191,11 @@
     {
       "id": "java-heap-objects-and-gc",
       "title": { "vi": "Object trên heap, reachability và Garbage Collection", "en": "Heap objects, reachability and garbage collection" },
+      "priority": "must",
+      "requires": ["java-jvm-memory-areas"],
+      "minutes": 120,
       "resources": [
-        { "type": "docs", "title": "Garbage-First Garbage Collector Tuning · Java SE 21", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector.html" },
+        { "type": "docs", "title": "Garbage-First (G1) Garbage Collector · Java SE 21", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html" },
         { "type": "docs", "title": "Java HotSpot VM Garbage Collection Tuning Guide", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/" }
       ],
       "notes": {
@@ -240,6 +252,9 @@
     {
       "id": "java-jvm-memory-diagnostics",
       "title": { "vi": "Đọc lỗi bộ nhớ và chẩn đoán bằng jcmd", "en": "Memory errors and practical diagnostics with jcmd" },
+      "priority": "must",
+      "requires": ["java-heap-objects-and-gc", "java-jvm-metaspaces-and-class-metadata"],
+      "minutes": 180,
       "resources": [
         { "type": "docs", "title": "jcmd Command Reference · Java SE 21", "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html" },
         { "type": "docs", "title": "java Command Reference · Java SE 21", "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html" }
@@ -290,6 +305,172 @@
           "en": [
             "Diagnostic commands can affect latency and dumps can expose sensitive data; plan their impact and storage.",
             "NMT must be enabled at startup, and increasing heap is not a general fix for every OutOfMemoryError."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-gc-collectors",
+      "title": { "vi": "Chọn GC: Serial, Parallel, G1, ZGC, Shenandoah", "en": "Choosing a GC: Serial, Parallel, G1, ZGC, Shenandoah" },
+      "priority": "must",
+      "requires": ["java-heap-objects-and-gc"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Available Collectors · GC Tuning Guide (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html" },
+        { "type": "docs", "title": "Ergonomics: default collector and heap size (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/ergonomics1.html" },
+        { "type": "docs", "title": "The Z Garbage Collector (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/z-garbage-collector2.html" },
+        { "type": "docs", "title": "JEP 379: Shenandoah, a Low-Pause-Time Garbage Collector (Production)", "url": "https://openjdk.org/jeps/379" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Serial**: một thread, stop-the-world cho cả young và old. Hợp heap nhỏ, 1 CPU. JVM tự chọn Serial khi máy không phải server-class (dưới 2 CPU hoặc dưới 1792 MB), kể cả khi đó là giới hạn của container.",
+            "- **Parallel**: young và old đều stop-the-world nhưng chạy nhiều thread; tối đa **throughput**, chấp nhận pause dài hơn. Hợp batch job, ETL, nơi tổng thời gian chạy quan trọng hơn latency của từng request.",
+            "- **G1** (mặc định từ Java 9): heap chia thành các region bằng nhau; young collection stop-the-world, đánh dấu old **concurrent** (SATB), rồi mixed collection thu những old region nhiều rác nhất trong giới hạn `-XX:MaxGCPauseMillis` (mặc định 200 ms). Object từ nửa region trở lên là humongous, cấp phát thẳng vào old.",
+            "- **ZGC**: mark và relocate chạy concurrent nhờ colored pointer và load barrier; pause thường dưới 1 ms và không tăng theo kích thước heap. Java 21 có Generational ZGC (JEP 439, bật bằng `-XX:+UseZGC -XX:+ZGenerational`); từ Java 23 generational là mặc định (JEP 474), Java 24 bỏ chế độ non-generational (JEP 490).",
+            "- **Shenandoah**: cũng compact concurrent, pause thấp không phụ thuộc heap; có trong nhiều bản build OpenJDK (Red Hat, Eclipse Temurin) nhưng **không có trong Oracle JDK**. Generational Shenandoah là product từ Java 25 (JEP 521).",
+            "- Đánh đổi chung: pause thấp hơn thường trả bằng CPU (barrier, thread chạy concurrent) và memory headroom. Không collector nào thắng cả ba trục latency, throughput và footprint."
+          ],
+          "en": [
+            "- **Serial**: one thread, stop-the-world for both young and old. Fits small heaps and one CPU. The JVM picks Serial on machines that are not server-class (fewer than 2 CPUs or less than 1792 MB), including when those are container limits.",
+            "- **Parallel**: young and old collections are stop-the-world but multi-threaded; it maximizes **throughput** and accepts longer pauses. Fits batch jobs and ETL, where total run time matters more than per-request latency.",
+            "- **G1** (default since Java 9): the heap is split into equal regions; young collections are stop-the-world, old-generation marking is **concurrent** (SATB), then mixed collections reclaim the most garbage-heavy old regions within `-XX:MaxGCPauseMillis` (default 200 ms). Objects of half a region or more are humongous and go straight to old.",
+            "- **ZGC**: marking and relocation run concurrently using colored pointers and load barriers; pauses are typically under 1 ms and do not grow with heap size. Java 21 has Generational ZGC (JEP 439, `-XX:+UseZGC -XX:+ZGenerational`); generational became the default in Java 23 (JEP 474) and the non-generational mode was removed in Java 24 (JEP 490).",
+            "- **Shenandoah**: also compacts concurrently with heap-size-independent pauses; it ships in many OpenJDK builds (Red Hat, Eclipse Temurin) but **not in the Oracle JDK**. Generational Shenandoah became a product feature in Java 25 (JEP 521).",
+            "- The general trade-off: lower pauses cost CPU (barriers, concurrent threads) and memory headroom. No collector wins on latency, throughput and footprint at once."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Bắt đầu với G1 mặc định; chỉ đổi collector khi có số đo: p99 latency vượt SLA vì GC pause (xem GC log), hoặc throughput của job không đạt.",
+            "- Đặt heap trong container theo phần trăm: `-XX:MaxRAMPercentage=75` (mặc định chỉ 25% memory của container). Phần còn lại dành cho metaspace, thread stack, direct buffer, code cache; heap bằng 100% limit thì pod bị OOMKilled dù heap chưa đầy.",
+            "- Service chạy lâu: đặt `-Xms` bằng `-Xmx` (hoặc `InitialRAMPercentage` bằng `MaxRAMPercentage`) để tránh co giãn heap. ZGC cần headroom lớn hơn G1 vì ứng dụng vẫn cấp phát trong lúc GC chạy.",
+            "```text",
+            "# typical service on Kubernetes (limit 2 CPU, 2 GiB)",
+            "-XX:+UseG1GC -XX:MaxRAMPercentage=75",
+            "# latency-critical service with a large heap (Java 21)",
+            "-XX:+UseZGC -XX:+ZGenerational -Xms16g -Xmx16g",
+            "# nightly batch job, throughput first",
+            "-XX:+UseParallelGC",
+            "```",
+            "- Kiểm tra JVM thật sự dùng gì: `jcmd <pid> VM.flags`, hoặc `java -XX:+PrintCommandLineFlags -version` chạy trong đúng image và đúng limit của container."
+          ],
+          "en": [
+            "- Start with the default G1; switch only with numbers in hand: p99 latency over the SLA because of GC pauses (from the GC log), or a job missing its throughput target.",
+            "- Size the heap in containers as a percentage: `-XX:MaxRAMPercentage=75` (the default is only 25% of container memory). The rest is for Metaspace, thread stacks, direct buffers and the code cache; a heap equal to the limit gets the pod OOMKilled before the heap is full.",
+            "- Long-running services: set `-Xms` equal to `-Xmx` (or `InitialRAMPercentage` equal to `MaxRAMPercentage`) to avoid heap resizing. ZGC needs more headroom than G1 because the application keeps allocating while the GC runs.",
+            "```text",
+            "# typical service on Kubernetes (limit 2 CPU, 2 GiB)",
+            "-XX:+UseG1GC -XX:MaxRAMPercentage=75",
+            "# latency-critical service with a large heap (Java 21)",
+            "-XX:+UseZGC -XX:+ZGenerational -Xms16g -Xmx16g",
+            "# nightly batch job, throughput first",
+            "-XX:+UseParallelGC",
+            "```",
+            "- Check what the JVM really uses: `jcmd <pid> VM.flags`, or `java -XX:+PrintCommandLineFlags -version` run in the same image under the same container limits."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Service REST hoặc Kafka thông thường, heap vài GB: G1. Heap lớn (16 GB trở lên) hoặc SLA p99 chặt (vài ms): Generational ZGC. Batch hoặc report chạy đêm: Parallel. Container 1 CPU, heap nhỏ, CLI tool: Serial chấp nhận được.",
+            "- Interviewer hay hỏi: vì sao G1 là mặc định; ZGC đạt pause thấp bằng cách nào; đổi GC có sửa được memory leak không (không); service của bạn dùng GC nào và bạn đo bằng gì."
+          ],
+          "en": [
+            "- A typical REST or Kafka service with a few GB of heap: G1. A large heap (16 GB or more) or a tight p99 SLA (a few ms): Generational ZGC. Nightly batch or reports: Parallel. A 1-CPU container, a small heap, a CLI tool: Serial is acceptable.",
+            "- Interviewers ask: why G1 is the default; how ZGC keeps pauses so low; whether switching GC fixes a memory leak (it does not); which GC your service uses and how you measured it."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Pod có limit 1 CPU hoặc dưới khoảng 1.8 GB: JVM âm thầm chọn Serial GC. Ghi rõ `-XX:+UseG1GC` nếu đó không phải điều bạn muốn, và cho pod ít nhất 2 CPU nếu cần GC song song.",
+            "- Đổi sang ZGC để \"chữa\" OOM hoặc live set tăng mãi: collector không sửa được leak; ZGC còn có thể gặp allocation stall khi tốc độ cấp phát vượt tốc độ thu.",
+            "- Đặt `MaxGCPauseMillis` quá thấp cho G1: young gen bị thu nhỏ, GC chạy dày hơn, throughput giảm mà p99 chưa chắc tốt hơn.",
+            "- Chép cờ GC từ bài viết cũ: CMS đã bị xóa từ Java 14 (JEP 363), cờ của nó không còn tác dụng; luôn kiểm tra cờ với đúng phiên bản JDK đang chạy.",
+            "- Heap bằng memory limit của container: process bị kernel kill (OOMKilled, exit code 137) thay vì ném `OutOfMemoryError`, nên cũng không có heap dump."
+          ],
+          "en": [
+            "- A pod limited to 1 CPU or under about 1.8 GB: the JVM silently picks Serial GC. Set `-XX:+UseG1GC` explicitly if that is not what you want, and give the pod at least 2 CPUs when you need parallel GC.",
+            "- Switching to ZGC to \"fix\" an OOM or an ever-growing live set: no collector fixes a leak, and ZGC can hit allocation stalls when allocation outpaces collection.",
+            "- Setting G1's `MaxGCPauseMillis` too low: the young generation shrinks, GCs run more often, throughput drops, and p99 may not improve.",
+            "- Copying GC flags from old articles: CMS was removed in Java 14 (JEP 363) and its flags no longer do anything; always check flags against the JDK you actually run.",
+            "- A heap equal to the container limit: the kernel kills the process (OOMKilled, exit code 137) instead of the JVM throwing `OutOfMemoryError`, so there is no heap dump either."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-gc-log-reading",
+      "title": { "vi": "Đọc GC log và rút ra số liệu", "en": "Reading GC logs and deriving metrics" },
+      "priority": "important",
+      "requires": ["java-gc-collectors"],
+      "minutes": 180,
+      "resources": [
+        { "type": "docs", "title": "JEP 271: Unified GC Logging", "url": "https://openjdk.org/jeps/271" },
+        { "type": "docs", "title": "java command · Unified Logging (-Xlog) (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html#enable-logging-with-the-jvm-unified-logging-framework" },
+        { "type": "docs", "title": "Garbage-First Garbage Collector Tuning (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html" },
+        { "type": "visual", "title": "GCViewer (open-source GC log visualizer)", "url": "https://github.com/chewiebug/GCViewer" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Java 9+ dùng Unified Logging (`-Xlog`): mỗi dòng có decorator (thời điểm, uptime, level, tags) rồi tới nội dung. Tag `gc` cho dòng tóm tắt mỗi lần GC, `gc*` thêm chi tiết từng phase, `safepoint` cho thời gian ứng dụng bị dừng.",
+            "- Dòng tóm tắt của G1: `GC(42) Pause Young (Normal) (G1 Evacuation Pause) 1530M->412M(2048M) 12.345ms` là lần GC thứ 42, loại pause, heap đang dùng trước → sau (heap đã commit), thời gian pause.",
+            "- Các sự kiện G1 cần nhận ra: `Pause Young (Normal)`; `Pause Young (Concurrent Start)` mở chu kỳ mark; `Concurrent Mark Cycle`; `Pause Remark`, `Pause Cleanup`; `Pause Young (Prepare Mixed)` rồi `Pause Young (Mixed)` thu old region; **`Pause Full`** là dấu hiệu xấu (G1 hết cách, compact cả heap).",
+            "- Dấu hiệu nguy hiểm khác: `To-space exhausted` hay evacuation failure (hết region trống để copy), humongous allocation dày đặc, và với ZGC là `Allocation Stall` (thread ứng dụng phải chờ GC).",
+            "- Số liệu rút từ log: pause p50/p99/max, **GC overhead** (tổng pause / thời gian chạy), **allocation rate** (MB/s cấp phát giữa hai lần GC), **promotion rate** và **live set** (heap còn lại sau mixed hoặc full GC)."
+          ],
+          "en": [
+            "- Java 9+ uses Unified Logging (`-Xlog`): each line carries decorators (time, uptime, level, tags) and then the message. The `gc` tag gives one summary line per GC, `gc*` adds per-phase detail, `safepoint` shows how long the application was stopped.",
+            "- A G1 summary line, `GC(42) Pause Young (Normal) (G1 Evacuation Pause) 1530M->412M(2048M) 12.345ms`, means: the 42nd GC, the pause type, used heap before → after (committed heap), and the pause time.",
+            "- G1 events to recognize: `Pause Young (Normal)`; `Pause Young (Concurrent Start)` starting a marking cycle; `Concurrent Mark Cycle`; `Pause Remark`, `Pause Cleanup`; `Pause Young (Prepare Mixed)` then `Pause Young (Mixed)` reclaiming old regions; **`Pause Full`** is the bad sign (G1 ran out of options and compacted the whole heap).",
+            "- Other red flags: `To-space exhausted` or evacuation failure (no free regions to copy into), frequent humongous allocations, and for ZGC `Allocation Stall` (application threads waiting for the GC).",
+            "- Metrics to derive: pause p50/p99/max, **GC overhead** (total pause / run time), **allocation rate** (MB/s allocated between collections), **promotion rate**, and the **live set** (heap left after mixed or full GCs)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```text",
+            "-Xlog:gc*,safepoint:file=/var/log/app/gc-%p.log:time,uptime,level,tags:filecount=10,filesize=20m",
+            "```",
+            "- Rotation (`filecount`, `filesize`) để log không làm đầy disk; `%p` thêm PID vào tên file. Overhead của GC log rất nhỏ, nên bật thường trực trong production và ghi ra volume được giữ lại sau khi pod restart.",
+            "- Tính allocation rate: lấy heap sau GC lần n và heap trước GC lần n+1, chia cho khoảng thời gian giữa hai lần. Live set tăng dần qua nhiều chu kỳ mixed là dấu hiệu leak; live set ổn định nhưng young GC dày là allocation rate cao.",
+            "- Mở log bằng GCViewer hoặc công cụ tương tự để vẽ pause theo thời gian; đối chiếu với p99 latency trên Grafana (metric `jvm_gc_pause_seconds` của Micrometer) cùng khung giờ.",
+            "- Thời gian dừng thật không chỉ là GC: log `safepoint` cho biết time-to-safepoint (một thread chạy vòng lặp dài không có safepoint poll làm cả JVM phải chờ)."
+          ],
+          "en": [
+            "```text",
+            "-Xlog:gc*,safepoint:file=/var/log/app/gc-%p.log:time,uptime,level,tags:filecount=10,filesize=20m",
+            "```",
+            "- Rotation (`filecount`, `filesize`) keeps logs from filling the disk; `%p` adds the PID to the file name. GC logging is cheap, so keep it on in production and write it to a volume that survives a pod restart.",
+            "- Allocation rate: take the heap after GC n and the heap before GC n+1 and divide by the time between them. A live set that keeps rising across mixed cycles suggests a leak; a stable live set with frequent young GCs means a high allocation rate.",
+            "- Load the log into GCViewer or a similar tool to plot pauses over time, and line them up with p99 latency in Grafana (Micrometer's `jvm_gc_pause_seconds`) for the same window.",
+            "- Stop time is not only GC: `safepoint` logging shows time-to-safepoint (one thread in a long loop without a safepoint poll makes the whole JVM wait)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- p99 latency có spike định kỳ, CPU tăng mà traffic không đổi, pod restart vì OOM, hoặc trước khi đổi bất kỳ cờ GC nào: đọc log trước, chỉnh sau.",
+            "- Phỏng vấn senior hay đưa một đoạn log hoặc hỏi \"bạn điều tra GC pause thế nào\": trả lời theo thứ tự bật log → loại pause → tần suất → allocation và live set → nguyên nhân → đổi một thứ và đo lại."
+          ],
+          "en": [
+            "- Periodic p99 spikes, CPU rising at constant traffic, pods restarting on OOM, or before changing any GC flag: read the log first, tune second.",
+            "- Senior interviews often show a log excerpt or ask \"how do you investigate GC pauses\": answer in order: enable logging → pause types → frequency → allocation and live set → cause → change one thing and measure again."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Nhìn một pause dài rồi kết luận; cần phân phối pause và xu hướng qua nhiều giờ.",
+            "- Nhầm số trong ngoặc (heap đã commit) với heap đang dùng; heap commit cao không phải leak.",
+            "- Bỏ qua `Pause Full` lẻ tẻ: đó thường là triệu chứng (humongous object, heap quá chật, thư viện gọi `System.gc()`, metaspace đầy) cần tìm nguyên nhân.",
+            "- Log ghi vào filesystem của container không mount volume: pod restart là mất log đúng lúc cần nhất.",
+            "- Dùng cờ cũ `-XX:+PrintGCDetails` / `-Xloggc` trên Java 9+: đã deprecated, được map sang `-Xlog` với format khác hẳn bài viết cũ; dùng thẳng `-Xlog`."
+          ],
+          "en": [
+            "- Drawing conclusions from one long pause; look at the pause distribution and the trend over hours.",
+            "- Mistaking the number in parentheses (committed heap) for used heap; a high committed heap is not a leak.",
+            "- Ignoring occasional `Pause Full` events: they are usually a symptom (humongous objects, a tight heap, a library calling `System.gc()`, a full Metaspace) worth chasing.",
+            "- Logging to the container filesystem without a mounted volume: a pod restart loses the log exactly when you need it.",
+            "- Using the old `-XX:+PrintGCDetails` / `-Xloggc` flags on Java 9+: they are deprecated and mapped onto `-Xlog` with a format unlike old articles; use `-Xlog` directly."
           ]
         }
       }

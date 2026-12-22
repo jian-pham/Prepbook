@@ -1,0 +1,674 @@
+{
+  "id": "system-design-case-studies-advanced",
+  "name": { "vi": "Giai đoạn 8 · Case study nâng cao", "en": "Phase 8 · Advanced case studies" },
+  "items": [
+    {
+      "id": "system-design-case-order-saga",
+      "title": { "vi": "Case study: Đặt hàng e-commerce bằng Saga", "en": "Case study: E-commerce order flow with a Saga" },
+      "priority": "important",
+      "requires": ["system-design-distributed-transactions"],
+      "minutes": 180,
+      "resources": [
+        { "type": "article", "title": "Microservices.io: Saga pattern", "url": "https://microservices.io/patterns/data/saga.html" },
+        { "type": "article", "title": "Microservices.io: Database per service", "url": "https://microservices.io/patterns/data/database-per-service.html" },
+        { "type": "docs", "title": "Temporal documentation (durable workflow orchestration)", "url": "https://docs.temporal.io/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** luồng đặt hàng của một e-commerce tách thành các service order, inventory, payment, shipping. Đặt hàng phải giữ hàng, trừ tiền, tạo vận đơn; lỗi ở bước nào thì hoàn tác các bước trước.",
+            "",
+            "Functional:",
+            "- Tạo order; theo dõi trạng thái; huỷ; hoàn tiền khi không giao được.",
+            "",
+            "Non-functional:",
+            "- Mỗi service có DB riêng (database per service).",
+            "- Không oversell; không trừ tiền mà không có order.",
+            "- Eventual consistency giữa các service trong vài giây là chấp nhận được.",
+            "- Mọi bước chịu được retry và message trùng."
+          ],
+          "en": [
+            "**Prompt:** an e-commerce order flow split across order, inventory, payment and shipping services. Placing an order reserves stock, charges, and creates a shipment; a failure at any step undoes the earlier ones.",
+            "",
+            "Functional:",
+            "- Create orders; track status; cancel; refund when delivery fails.",
+            "",
+            "Non-functional:",
+            "- Each service owns its database (database per service).",
+            "- No overselling; never charge without an order.",
+            "- Eventual consistency between services within seconds is acceptable.",
+            "- Every step tolerates retries and duplicate messages."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 1M order/ngày ≈ 12/s; peak lúc sale 20× ≈ 250/s. Mỗi order ~6–10 message giữa các service → peak ~2 500 msg/s trên Kafka.",
+            "- Một saga thường xong trong vài giây; bước thanh toán qua bên thứ ba có thể mất tới phút → order có trạng thái trung gian hiển thị cho user."
+          ],
+          "en": [
+            "- 1M orders/day ≈ 12/s; 20× at sale peaks ≈ 250/s. ~6–10 messages between services per order → ~2,500 msg/s on Kafka at peak.",
+            "- A saga usually finishes in seconds; a third-party payment step can take minutes → orders have intermediate states visible to users."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API: `POST /orders` + `Idempotency-Key` → `202 {orderId, status: PENDING}`; `GET /orders/{id}`; `POST /orders/{id}/cancel`.",
+            "",
+            "Orchestration: `order-service` giữ saga như một state machine trong DB của nó.",
+            "```text",
+            "OrderCreated (PENDING)",
+            "  ─► inventory: ReserveStock ── ok ─► payment: Charge ── ok ─► shipping: CreateShipment ── ok ─► APPROVED",
+            "         └─ fail ─► REJECTED            └─ fail ─► inventory: ReleaseStock ─► REJECTED",
+            "                                     shipping fail ─► payment: Refund ─► inventory: ReleaseStock ─► CANCELLED",
+            "mọi lệnh và phản hồi: outbox ─► Kafka ─► inbox (idempotent) ở service nhận",
+            "bảng saga: saga_id, order_id, step, status, deadline, updated_at",
+            "```",
+            "Thứ tự bước: bước dễ lỗi và dễ hoàn tác (giữ hàng) đi trước; bước khó hoàn tác (giao hàng) đi sau **pivot** (thanh toán thành công)."
+          ],
+          "en": [
+            "API: `POST /orders` + `Idempotency-Key` → `202 {orderId, status: PENDING}`; `GET /orders/{id}`; `POST /orders/{id}/cancel`.",
+            "",
+            "Orchestration: `order-service` keeps the saga as a state machine in its own DB.",
+            "```text",
+            "OrderCreated (PENDING)",
+            "  ─► inventory: ReserveStock ── ok ─► payment: Charge ── ok ─► shipping: CreateShipment ── ok ─► APPROVED",
+            "         └─ fail ─► REJECTED            └─ fail ─► inventory: ReleaseStock ─► REJECTED",
+            "                                     shipping fails ─► payment: Refund ─► inventory: ReleaseStock ─► CANCELLED",
+            "every command and reply: outbox ─► Kafka ─► inbox (idempotent) at the receiver",
+            "saga table: saga_id, order_id, step, status, deadline, updated_at",
+            "```",
+            "Step order: failure-prone, easily reversed steps (reserving stock) first; hard-to-reverse steps (shipping) after the **pivot** (successful payment)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Không mất bước**: lệnh đi qua outbox; orchestrator đặt deadline cho mỗi bước, quá hạn thì hỏi lại trạng thái hoặc compensate.",
+            "- **Lệnh trùng**: `ReserveStock(orderId)` tới hai lần chỉ giữ hàng một lần (inbox, hoặc unique `order_id` trong bảng reservation).",
+            "- **Compensation thất bại**: refund lỗi thì retry tới khi được (idempotent với PSP); sau N lần chuyển vào hàng đợi xử lý thủ công, không bao giờ bỏ qua.",
+            "- **Isolation**: hàng đã giữ mà chưa thanh toán không bán cho người khác (semantic lock: reservation có hạn). User huỷ giữa chừng → saga nhận lệnh huỷ và chạy nhánh compensation từ bước hiện tại.",
+            "- **Oversell lúc sale**: inventory trừ bằng conditional update `available >= qty`; hàng hot chia bucket như ở case đặt vé.",
+            "- **Quan sát**: một `trace_id` và `saga_id` đi qua mọi message; dashboard đếm saga kẹt ở từng bước."
+          ],
+          "en": [
+            "- **No lost steps**: commands go through the outbox; the orchestrator sets a deadline per step and on expiry queries status or compensates.",
+            "- **Duplicate commands**: `ReserveStock(orderId)` arriving twice reserves once (inbox, or a unique `order_id` in the reservation table).",
+            "- **Failing compensations**: a failed refund is retried until it succeeds (idempotent with the PSP); after N attempts it goes to a manual-handling queue, never ignored.",
+            "- **Isolation**: reserved but unpaid stock is not sold to others (a semantic lock: an expiring reservation). A user cancelling mid-saga → the saga receives the cancel and runs compensation from its current step.",
+            "- **Overselling during sales**: inventory decrements with a conditional update `available >= qty`; hot items split into buckets as in the ticket booking case.",
+            "- **Observability**: one `trace_id` and `saga_id` on every message; a dashboard counting sagas stuck at each step."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Orchestration (luồng rõ, timeout tập trung, phụ thuộc orchestrator) hay choreography (ít coupling, khó thấy luồng): 4 bước có nhánh compensation → orchestration. Có thể dùng engine (Temporal, Camunda) thay vì tự viết state machine.",
+            "- Có cần tách service không? Order, inventory, payment trong một monolith với một DB thì một transaction ACID là xong. Saga là cái giá của việc tách dữ liệu; chỉ tách khi team hoặc scale buộc phải tách.",
+            "- Giữ hàng lúc đặt (người mua chắc có hàng, rủi ro giữ ảo) hay lúc thanh toán (ít giữ ảo, có thể hết hàng sau khi đã trả tiền → phải hoàn)."
+          ],
+          "en": [
+            "- Orchestration (visible flow, central timeouts, depends on the orchestrator) or choreography (less coupling, hard to see the flow): 4 steps with compensation branches → orchestration. An engine (Temporal, Camunda) can replace a hand-written state machine.",
+            "- Do the services need splitting at all? Order, inventory and payment in one monolith with one DB is a single ACID transaction. A Saga is the price of splitting data; split only when teams or scale force it.",
+            "- Reserve at order time (buyers are sure of stock, risk of phantom holds) or at payment (fewer phantom holds, may run out after payment → refund)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-chat",
+      "title": { "vi": "Case study: Chat realtime (1-1 và nhóm)", "en": "Case study: Real-time chat (1:1 and groups)" },
+      "priority": "must",
+      "requires": ["system-design-kafka", "system-design-unique-ids-clocks"],
+      "minutes": 180,
+      "resources": [
+        { "type": "article", "title": "Discord: How Discord stores trillions of messages", "url": "https://discord.com/blog/how-discord-stores-trillions-of-messages" },
+        { "type": "article", "title": "Slack Engineering: Real-time messaging", "url": "https://slack.engineering/real-time-messaging/" },
+        { "type": "docs", "title": "RFC 6455: The WebSocket Protocol", "url": "https://datatracker.ietf.org/doc/html/rfc6455" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** ứng dụng chat kiểu WhatsApp / Messenger: chat 1-1 và nhóm (tới 500 người), trạng thái online, đã nhận và đã xem, lịch sử trên nhiều thiết bị.",
+            "",
+            "Functional:",
+            "- Gửi và nhận tin realtime; tin tới user offline được giữ lại và đẩy push.",
+            "- Đồng bộ lịch sử khi mở thiết bị khác; thứ tự đúng trong một cuộc hội thoại.",
+            "- Trạng thái sent, delivered, read.",
+            "",
+            "Non-functional:",
+            "- Gửi → nhận dưới 200–500 ms khi cả hai online.",
+            "- Không mất tin, không hiển thị trùng; availability 99.99%.",
+            "- Hàng chục triệu kết nối đồng thời."
+          ],
+          "en": [
+            "**Prompt:** a chat app like WhatsApp / Messenger: 1:1 and group chats (up to 500 members), online presence, delivered and read receipts, history across devices.",
+            "",
+            "Functional:",
+            "- Send and receive in real time; messages to offline users are stored and pushed.",
+            "- Sync history on another device; correct order within a conversation.",
+            "- Sent, delivered and read states.",
+            "",
+            "Non-functional:",
+            "- Send → receive under 200–500 ms when both are online.",
+            "- No lost messages, no duplicates shown; 99.99% availability.",
+            "- Tens of millions of concurrent connections."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 50M DAU × 40 tin/ngày = 2B tin/ngày ≈ 23k tin/s, peak ~70k/s.",
+            "- Storage: 2B × 200 B ≈ 400 GB/ngày ≈ 146 TB/năm, chưa nhân replica.",
+            "- Kết nối: 20M đồng thời; một gateway WebSocket giữ ~100k–500k kết nối tuỳ tuning → cỡ 40–200 node."
+          ],
+          "en": [
+            "- 50M DAU × 40 messages/day = 2B messages/day ≈ 23k/s, peak ~70k/s.",
+            "- Storage: 2B × 200 B ≈ 400 GB/day ≈ 146 TB/year before replication.",
+            "- Connections: 20M concurrent; one WebSocket gateway holds ~100k–500k depending on tuning → roughly 40–200 nodes."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Kết nối: WebSocket (hoặc MQTT) giữ lâu giữa app và **chat gateway**. Gateway là stateful (giữ kết nối); phần còn lại stateless.",
+            "```text",
+            "client A ─WS─► gateway-1 ─► chat-service: gán message_id (theo thời gian, tăng trong conversation)",
+            "                               ├─► message store (Cassandra / ScyllaDB, partition = conversation_id)",
+            "                               ├─► Kafka messages (key = conversation_id)",
+            "                               └─► ack sent về A",
+            "fan-out consumer: thành viên conversation → session registry (Redis: user → gateway, device)",
+            "     ├─ online:  gateway-7 ─WS─► client B ─► ack delivered",
+            "     └─ offline: push (APNs / FCM)",
+            "mở lại app: GET /conversations/{id}/messages?after={last_seen_id}  (đồng bộ từ store)",
+            "```",
+            "- Data: `messages(conversation_id, message_id, sender_id, body, created_at)` partition theo `conversation_id`, sắp theo `message_id`; `conversations`, `members`; `user_conversations(user_id, conversation_id, last_read_id)` cho số tin chưa đọc.",
+            "- Client gửi kèm `client_msg_id` (UUID) để retry không tạo tin trùng."
+          ],
+          "en": [
+            "Connections: long-lived WebSockets (or MQTT) between the app and a **chat gateway**. Gateways are stateful (they hold connections); everything else is stateless.",
+            "```text",
+            "client A ─WS─► gateway-1 ─► chat-service: assigns message_id (time-ordered, increasing per conversation)",
+            "                               ├─► message store (Cassandra / ScyllaDB, partition = conversation_id)",
+            "                               ├─► Kafka messages (key = conversation_id)",
+            "                               └─► sent ack to A",
+            "fan-out consumer: conversation members → session registry (Redis: user → gateway, device)",
+            "     ├─ online:  gateway-7 ─WS─► client B ─► delivered ack",
+            "     └─ offline: push (APNs / FCM)",
+            "app reopened: GET /conversations/{id}/messages?after={last_seen_id}  (sync from the store)",
+            "```",
+            "- Data: `messages(conversation_id, message_id, sender_id, body, created_at)` partitioned by `conversation_id`, sorted by `message_id`; `conversations`, `members`; `user_conversations(user_id, conversation_id, last_read_id)` for unread counts.",
+            "- Clients send a `client_msg_id` (UUID) so retries never create duplicate messages."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Thứ tự**: không cần thứ tự toàn cục, chỉ cần trong một conversation. Id tăng dần theo conversation (hoặc Kafka key = `conversation_id`) cho thứ tự phía server; client sắp theo id của server, không theo giờ máy.",
+            "- **Không mất, không trùng**: lưu store trước rồi mới ack sent; client retry với `client_msg_id` → server dedup; giao tới thiết bị là at-least-once, client dedup theo `message_id`; thiết bị đồng bộ bằng `after=last_seen_id`.",
+            "- **Định tuyến tới đúng gateway**: registry `user_id → [gateway, device]` trong Redis có TTL, làm mới bằng heartbeat. Gateway chết thì client reconnect vào gateway khác và cập nhật registry.",
+            "- **Nhóm lớn**: fan-out khi ghi tới 500 người là 500 lần gửi. Channel rất lớn (hàng chục nghìn người, kiểu Discord hay Slack) chuyển sang fan-out khi đọc: client kéo tin theo channel.",
+            "- **Presence**: heartbeat mỗi 30 s, offline sau 2 lần lỡ; chỉ đẩy cho bạn bè đang mở app, gom thay đổi lại, vì presence có thể sinh nhiều traffic hơn cả tin nhắn.",
+            "- **Reconnect storm** khi một gateway hay một zone chết: client backoff + jitter, gateway giới hạn tốc độ nhận kết nối mới."
+          ],
+          "en": [
+            "- **Ordering**: no global order is needed, only within a conversation. Ids increasing per conversation (or Kafka key = `conversation_id`) give server-side order; clients sort by server id, never by device clock.",
+            "- **No loss, no duplicates**: persist before acking sent; client retries carry `client_msg_id` → server dedup; delivery to devices is at-least-once, clients dedup by `message_id`; devices sync with `after=last_seen_id`.",
+            "- **Routing to the right gateway**: a `user_id → [gateway, device]` registry in Redis with a TTL refreshed by heartbeats. When a gateway dies, clients reconnect elsewhere and update the registry.",
+            "- **Large groups**: fan-out on write to 500 members is 500 sends. Very large channels (tens of thousands, Discord or Slack style) switch to fan-out on read: clients pull per channel.",
+            "- **Presence**: heartbeats every 30 s, offline after 2 misses; push only to friends with the app open, batching changes, since presence can generate more traffic than messages.",
+            "- **Reconnect storms** when a gateway or zone dies: client backoff + jitter, gateways rate-limit new connections."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Cassandra / ScyllaDB (write lớn, partition theo conversation, query theo khoảng id) hay Postgres shard (quen thuộc, có transaction; tự vận hành shard). Discord đi từ MongoDB → Cassandra → ScyllaDB vì tải ghi và tail latency.",
+            "- Lưu tin trên server (đồng bộ nhiều thiết bị, tìm kiếm) hay end-to-end encryption (server không đọc được, đồng bộ thiết bị phức tạp hơn).",
+            "- WebSocket (hai chiều, cần gateway stateful) hay long polling / SSE (đơn giản hơn qua proxy, kém hiệu quả hơn)."
+          ],
+          "en": [
+            "- Cassandra / ScyllaDB (heavy writes, partitioned by conversation, id-range queries) or sharded Postgres (familiar, transactional; you operate the shards). Discord moved MongoDB → Cassandra → ScyllaDB over write load and tail latency.",
+            "- Server-side message storage (multi-device sync, search) or end-to-end encryption (the server cannot read; device sync gets harder).",
+            "- WebSockets (bidirectional, stateful gateways) or long polling / SSE (simpler through proxies, less efficient)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-news-feed",
+      "title": { "vi": "Case study: News feed", "en": "Case study: News feed" },
+      "priority": "must",
+      "requires": ["system-design-caching", "system-design-kafka"],
+      "minutes": 180,
+      "resources": [
+        { "type": "article", "title": "System Design Primer: Design the Twitter timeline and search", "url": "https://github.com/donnemartin/system-design-primer/tree/master/solutions/system_design/twitter" },
+        { "type": "article", "title": "TAO: Facebook's Distributed Data Store for the Social Graph (USENIX ATC '13)", "url": "https://www.usenix.org/conference/atc13/technical-sessions/presentation/bronson" },
+        { "type": "article", "title": "Scaling Memcache at Facebook (NSDI '13)", "url": "https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** news feed kiểu Twitter / Facebook: user đăng bài, follow người khác, mở app thấy feed các bài mới của người mình follow.",
+            "",
+            "Functional:",
+            "- Đăng bài (text, ảnh); follow và unfollow.",
+            "- Xem feed theo thời gian (hoặc xếp hạng), phân trang.",
+            "- Like và comment (hiển thị số đếm).",
+            "",
+            "Non-functional:",
+            "- Đọc feed p99 < 200 ms; read nặng hơn write rất nhiều.",
+            "- Bài mới xuất hiện trong feed sau vài giây là được (eventual).",
+            "- Có user nổi tiếng với hàng chục triệu follower."
+          ],
+          "en": [
+            "**Prompt:** a news feed like Twitter / Facebook: users post, follow others, and see recent posts from the people they follow when opening the app.",
+            "",
+            "Functional:",
+            "- Post (text, images); follow and unfollow.",
+            "- Read the feed chronologically (or ranked), paginated.",
+            "- Likes and comments (with counts).",
+            "",
+            "Non-functional:",
+            "- Feed reads p99 < 200 ms; reads vastly outnumber writes.",
+            "- New posts may appear in feeds a few seconds later (eventual).",
+            "- Some users have tens of millions of followers."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 200M DAU × 10 lần mở feed = 2B lượt đọc/ngày ≈ 23k/s (peak ~70k/s). Mỗi user 1 bài mỗi 2 ngày → 100M bài/ngày ≈ 1 200/s.",
+            "- Fan-out on write: trung bình 200 follower → 20B lần ghi vào feed mỗi ngày ≈ 230k/s; nặng nhưng chia shard được. Một celebrity 50M follower là 50M lần ghi cho **một** bài.",
+            "- Feed cache: 200M user × 500 post id × 8 B ≈ 800 GB (chỉ id) → cụm Redis vài chục node; chỉ giữ cho user hoạt động gần đây."
+          ],
+          "en": [
+            "- 200M DAU × 10 feed opens = 2B reads/day ≈ 23k/s (peak ~70k/s). One post per user every 2 days → 100M posts/day ≈ 1,200/s.",
+            "- Fan-out on write: 200 followers on average → 20B feed writes/day ≈ 230k/s; heavy but shardable. One celebrity with 50M followers means 50M writes for **one** post.",
+            "- Feed cache: 200M users × 500 post ids × 8 B ≈ 800 GB (ids only) → a Redis cluster of a few dozen nodes; only for recently active users."
+          ]
+        },
+        "design": {
+          "vi": [
+            "API: `POST /posts`; `GET /feed?cursor=…` (cursor là id hay thời điểm của bài cuối, không dùng offset); `POST /users/{id}/follow`.",
+            "",
+            "Data: `posts(post_id, author_id, body, media_keys, created_at)` shard theo `author_id`, `post_id` theo thời gian (Snowflake); `follows(follower_id, followee_id)` index cả hai chiều; feed cache `feed:{user_id}` là Redis sorted set chứa post id.",
+            "```text",
+            "POST /posts ─► post-service ─► posts DB + outbox ─► Kafka posts",
+            "                                                   │",
+            "                            fan-out worker: lấy follower theo trang",
+            "                            ├─ tác giả thường: ZADD feed:{follower} post_id (giữ 500 mới nhất)",
+            "                            └─ celebrity (> 1M follower): không fan-out",
+            "GET /feed ─► feed-service: đọc feed:{me}",
+            "                         + kéo bài mới của các celebrity mình follow (pull, cache theo tác giả)",
+            "                         ─► merge theo thời gian hoặc xếp hạng",
+            "                         ─► hydrate (multi-get post, tác giả, số like từ cache) ─► trả về",
+            "```"
+          ],
+          "en": [
+            "API: `POST /posts`; `GET /feed?cursor=…` (the cursor is the last post's id or time, never an offset); `POST /users/{id}/follow`.",
+            "",
+            "Data: `posts(post_id, author_id, body, media_keys, created_at)` sharded by `author_id`, time-ordered `post_id` (Snowflake); `follows(follower_id, followee_id)` indexed both ways; feed cache `feed:{user_id}` as a Redis sorted set of post ids.",
+            "```text",
+            "POST /posts ─► post-service ─► posts DB + outbox ─► Kafka posts",
+            "                                                   │",
+            "                            fan-out worker: page through followers",
+            "                            ├─ regular author: ZADD feed:{follower} post_id (keep the latest 500)",
+            "                            └─ celebrity (> 1M followers): no fan-out",
+            "GET /feed ─► feed-service: read feed:{me}",
+            "                         + pull recent posts of followed celebrities (cached per author)",
+            "                         ─► merge by time or rank",
+            "                         ─► hydrate (multi-get posts, authors, like counts from cache) ─► respond",
+            "```"
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Push hay pull**: push (fan-out on write) cho đọc nhanh nhưng tốn ghi và tốn chỗ cho user không hoạt động; pull (fan-out on read) rẻ khi ghi nhưng đọc chậm (gộp N nguồn). **Hybrid**: push cho tác giả thường, pull cho celebrity. Đây là câu trả lời interviewer chờ.",
+            "- **Hydrate**: feed chỉ giữ id; nội dung bài, số like, thông tin tác giả lấy theo lô từ cache (multi-get), thiếu mới vào DB.",
+            "- **User không hoạt động**: không fan-out cho họ; khi quay lại thì dựng feed bằng pull.",
+            "- **Xoá bài, sửa bài, unfollow**: feed giữ id nên lúc hydrate thấy bài đã xoá thì bỏ; unfollow lọc khi đọc hoặc job dọn async.",
+            "- **Counter (like)**: không `UPDATE posts SET likes = likes + 1` trên một hàng nóng; ghi event rồi gom theo lô, hoặc counter chia shard trong Redis.",
+            "- **Ranking**: lấy vài trăm ứng viên rồi xếp hạng bằng model; tách “lấy ứng viên” khỏi “xếp hạng” để mỗi phần scale riêng."
+          ],
+          "en": [
+            "- **Push or pull**: push (fan-out on write) makes reads fast but costs writes and storage for inactive users; pull (fan-out on read) is cheap to write but slow to read (merging N sources). **Hybrid**: push for regular authors, pull for celebrities. This is the answer interviewers wait for.",
+            "- **Hydration**: the feed stores ids only; post bodies, like counts and author info are batch-fetched from cache (multi-get), falling back to the DB on misses.",
+            "- **Inactive users**: skip fan-out for them; rebuild their feed by pull when they return.",
+            "- **Deletes, edits, unfollows**: since the feed holds ids, hydration drops deleted posts; unfollows are filtered on read or cleaned asynchronously.",
+            "- **Counters (likes)**: never `UPDATE posts SET likes = likes + 1` on a hot row; record events and aggregate in batches, or use sharded counters in Redis.",
+            "- **Ranking**: fetch a few hundred candidates, then rank them with a model; keep candidate generation separate from ranking so each scales on its own."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Độ tươi và chi phí: fan-out async nên bài xuất hiện trễ vài giây; tác giả muốn thấy bài mình ngay thì chèn bài của chính họ lúc đọc (read-your-writes).",
+            "- Feed cache cho mọi user tốn RAM; chỉ giữ cho user hoạt động gần đây, còn lại dựng khi cần.",
+            "- Ngưỡng celebrity là tham số vận hành, không phải hằng số; theo dõi độ trễ fan-out để chỉnh."
+          ],
+          "en": [
+            "- Freshness versus cost: fan-out is asynchronous, so posts appear seconds later; authors who must see their own post immediately get it merged in on read (read-your-writes).",
+            "- Feed caches for every user waste RAM; keep them for recently active users and rebuild on demand for the rest.",
+            "- The celebrity threshold is an operational knob, not a constant; tune it from fan-out lag."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-file-storage",
+      "title": { "vi": "Case study: Lưu trữ và đồng bộ file (kiểu Dropbox)", "en": "Case study: File storage and sync (Dropbox style)" },
+      "priority": "important",
+      "requires": ["system-design-object-storage-cdn", "system-design-sharding"],
+      "minutes": 180,
+      "resources": [
+        { "type": "article", "title": "Dropbox: Streaming file synchronization", "url": "https://dropbox.tech/infrastructure/streaming-file-synchronization" },
+        { "type": "article", "title": "Dropbox: Inside the Magic Pocket", "url": "https://dropbox.tech/infrastructure/inside-the-magic-pocket" },
+        { "type": "docs", "title": "Amazon S3: Uploading and copying objects using multipart upload", "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html" },
+        { "type": "docs", "title": "Amazon S3: Sharing objects with presigned URLs", "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** lưu trữ và đồng bộ file kiểu Dropbox / Google Drive: upload và download file lớn, đồng bộ giữa nhiều thiết bị, chia sẻ, lịch sử phiên bản.",
+            "",
+            "Functional:",
+            "- Upload, download file tới vài GB; mạng chập chờn thì resume được.",
+            "- Thư mục; chia sẻ bằng link hoặc quyền; khôi phục phiên bản cũ.",
+            "- Đồng bộ thay đổi tới mọi thiết bị của user.",
+            "",
+            "Non-functional:",
+            "- Không mất dữ liệu (durability rất cao).",
+            "- Đồng bộ trong vài giây; tiết kiệm băng thông (chỉ gửi phần thay đổi).",
+            "- Xử lý xung đột khi hai thiết bị sửa cùng file lúc offline."
+          ],
+          "en": [
+            "**Prompt:** file storage and sync like Dropbox / Google Drive: upload and download large files, sync across devices, sharing, version history.",
+            "",
+            "Functional:",
+            "- Upload and download files up to several GB; resumable on flaky networks.",
+            "- Folders; sharing by link or permission; restoring old versions.",
+            "- Sync changes to all of a user's devices.",
+            "",
+            "Non-functional:",
+            "- No data loss (very high durability).",
+            "- Sync within seconds; save bandwidth (send only what changed).",
+            "- Resolve conflicts when two devices edit the same file offline."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 50M user × trung bình 10 GB = 500 PB logic; dedup và nén giảm đáng kể; object storage dùng erasure coding thay vì 3 bản đầy đủ.",
+            "- Upload: 10M user hoạt động/ngày × 5 file × 2 MB = 100 TB/ngày ≈ 1.2 GB/s.",
+            "- Metadata: 50M user × 5 000 file × 500 B ≈ 125 TB → phải shard (theo user hoặc namespace)."
+          ],
+          "en": [
+            "- 50M users × 10 GB on average = 500 PB logical; dedup and compression cut it substantially; object storage uses erasure coding instead of 3 full copies.",
+            "- Uploads: 10M daily active users × 5 files × 2 MB = 100 TB/day ≈ 1.2 GB/s.",
+            "- Metadata: 50M users × 5,000 files × 500 B ≈ 125 TB → must be sharded (by user or namespace)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Tách **metadata** (cây thư mục, phiên bản, danh sách block, quyền: DB shard theo `namespace_id`) khỏi **block** (nội dung chia khối 4 MB, key = hash nội dung: object storage).",
+            "```text",
+            "client: chia file thành block 4 MB, tính SHA-256 từng block",
+            "  1. POST /files/commit {path, parentVersion, blockHashes[]} ─► metadata-service: block nào còn thiếu?",
+            "  2. upload các block thiếu ─► presigned URL ─► object storage (key = hash: dedup tự nhiên)",
+            "  3. commit lại ─► metadata: file version mới = danh sách hash; journal của namespace +1",
+            "  4. notification (long poll / WebSocket): báo các thiết bị khác “namespace có thay đổi”",
+            "  5. thiết bị khác: GET /changes?cursor=… ─► tải block mới ─► ghép file",
+            "download: metadata → danh sách block → CDN / object storage (presigned)",
+            "```",
+            "Data: `files(namespace_id, path, file_id)`, `file_versions(file_id, version, block_hashes, size, created_at)`, `blocks(hash, size, ref_count)`, `journal(namespace_id, seq, change)` để đồng bộ theo cursor."
+          ],
+          "en": [
+            "Separate **metadata** (folder tree, versions, block lists, permissions: a DB sharded by `namespace_id`) from **blocks** (content split into 4 MB blocks keyed by content hash: object storage).",
+            "```text",
+            "client: split the file into 4 MB blocks, SHA-256 each block",
+            "  1. POST /files/commit {path, parentVersion, blockHashes[]} ─► metadata-service: which blocks are missing?",
+            "  2. upload the missing blocks ─► presigned URLs ─► object storage (key = hash: natural dedup)",
+            "  3. commit again ─► metadata: new file version = list of hashes; namespace journal +1",
+            "  4. notification (long poll / WebSocket): tell other devices “this namespace changed”",
+            "  5. other devices: GET /changes?cursor=… ─► download new blocks ─► reassemble",
+            "download: metadata → block list → CDN / object storage (presigned)",
+            "```",
+            "Data: `files(namespace_id, path, file_id)`, `file_versions(file_id, version, block_hashes, size, created_at)`, `blocks(hash, size, ref_count)`, `journal(namespace_id, seq, change)` for cursor-based sync."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Chỉ gửi phần thay đổi**: block cố định 4 MB đơn giản; content-defined chunking (rolling hash) giữ nguyên các block không đổi khi chèn dữ liệu vào giữa file.",
+            "- **Resume**: upload theo block nên mất mạng chỉ gửi lại block dở; block lớn dùng multipart upload.",
+            "- **Xung đột**: hai thiết bị sửa cùng file từ cùng phiên bản gốc → commit dùng optimistic concurrency (`parentVersion`); bên commit sau nhận conflict và lưu thành “file (conflicted copy)” thay vì ghi đè.",
+            "- **Dedup và bảo mật**: dedup theo hash giữa các user có thể lộ “file này đã tồn tại trên hệ thống”; thường chỉ dedup trong phạm vi user hay namespace, hoặc chấp nhận và kiểm tra quyền chặt.",
+            "- **Xoá và dọn rác**: `ref_count` hoặc mark-and-sweep cho block không còn version nào tham chiếu; giữ phiên bản cũ N ngày rồi mới xoá thật.",
+            "- **Thứ tự block và metadata**: block upload xong mới commit metadata; block mồ côi (upload mà không commit) dọn bằng job."
+          ],
+          "en": [
+            "- **Send only changes**: fixed 4 MB blocks are simple; content-defined chunking (rolling hash) keeps unchanged blocks intact when data is inserted mid-file.",
+            "- **Resume**: uploads go block by block, so a dropped connection resends only the partial block; large blocks use multipart upload.",
+            "- **Conflicts**: two devices edit the same file from the same base version → commits use optimistic concurrency (`parentVersion`); the later commit gets a conflict and is saved as “file (conflicted copy)” instead of overwriting.",
+            "- **Dedup and privacy**: cross-user hash dedup can reveal “this file already exists on the system”; usually dedup only within a user or namespace, or accept it with strict permission checks.",
+            "- **Deletion and garbage collection**: `ref_count` or mark-and-sweep for blocks no version references; keep old versions N days before deleting for real.",
+            "- **Block and metadata ordering**: commit metadata only after blocks are uploaded; orphaned blocks (uploaded, never committed) are cleaned by a job."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Block cố định (đơn giản, dedup kém khi chèn giữa file) hay content-defined chunking (dedup tốt, client tốn CPU hơn).",
+            "- Đồng bộ bằng đẩy (WebSocket, tức thì, giữ kết nối) hay long poll trên journal (đơn giản, đi qua proxy tốt).",
+            "- Object storage managed (S3) hay tự xây (Magic Pocket của Dropbox): tự xây chỉ đáng khi ở quy mô exabyte và chi phí là vấn đề chính."
+          ],
+          "en": [
+            "- Fixed blocks (simple, poor dedup on mid-file inserts) or content-defined chunking (good dedup, more client CPU).",
+            "- Push sync (WebSocket, instant, persistent connections) or long polling on the journal (simple, proxy-friendly).",
+            "- Managed object storage (S3) or building your own (Dropbox's Magic Pocket): building only pays off at exabyte scale when cost dominates."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-autocomplete",
+      "title": { "vi": "Case study: Search autocomplete (typeahead)", "en": "Case study: Search autocomplete (typeahead)" },
+      "priority": "important",
+      "requires": ["system-design-caching", "p5-trie"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Elasticsearch: Suggesters (completion suggester)", "url": "https://www.elastic.co/docs/reference/elasticsearch/rest-apis/search-suggesters" },
+        { "type": "article", "title": "Amazon Builders' Library: Caching challenges and strategies", "url": "https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" },
+        { "type": "docs", "title": "MDN: HTTP caching", "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** gợi ý tìm kiếm (typeahead): user gõ từng ký tự, hiện 5–10 gợi ý phổ biến nhất bắt đầu bằng prefix đó.",
+            "",
+            "Functional:",
+            "- Trả top-k gợi ý theo prefix, xếp theo độ phổ biến (và độ mới).",
+            "- Cập nhật theo xu hướng; lọc nội dung cấm.",
+            "- Đa ngôn ngữ: gõ không dấu vẫn khớp tiếng Việt có dấu.",
+            "",
+            "Non-functional:",
+            "- p99 < 50–100 ms, vì mỗi phím là một request.",
+            "- Read cực nặng; dữ liệu gợi ý được phép trễ vài phút tới vài giờ."
+          ],
+          "en": [
+            "**Prompt:** search suggestions (typeahead): as the user types each character, show the 5–10 most popular suggestions starting with that prefix.",
+            "",
+            "Functional:",
+            "- Return the top-k suggestions for a prefix, ranked by popularity (and recency).",
+            "- Follow trends; filter banned content.",
+            "- Multiple languages: typing without diacritics still matches accented Vietnamese.",
+            "",
+            "Non-functional:",
+            "- p99 < 50–100 ms, since every keystroke is a request.",
+            "- Extremely read-heavy; suggestion data may lag minutes to hours."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- 10M DAU × 10 lần tìm/ngày × ~6 ký tự = 600M request/ngày ≈ 7 000/s, peak ~20k/s (trước khi tính cache ở client và CDN).",
+            "- Tập query cần giữ: top 10M query × ~30 B ≈ 300 MB; trie kèm top-k ở mỗi node lớn hơn nhiều lần nhưng vẫn vừa RAM một máy (vài GB)."
+          ],
+          "en": [
+            "- 10M DAU × 10 searches/day × ~6 characters = 600M requests/day ≈ 7,000/s, ~20k/s peak (before client and CDN caching).",
+            "- Queries to keep: the top 10M × ~30 B ≈ 300 MB; a trie with top-k at each node is several times larger but still fits one machine's RAM (a few GB)."
+          ]
+        },
+        "design": {
+          "vi": [
+            "Hai đường tách nhau: **đường đọc** (trie trong RAM, phục vụ nhanh) và **đường cập nhật** (log tìm kiếm → đếm tần suất → dựng trie mới theo lô).",
+            "```text",
+            "đọc:     client (debounce 100 ms, cache theo prefix) ─► CDN / edge cache ─► suggest-service (trie trong RAM)",
+            "cập nhật: search logs ─► Kafka ─► aggregator (đếm theo cửa sổ, ví dụ 1 giờ, có decay)",
+            "          ─► bảng query → điểm ─► builder: dựng trie + top-k ở mỗi node ─► snapshot (object storage)",
+            "          ─► suggest-service nạp snapshot mới, đổi con trỏ (blue/green trong RAM)",
+            "```",
+            "- Mỗi node trie lưu sẵn top-k của prefix đó: tra cứu = đi theo prefix (O(độ dài prefix)) rồi trả list có sẵn, không duyệt subtree.",
+            "- API: `GET /suggest?q=ka&limit=10&lang=vi`; response cache được (`Cache-Control: max-age=60`)."
+          ],
+          "en": [
+            "Two separate paths: the **read path** (an in-memory trie, served fast) and the **update path** (search logs → frequency counts → a new trie built in batches).",
+            "```text",
+            "read:   client (100 ms debounce, per-prefix cache) ─► CDN / edge cache ─► suggest-service (in-memory trie)",
+            "update: search logs ─► Kafka ─► aggregator (windowed counts, e.g. 1 hour, with decay)",
+            "        ─► query → score table ─► builder: trie + top-k per node ─► snapshot (object storage)",
+            "        ─► suggest-service loads the new snapshot and swaps a pointer (in-memory blue/green)",
+            "```",
+            "- Each trie node stores the precomputed top-k for its prefix: a lookup walks the prefix (O(prefix length)) and returns the stored list, with no subtree traversal.",
+            "- API: `GET /suggest?q=ka&limit=10&lang=vi`; responses are cacheable (`Cache-Control: max-age=60`)."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Kích thước**: trie quá lớn thì shard theo prefix, nhưng phân bố lệch (nhiều query bắt đầu bằng cùng vài chữ); chia khoảng prefix theo dữ liệu thật, hoặc nhân bản toàn bộ nếu vừa RAM (đơn giản hơn, dễ scale đọc).",
+            "- **Xu hướng**: đếm theo cửa sổ thời gian với trọng số giảm dần (exponential decay) để query mới nổi lên nhanh; một lớp trending nhỏ cập nhật theo phút, trie chính dựng lại theo giờ hoặc ngày.",
+            "- **Giảm request**: debounce ở client, cache theo prefix ở client và CDN, chỉ gửi khi có ít nhất 2 ký tự.",
+            "- **Lọc và cá nhân hoá**: blocklist áp lúc build; cá nhân hoá (lịch sử user) trộn ở tầng phục vụ, không nhét vào trie chung.",
+            "- **Tiếng Việt**: chuẩn hoá (bỏ dấu, lowercase) khi build và khi tra, để “ha noi” khớp “Hà Nội”."
+          ],
+          "en": [
+            "- **Size**: shard an oversized trie by prefix, but the distribution is skewed (many queries share a few first letters); split prefix ranges by real data, or replicate the whole trie if it fits in RAM (simpler, scales reads easily).",
+            "- **Trends**: windowed counts with exponential decay so new queries rise quickly; a small trending layer updated every minute, the main trie rebuilt hourly or daily.",
+            "- **Fewer requests**: client debounce, per-prefix caching on the client and CDN, send only from 2 characters on.",
+            "- **Filtering and personalisation**: apply blocklists at build time; blend personalisation (user history) at serving time, never into the shared trie.",
+            "- **Vietnamese**: normalise (strip diacritics, lowercase) at build and lookup, so “ha noi” matches “Hà Nội”."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Trie tự dựng (nhanh nhất, toàn quyền) hay Elasticsearch completion suggester / edge n-gram (ít code, latency cao hơn, tốn bộ nhớ hơn).",
+            "- Độ tươi và chi phí: dựng lại liên tục tốn tài nguyên; phần lớn gợi ý ổn định, chỉ trending cần nhanh.",
+            "- Lưu sẵn top-k ở mỗi node: đọc O(prefix) nhưng tốn bộ nhớ và dựng lâu hơn; duyệt subtree khi đọc thì nhỏ hơn nhưng chậm với prefix ngắn."
+          ],
+          "en": [
+            "- A custom trie (fastest, full control) or Elasticsearch's completion suggester / edge n-grams (less code, higher latency, more memory).",
+            "- Freshness versus cost: continuous rebuilds are expensive; most suggestions are stable and only trends need speed.",
+            "- Precomputed top-k per node: O(prefix) reads but more memory and longer builds; traversing the subtree on read is smaller but slow for short prefixes."
+          ]
+        }
+      }
+    },
+    {
+      "id": "system-design-case-top-k",
+      "title": { "vi": "Case study: Top-K và leaderboard", "en": "Case study: Top-K and leaderboards" },
+      "priority": "important",
+      "requires": ["system-design-kafka", "p2-heap"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Redis: Sorted sets", "url": "https://redis.io/docs/latest/develop/data-types/sorted-sets/" },
+        { "type": "article", "title": "Cormode, Muthukrishnan: An Improved Data Stream Summary: The Count-Min Sketch", "url": "https://dsf.berkeley.edu/cs286/papers/countmin-latin2004.pdf" },
+        { "type": "article", "title": "Metwally et al.: Efficient Computation of Frequent and Top-k Elements in Data Streams (Space-Saving)", "url": "https://www.cs.ucsb.edu/sites/default/files/documents/2005-23.pdf" },
+        { "type": "docs", "title": "Redis: Top-K (probabilistic data type)", "url": "https://redis.io/docs/latest/develop/data-types/probabilistic/top-k/" }
+      ],
+      "notes": {
+        "requirements": {
+          "vi": [
+            "**Đề:** hai biến thể hay gặp:",
+            "1. **Leaderboard** game: điểm của từng người chơi, xem top 100 và thứ hạng của mình theo thời gian thực.",
+            "2. **Top-K heavy hitters**: K video, sản phẩm hay hashtag được xem nhiều nhất trong 1 phút, 1 giờ, 1 ngày qua, từ một luồng sự kiện rất lớn.",
+            "",
+            "Non-functional:",
+            "- Leaderboard: chính xác, cập nhật dưới một giây.",
+            "- Heavy hitters: luồng hàng trăm nghìn sự kiện/s; xấp xỉ chấp nhận được cho cửa sổ ngắn, chính xác hơn cho báo cáo ngày."
+          ],
+          "en": [
+            "**Prompt:** two common variants:",
+            "1. A game **leaderboard**: every player's score, the top 100 and your own rank in real time.",
+            "2. **Top-K heavy hitters**: the K most viewed videos, products or hashtags over the last minute, hour or day, from a very large event stream.",
+            "",
+            "Non-functional:",
+            "- Leaderboard: exact, updated within a second.",
+            "- Heavy hitters: hundreds of thousands of events/s; approximations are fine for short windows, more accuracy for daily reports."
+          ]
+        },
+        "estimates": {
+          "vi": [
+            "- Leaderboard: 10M người chơi × ~50 B trong sorted set ≈ 500 MB, một node Redis đủ; `ZADD`, `ZREVRANK` là O(log n).",
+            "- Heavy hitters: 500k view/s trên 100M video khác nhau; đếm chính xác mọi video mỗi phút là một hash map 100M khoá (vài GB) mỗi cửa sổ: tốn, phải chia nhỏ.",
+            "- Count-Min Sketch với sai số ε = 0.01% và xác suất đúng 99%: chiều rộng ⌈e/ε⌉ ≈ 27 183, độ sâu ⌈ln(1/δ)⌉ = 5 → ~136k counter ≈ 0.5 MB, không phụ thuộc số khoá."
+          ],
+          "en": [
+            "- Leaderboard: 10M players × ~50 B in a sorted set ≈ 500 MB, one Redis node is enough; `ZADD` and `ZREVRANK` are O(log n).",
+            "- Heavy hitters: 500k views/s over 100M distinct videos; exact per-minute counts for every video mean a 100M-key hash map (several GB) per window: costly, so split the work.",
+            "- A Count-Min Sketch with error ε = 0.01% and 99% confidence: width ⌈e/ε⌉ ≈ 27,183, depth ⌈ln(1/δ)⌉ = 5 → ~136k counters ≈ 0.5 MB, independent of the key count."
+          ]
+        },
+        "design": {
+          "vi": [
+            "```text",
+            "(1) Leaderboard",
+            "cập nhật điểm ─► Redis sorted set: ZINCRBY lb:{season} delta player",
+            "top 100:        ZREVRANGE lb:{season} 0 99 WITHSCORES",
+            "hạng của tôi:   ZREVRANK lb:{season} player",
+            "bền vững:       điểm ghi vào DB (nguồn sự thật); dựng lại sorted set khi cần",
+            "",
+            "(2) Heavy hitters",
+            "events ─► Kafka (key = video_id) ─► counter workers: đếm cục bộ theo cửa sổ 1 phút",
+            "       ─► mỗi worker gửi top-k cục bộ ─► aggregator: gộp → top-K toàn cục",
+            "       ─► lưu kết quả theo phút; giờ và ngày = gộp các phút (hoặc batch chính xác từ log)",
+            "```",
+            "Partition theo `video_id` nên mỗi video chỉ được đếm ở một worker; khi đó gộp top-k của từng worker cho ra top-K toàn cục **đúng**, vì một video nằm trong top-K toàn cục thì cũng nằm trong top-k của worker chứa nó."
+          ],
+          "en": [
+            "```text",
+            "(1) Leaderboard",
+            "score update ─► Redis sorted set: ZINCRBY lb:{season} delta player",
+            "top 100:        ZREVRANGE lb:{season} 0 99 WITHSCORES",
+            "my rank:        ZREVRANK lb:{season} player",
+            "durability:     scores written to a DB (source of truth); rebuild the sorted set when needed",
+            "",
+            "(2) Heavy hitters",
+            "events ─► Kafka (key = video_id) ─► counter workers: local counts per 1-minute window",
+            "       ─► each worker sends its local top-k ─► aggregator: merge → global top-K",
+            "       ─► store per-minute results; hours and days = merged minutes (or an exact batch from logs)",
+            "```",
+            "Partitioning by `video_id` means each video is counted by exactly one worker; merging the workers' top-k lists then gives the **exact** global top-K, because a video in the global top-K is also in the top-k of the worker that owns it."
+          ]
+        },
+        "deepDive": {
+          "vi": [
+            "- **Hot key**: một video viral dồn vào một partition. Đếm gộp trước ở producer theo lô (pre-aggregation), hoặc thêm salt rồi gộp count theo khoá (khi đó top-k cục bộ không còn đúng tuyệt đối).",
+            "- **Xấp xỉ**: Count-Min Sketch chỉ đếm dư, không bao giờ thiếu, sai số tối đa ε·N; đi cùng một heap kích thước k để giữ ứng viên. Space-Saving giữ đúng m bộ đếm và cho top-k kèm cận sai số.",
+            "- **Cửa sổ trượt**: giữ count theo bucket phút; cửa sổ 1 giờ = tổng 60 bucket gần nhất, trượt thì bỏ bucket cũ.",
+            "- **Lambda**: đường nhanh (xấp xỉ, giây) + đường chậm (batch chính xác từ log, giờ) ghi đè kết quả cũ.",
+            "- **Leaderboard rất lớn**: một sorted set khổng lồ là hot key; chia theo khu vực hoặc giải đấu, hoặc top chính xác + thứ hạng xấp xỉ (theo percentile) cho người ngoài top.",
+            "- **Bằng điểm**: ai đạt trước xếp trên. Ghép thời gian vào phần thấp của score, chú ý score của Redis là double (53 bit chính xác)."
+          ],
+          "en": [
+            "- **Hot keys**: a viral video lands on one partition. Pre-aggregate in batches at the producer, or salt the key and merge counts per key (local top-k is then no longer exact).",
+            "- **Approximation**: a Count-Min Sketch only overcounts, never undercounts, by at most ε·N; pair it with a size-k heap of candidates. Space-Saving keeps exactly m counters and yields top-k with error bounds.",
+            "- **Sliding windows**: keep per-minute bucket counts; a 1-hour window is the sum of the latest 60 buckets, dropping the oldest as it slides.",
+            "- **Lambda**: a fast path (approximate, seconds) + a slow path (exact batch from logs, hours) that overwrites earlier results.",
+            "- **Huge leaderboards**: one giant sorted set is a hot key; split by region or league, or keep an exact top plus approximate ranks (by percentile) for everyone else.",
+            "- **Ties**: whoever reached the score first ranks higher. Fold the time into the low part of the score, minding that Redis scores are doubles (53 bits of precision)."
+          ]
+        },
+        "tradeoffs": {
+          "vi": [
+            "- Chính xác hay bộ nhớ: hash map chính xác khi số khoá vừa RAM; sketch khi luồng và số khoá quá lớn mà xấp xỉ chấp nhận được.",
+            "- Redis sorted set cho leaderboard (đơn giản, chính xác, realtime) nhưng nằm trong RAM: cần nguồn sự thật bền vững để dựng lại.",
+            "- Stream processing (Flink, Kafka Streams) lo windowing, state và exactly-once nội bộ, thay vì tự viết worker."
+          ],
+          "en": [
+            "- Accuracy versus memory: exact hash maps when the keys fit in RAM; sketches when the stream and key space are too large and approximation is acceptable.",
+            "- Redis sorted sets for leaderboards (simple, exact, real-time), but in memory: keep a durable source of truth to rebuild from.",
+            "- Stream processors (Flink, Kafka Streams) handle windowing, state and internal exactly-once instead of hand-written workers."
+          ]
+        }
+      }
+    }
+  ]
+}

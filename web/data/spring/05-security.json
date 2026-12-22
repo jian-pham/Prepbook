@@ -1,0 +1,275 @@
+{
+  "id": "spring-security",
+  "name": { "vi": "Giai đoạn 5 · Spring Security", "en": "Phase 5 · Spring Security" },
+  "items": [
+    {
+      "id": "spring-security-architecture",
+      "title": { "vi": "Kiến trúc Spring Security: filter chain", "en": "Spring Security architecture: the filter chain" },
+      "priority": "must",
+      "requires": ["spring-mvc-request-flow"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Servlet Security: The Big Picture", "url": "https://docs.spring.io/spring-security/reference/servlet/architecture.html" },
+        { "type": "docs", "title": "Servlet Authentication Architecture", "url": "https://docs.spring.io/spring-security/reference/servlet/authentication/architecture.html" },
+        { "type": "docs", "title": "Authorization Architecture", "url": "https://docs.spring.io/spring-security/reference/servlet/authorization/architecture.html" },
+        { "type": "docs", "title": "Cross Site Request Forgery (CSRF)", "url": "https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Spring Security cho servlet là một chuỗi Filter: `DelegatingFilterProxy` (filter đăng ký với Servlet container) → `FilterChainProxy` (bean `springSecurityFilterChain`) → chọn `SecurityFilterChain` **đầu tiên** khớp request → chạy các filter bên trong theo thứ tự cố định.",
+            "- Authentication (bạn là ai) vs authorization (bạn được làm gì). Kết quả xác thực là một `Authentication` (principal, credentials, authorities) đặt trong `SecurityContextHolder`, mặc định lưu trong `ThreadLocal`.",
+            "- Xác thực: một filter (`BearerTokenAuthenticationFilter`, `UsernamePasswordAuthenticationFilter`...) tạo token chưa xác thực → `AuthenticationManager` (`ProviderManager`) → các `AuthenticationProvider` → `Authentication` đã xác thực, hoặc `AuthenticationException`.",
+            "- Phân quyền: `AuthorizationFilter` (cuối chuỗi) hỏi `AuthorizationManager` theo các rule `authorizeHttpRequests`. `ExceptionTranslationFilter` biến `AuthenticationException` thành 401 (qua `AuthenticationEntryPoint`) và `AccessDeniedException` thành 403 (qua `AccessDeniedHandler`)."
+          ],
+          "en": [
+            "- Servlet Spring Security is a chain of Filters: `DelegatingFilterProxy` (registered with the Servlet container) → `FilterChainProxy` (the `springSecurityFilterChain` bean) → the **first** `SecurityFilterChain` matching the request → its filters in a fixed order.",
+            "- Authentication (who you are) vs authorization (what you may do). Authentication produces an `Authentication` (principal, credentials, authorities) stored in the `SecurityContextHolder`, a `ThreadLocal` by default.",
+            "- Authentication flow: a filter (`BearerTokenAuthenticationFilter`, `UsernamePasswordAuthenticationFilter`...) builds an unauthenticated token → the `AuthenticationManager` (`ProviderManager`) → its `AuthenticationProvider`s → an authenticated `Authentication` or an `AuthenticationException`.",
+            "- Authorization: the `AuthorizationFilter` (last in the chain) asks an `AuthorizationManager` using the `authorizeHttpRequests` rules. `ExceptionTranslationFilter` turns an `AuthenticationException` into 401 (through the `AuthenticationEntryPoint`) and an `AccessDeniedException` into 403 (through the `AccessDeniedHandler`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Bean",
+            "SecurityFilterChain api(HttpSecurity http) throws Exception {",
+            "    http",
+            "        .securityMatcher(\"/api/**\")",
+            "        .csrf(csrf -> csrf.disable())                         // bearer tokens only, no cookies",
+            "        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))",
+            "        .authorizeHttpRequests(auth -> auth",
+            "            .requestMatchers(HttpMethod.GET, \"/api/public/**\").permitAll()",
+            "            .requestMatchers(\"/api/admin/**\").hasRole(\"ADMIN\")",
+            "            .anyRequest().authenticated())",
+            "        .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));",
+            "    return http.build();",
+            "}",
+            "```",
+            "- Nhiều `SecurityFilterChain` (API bằng JWT, actuator trên management port, UI bằng session): mỗi chain có `securityMatcher` và `@Order`; chain đầu tiên khớp sẽ thắng.",
+            "- Debug: `logging.level.org.springframework.security=TRACE` in từng filter đã chạy và lý do bị từ chối.",
+            "- Spring Security 6 (Boot 3) bỏ `WebSecurityConfigurerAdapter`: cấu hình bằng bean `SecurityFilterChain` và lambda DSL; `authorizeRequests` → `authorizeHttpRequests`, `antMatchers` → `requestMatchers`."
+          ],
+          "en": [
+            "```java",
+            "@Bean",
+            "SecurityFilterChain api(HttpSecurity http) throws Exception {",
+            "    http",
+            "        .securityMatcher(\"/api/**\")",
+            "        .csrf(csrf -> csrf.disable())                         // bearer tokens only, no cookies",
+            "        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))",
+            "        .authorizeHttpRequests(auth -> auth",
+            "            .requestMatchers(HttpMethod.GET, \"/api/public/**\").permitAll()",
+            "            .requestMatchers(\"/api/admin/**\").hasRole(\"ADMIN\")",
+            "            .anyRequest().authenticated())",
+            "        .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()));",
+            "    return http.build();",
+            "}",
+            "```",
+            "- Several `SecurityFilterChain`s (JWT for the API, the management port for actuator, sessions for a UI): each has a `securityMatcher` and an `@Order`; the first match wins.",
+            "- Debugging: `logging.level.org.springframework.security=TRACE` prints every filter that ran and why access was denied.",
+            "- Spring Security 6 (Boot 3) removed `WebSecurityConfigurerAdapter`: configure `SecurityFilterChain` beans with the lambda DSL; `authorizeRequests` → `authorizeHttpRequests`, `antMatchers` → `requestMatchers`."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi service có endpoint; kể cả service nội bộ sau gateway cũng nên tự verify token (zero trust), ít nhất là chữ ký JWT.",
+            "- Phỏng vấn: vẽ filter chain, 401 vs 403, `SecurityContextHolder` dùng `ThreadLocal` thì code async bị ảnh hưởng gì, khi nào được tắt CSRF."
+          ],
+          "en": [
+            "- Every service with endpoints; even internal services behind a gateway should verify tokens themselves (zero trust), at least the JWT signature.",
+            "- Interview: draw the filter chain, 401 vs 403, what a `ThreadLocal` `SecurityContextHolder` means for async code, when CSRF may be disabled."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Rule `authorizeHttpRequests` sai thứ tự: rule rộng (`/api/**`, `anyRequest`) đứng trước rule hẹp → rule hẹp không bao giờ được xét.",
+            "- Tắt CSRF cho app xác thực bằng cookie session → lỗ hổng CSRF. Chỉ tắt khi xác thực bằng header (Bearer) mà trình duyệt không tự gửi.",
+            "- Tự viết filter JWT, đặt sai vị trí trong chain hoặc quên dọn `SecurityContextHolder` → context rò giữa các request.",
+            "- `/actuator/**` được `permitAll` trên cùng port với API → lộ `env`, `heapdump`.",
+            "- `SecurityContext` không tự sang thread `@Async` hay executor → code async chạy như anonymous.",
+            "- CORS cấu hình ở MVC nhưng Security chặn preflight `OPTIONS` trước → cần bật `http.cors(...)`."
+          ],
+          "en": [
+            "- `authorizeHttpRequests` rules in the wrong order: a broad rule (`/api/**`, `anyRequest`) before a narrow one → the narrow one is never evaluated.",
+            "- Disabling CSRF for an app that authenticates with session cookies → a CSRF hole. Only disable it when authentication is a header (Bearer) the browser does not send by itself.",
+            "- A hand-written JWT filter in the wrong place, or one that never clears the `SecurityContextHolder` → context leaking between requests.",
+            "- `/actuator/**` set to `permitAll` on the API port → `env` and `heapdump` exposed.",
+            "- The `SecurityContext` does not follow `@Async` or executor threads → async code runs as anonymous.",
+            "- CORS configured in MVC while Security rejects the `OPTIONS` preflight first → enable `http.cors(...)`."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-security-jwt",
+      "title": { "vi": "JWT và OAuth2 Resource Server", "en": "JWT and the OAuth2 resource server" },
+      "priority": "must",
+      "requires": ["spring-security-architecture"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "OAuth 2.0 Resource Server JWT", "url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html" },
+        { "type": "docs", "title": "RFC 8725: JSON Web Token Best Current Practices", "url": "https://www.rfc-editor.org/rfc/rfc8725" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- JWT: `header.payload.signature`, mỗi phần mã hoá base64url; payload là các claim (`iss`, `sub`, `aud`, `exp`, `iat`, `scope`, role). Token được **ký**, không được mã hoá: ai cũng đọc được payload, nên không đặt dữ liệu nhạy cảm vào.",
+            "- Ký đối xứng (HS256: một secret chung, ai verify được thì cũng ký được) vs bất đối xứng (RS256/ES256: Authorization Server giữ private key, resource server chỉ cần public key lấy từ JWK Set). Nhiều service thì chọn bất đối xứng.",
+            "- Vai trò OAuth2: Authorization Server (Keycloak, Auth0, Spring Authorization Server) phát token; Resource Server (service của bạn) chỉ verify; client lấy token và gửi kèm. Resource server của Spring Security verify chữ ký, `exp`/`nbf` (mặc định chấp nhận lệch đồng hồ 60 giây), `iss`, rồi map claim thành authority.",
+            "- Stateless: server không lưu session, scale dễ; đổi lại, thu hồi token trước khi hết hạn là bài toán khó."
+          ],
+          "en": [
+            "- JWT: `header.payload.signature`, each part base64url-encoded; the payload holds claims (`iss`, `sub`, `aud`, `exp`, `iat`, `scope`, roles). The token is **signed**, not encrypted: anyone can read the payload, so keep sensitive data out of it.",
+            "- Symmetric signing (HS256: one shared secret, so whoever can verify can also sign) vs asymmetric (RS256/ES256: the Authorization Server holds the private key and resource servers only need the public key from the JWK Set). Choose asymmetric when there are many services.",
+            "- OAuth2 roles: the Authorization Server (Keycloak, Auth0, Spring Authorization Server) issues tokens; the Resource Server (your service) only verifies them; the client obtains and sends them. Spring Security's resource server checks the signature, `exp`/`nbf` (60 seconds of clock skew allowed by default) and `iss`, then maps claims to authorities.",
+            "- Stateless: no server-side session, easy to scale; the price is that revoking a token before it expires is hard."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Cấu hình tối thiểu: `spring.security.oauth2.resourceserver.jwt.issuer-uri=https://idp.example.com/realms/shop` → Boot tìm JWK Set qua OpenID discovery, cache key và chọn key theo `kid` khi Authorization Server xoay key.",
+            "- Map quyền: mặc định claim `scope`/`scp` → authority `SCOPE_xxx`. Role nằm ở claim khác (vd. `roles`, hoặc claim lồng của Keycloak) → viết `JwtAuthenticationConverter` riêng.",
+            "```java",
+            "@Bean",
+            "JwtAuthenticationConverter jwtAuthenticationConverter() {",
+            "    JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();",
+            "    roles.setAuthoritiesClaimName(\"roles\");",
+            "    roles.setAuthorityPrefix(\"ROLE_\");",
+            "    JwtAuthenticationConverter converter = new JwtAuthenticationConverter();",
+            "    converter.setJwtGrantedAuthoritiesConverter(roles);",
+            "    return converter;",
+            "}",
+            "```",
+            "- Kiểm tra `aud` (token phát cho service khác không được dùng ở đây): thêm một `OAuth2TokenValidator<Jwt>` vào decoder, hoặc dùng property `audiences` của Boot.",
+            "- Thu hồi và đăng xuất: access token ngắn (5–15 phút) + refresh token lưu phía server, xoay vòng (rotation) và thu hồi được; cần thu hồi tức thì thì dùng denylist `jti` trong Redis tới lúc `exp`, hoặc opaque token + introspection (đổi lại một lời gọi mạng mỗi request).",
+            "- Microservices: gateway verify rồi chuyển tiếp token (token relay) hoặc đổi token (token exchange); service phía sau vẫn verify chữ ký và tự phân quyền."
+          ],
+          "en": [
+            "- Minimal setup: `spring.security.oauth2.resourceserver.jwt.issuer-uri=https://idp.example.com/realms/shop` → Boot finds the JWK Set through OpenID discovery, caches the keys and picks one by `kid` when the Authorization Server rotates keys.",
+            "- Authorities: by default the `scope`/`scp` claim becomes `SCOPE_xxx` authorities. Roles in another claim (say `roles`, or Keycloak's nested claim) need a custom `JwtAuthenticationConverter`.",
+            "```java",
+            "@Bean",
+            "JwtAuthenticationConverter jwtAuthenticationConverter() {",
+            "    JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();",
+            "    roles.setAuthoritiesClaimName(\"roles\");",
+            "    roles.setAuthorityPrefix(\"ROLE_\");",
+            "    JwtAuthenticationConverter converter = new JwtAuthenticationConverter();",
+            "    converter.setJwtGrantedAuthoritiesConverter(roles);",
+            "    return converter;",
+            "}",
+            "```",
+            "- Check `aud` (a token issued for another service must not work here): add an `OAuth2TokenValidator<Jwt>` to the decoder, or use Boot's `audiences` property.",
+            "- Revocation and logout: short access tokens (5–15 minutes) + server-side refresh tokens that rotate and can be revoked; for instant revocation, a `jti` denylist in Redis until `exp`, or opaque tokens with introspection (one network call per request).",
+            "- Microservices: the gateway verifies and relays the token (token relay) or exchanges it (token exchange); downstream services still verify the signature and authorize on their own."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- API cho SPA và mobile, nhiều service cần xác thực mà không gọi về một session store chung.",
+            "- Web app server-side một khối: session cookie vẫn tốt hơn (thu hồi dễ, JavaScript không chạm được token).",
+            "- Phỏng vấn: cấu trúc JWT, ký vs mã hoá, HS256 vs RS256, thu hồi token, client lưu token ở đâu, refresh token rotation."
+          ],
+          "en": [
+            "- APIs for SPAs and mobile apps; many services that must authenticate without calling a shared session store.",
+            "- A monolithic server-rendered web app: session cookies are still better (easy revocation, JavaScript never touches the token).",
+            "- Interview: JWT structure, signing vs encryption, HS256 vs RS256, revocation, where clients store tokens, refresh token rotation."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Chấp nhận `alg: none` hoặc để header token quyết định thuật toán (thư viện tự viết); HS256 với secret ngắn, cùng secret cho mọi service.",
+            "- Không kiểm tra `aud`/`iss` → token của hệ thống khác cũng dùng được.",
+            "- Access token sống nhiều ngày và không có cách thu hồi.",
+            "- Lưu JWT trong `localStorage` → XSS lấy được token; chuyển sang cookie `HttpOnly` thì phải chống CSRF.",
+            "- Nhét quyền chi tiết và dữ liệu cá nhân vào token → token to (header vượt giới hạn của proxy) và lộ dữ liệu.",
+            "- Tự viết filter parse JWT thay vì dùng resource server: sót kiểm tra `exp`, không xoay key, trả 500 thay vì 401."
+          ],
+          "en": [
+            "- Accepting `alg: none` or letting the token header choose the algorithm (home-made libraries); HS256 with a short secret shared by every service.",
+            "- Not checking `aud`/`iss` → tokens from another system work too.",
+            "- Access tokens valid for days with no way to revoke them.",
+            "- JWTs in `localStorage` → XSS can steal them; moving to `HttpOnly` cookies brings back CSRF protection.",
+            "- Fine-grained permissions and personal data in the token → large tokens (headers over proxy limits) and leaked data.",
+            "- A hand-written JWT filter instead of the resource server: missed `exp` checks, no key rotation, 500 instead of 401."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-method-security",
+      "title": { "vi": "Method security và phân quyền theo dữ liệu", "en": "Method security and object-level authorization" },
+      "priority": "important",
+      "requires": ["spring-security-jwt", "spring-aop-proxies"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Method Security", "url": "https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html" },
+        { "type": "docs", "title": "Concurrency Support (SecurityContext across threads)", "url": "https://docs.spring.io/spring-security/reference/servlet/integrations/concurrency.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@EnableMethodSecurity` bật `@PreAuthorize`, `@PostAuthorize`, `@PreFilter`, `@PostFilter` (thay `@EnableGlobalMethodSecurity` cũ). Đây là AOP proxy, kiểm tra quyền trước hoặc sau khi gọi method bằng biểu thức SpEL.",
+            "- Rule theo URL (`authorizeHttpRequests`) trả lời \"role nào được gọi endpoint này\"; method security trả lời được \"user này có được đụng vào **object này** không\" (object-level authorization), nơi hay có lỗi IDOR: đổi `id` trên URL để xem dữ liệu của người khác."
+          ],
+          "en": [
+            "- `@EnableMethodSecurity` enables `@PreAuthorize`, `@PostAuthorize`, `@PreFilter`, `@PostFilter` (replacing the old `@EnableGlobalMethodSecurity`). It is an AOP proxy that checks SpEL expressions before or after the call.",
+            "- URL rules (`authorizeHttpRequests`) answer \"which role may call this endpoint\"; method security can answer \"may this user touch **this object**\" (object-level authorization), the home of IDOR bugs: change the `id` in the URL and read someone else's data."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@PreAuthorize(\"hasAuthority('SCOPE_invoice:write') and @invoiceAccess.canEdit(#invoiceId, authentication)\")",
+            "public void approve(long invoiceId) { /* ... */ }",
+            "",
+            "@PostAuthorize(\"returnObject.ownerId() == authentication.name\")",
+            "public InvoiceView get(long id) { /* ... */ }",
+            "```",
+            "- Đưa logic phức tạp vào một bean (`@invoiceAccess`) để test được, thay vì SpEL dài.",
+            "- Đa tenant: lọc theo tenant ngay trong query (`where tenant_id = :tenant`) an toàn và nhanh hơn `@PostFilter` (tải hết rồi mới lọc trong bộ nhớ).",
+            "- Truyền `SecurityContext` sang thread khác: bọc executor bằng `DelegatingSecurityContextAsyncTaskExecutor`, hoặc một `TaskDecorator` copy context."
+          ],
+          "en": [
+            "```java",
+            "@PreAuthorize(\"hasAuthority('SCOPE_invoice:write') and @invoiceAccess.canEdit(#invoiceId, authentication)\")",
+            "public void approve(long invoiceId) { /* ... */ }",
+            "",
+            "@PostAuthorize(\"returnObject.ownerId() == authentication.name\")",
+            "public InvoiceView get(long id) { /* ... */ }",
+            "```",
+            "- Move complex logic into a bean (`@invoiceAccess`) so it can be tested, instead of long SpEL.",
+            "- Multi-tenancy: filtering by tenant in the query (`where tenant_id = :tenant`) is safer and faster than `@PostFilter` (load everything, then filter in memory).",
+            "- Carrying the `SecurityContext` to other threads: wrap the executor in a `DelegatingSecurityContextAsyncTaskExecutor`, or use a `TaskDecorator` that copies the context."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Endpoint chung cho nhiều role với quyền khác nhau trên dữ liệu; service được gọi từ nhiều đường (REST, Kafka listener, job) cần chung một chỗ kiểm tra.",
+            "- Phỏng vấn: IDOR là gì và chặn ở tầng nào; `@PreAuthorize` vs rule theo URL."
+          ],
+          "en": [
+            "- One endpoint shared by roles with different rights over the data; services reached from several paths (REST, Kafka listeners, jobs) that need one place for the check.",
+            "- Interview: what IDOR is and which layer stops it; `@PreAuthorize` vs URL rules."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Self-invocation: method `@PreAuthorize` được gọi trong cùng class → không được kiểm tra.",
+            "- Quên `@EnableMethodSecurity` → annotation có mặt nhưng không có tác dụng, không lỗi gì; luôn có test kiểm tra 403.",
+            "- Gọi method có `@PreAuthorize` từ Kafka listener hay job (không có `Authentication`) → `AuthenticationCredentialsNotFoundException`.",
+            "- `@PostFilter` trên danh sách lớn: tải hết rồi bỏ phần lớn, vừa chậm vừa phá phân trang.",
+            "- Chỉ ẩn nút ở frontend mà không kiểm quyền ở backend."
+          ],
+          "en": [
+            "- Self-invocation: a `@PreAuthorize` method called from the same class → never checked.",
+            "- Forgetting `@EnableMethodSecurity` → the annotations are present but inert, with no error; always have a test asserting 403.",
+            "- Calling a `@PreAuthorize` method from a Kafka listener or job (no `Authentication`) → `AuthenticationCredentialsNotFoundException`.",
+            "- `@PostFilter` on large lists: load everything and discard most of it, slow and breaks pagination.",
+            "- Hiding buttons in the frontend without checking permissions in the backend."
+          ]
+        }
+      }
+    }
+  ]
+}

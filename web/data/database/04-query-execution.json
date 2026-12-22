@@ -1,0 +1,461 @@
+{
+  "id": "database-query-execution",
+  "name": { "vi": "Giai đoạn 4 · Query execution và tuning", "en": "Phase 4 · Query execution and tuning" },
+  "items": [
+    {
+      "id": "database-query-planner",
+      "title": { "vi": "Optimizer: cost model, statistics, cardinality estimation", "en": "The optimizer: cost model, statistics, cardinality estimation" },
+      "priority": "must",
+      "requires": ["database-composite-covering-index"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Statistics used by the planner", "url": "https://www.postgresql.org/docs/current/planner-stats.html" },
+        { "type": "docs", "title": "PostgreSQL · Row estimation examples", "url": "https://www.postgresql.org/docs/current/row-estimation-examples.html" },
+        { "type": "docs", "title": "SQL Server · Statistics", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/statistics/statistics" },
+        { "type": "docs", "title": "SQL Server · Cardinality estimation", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/cardinality-estimation-sql-server" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- SQL là khai báo; **optimizer** sinh nhiều plan tương đương (thứ tự join, thuật toán join, index nào, seek hay scan) rồi chọn plan có **cost** ước lượng thấp nhất. Cost là đơn vị trừu tượng (PostgreSQL: `seq_page_cost`, `random_page_cost`, `cpu_tuple_cost`...), không phải mili giây.",
+            "- Đầu vào quan trọng nhất là **cardinality estimate**: mỗi bước trả về bao nhiêu row. Ước lượng sai một bậc → chọn sai join, sai index, cấp memory sai.",
+            "- **Statistics**: số row, số page, histogram, most common values (MCV), số giá trị khác nhau (`n_distinct`), tỷ lệ NULL, correlation. PostgreSQL thu bằng `ANALYZE` (autovacuum tự chạy); SQL Server tự tạo và cập nhật statistics.",
+            "- Mặc định coi các column độc lập: `pol = 'VNSGN' AND carrier = 'X'` bị ước lượng thấp vì nhân hai selectivity. Sửa bằng extended statistics (`CREATE STATISTICS`) hoặc multi-column statistics.",
+            "- Join nhiều table làm số plan bùng nổ: PostgreSQL chuyển sang GEQO khi số table chạm `geqo_threshold` (mặc định 12)."
+          ],
+          "en": [
+            "- SQL is declarative; the **optimizer** generates equivalent plans (join order, join algorithm, which index, seek or scan) and picks the lowest estimated **cost**. Cost is an abstract unit (PostgreSQL: `seq_page_cost`, `random_page_cost`, `cpu_tuple_cost`...), not milliseconds.",
+            "- The most important input is the **cardinality estimate**: how many rows each step returns. An estimate off by an order of magnitude → the wrong join, the wrong index, the wrong memory grant.",
+            "- **Statistics**: row and page counts, histograms, most common values (MCV), distinct counts (`n_distinct`), null fraction, correlation. PostgreSQL gathers them with `ANALYZE` (autovacuum runs it); SQL Server auto-creates and auto-updates statistics.",
+            "- Columns are assumed independent: `pol = 'VNSGN' AND carrier = 'X'` is underestimated because two selectivities are multiplied. Fix with extended statistics (`CREATE STATISTICS`) or multi-column statistics.",
+            "- Many-table joins explode the plan space: PostgreSQL switches to GEQO at `geqo_threshold` tables (12 by default)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- what does the planner believe about a column?",
+            "SELECT attname, n_distinct, null_frac, most_common_vals, correlation",
+            "FROM pg_stats WHERE tablename = 'shipment' AND attname = 'status';",
+            "",
+            "ANALYZE shipment;                                                  -- refresh statistics",
+            "ALTER TABLE shipment ALTER COLUMN pol SET STATISTICS 1000;         -- a finer histogram",
+            "CREATE STATISTICS st_shipment_route (dependencies, ndistinct) ON pol, pod FROM shipment;",
+            "",
+            "-- SQL Server",
+            "UPDATE STATISTICS dbo.shipment WITH FULLSCAN;",
+            "DBCC SHOW_STATISTICS ('dbo.shipment', 'ix_shipment_etd');",
+            "```",
+            "- So `rows` ước lượng với actual rows trong `EXPLAIN ANALYZE` / actual plan: node nào lệch lớn thì sửa ở đó (statistics, viết lại predicate, extended statistics)."
+          ],
+          "en": [
+            "```sql",
+            "-- what does the planner believe about a column?",
+            "SELECT attname, n_distinct, null_frac, most_common_vals, correlation",
+            "FROM pg_stats WHERE tablename = 'shipment' AND attname = 'status';",
+            "",
+            "ANALYZE shipment;                                                  -- refresh statistics",
+            "ALTER TABLE shipment ALTER COLUMN pol SET STATISTICS 1000;         -- a finer histogram",
+            "CREATE STATISTICS st_shipment_route (dependencies, ndistinct) ON pol, pod FROM shipment;",
+            "",
+            "-- SQL Server",
+            "UPDATE STATISTICS dbo.shipment WITH FULLSCAN;",
+            "DBCC SHOW_STATISTICS ('dbo.shipment', 'ix_shipment_etd');",
+            "```",
+            "- Compare estimated `rows` with actual rows in `EXPLAIN ANALYZE` / the actual plan: fix the node where they diverge most (statistics, rewritten predicates, extended statistics)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Query 'tự nhiên chậm' sau khi load dữ liệu lớn, sau khi thêm partition mới hay sau bulk delete → nghi statistics cũ trước tiên.",
+            "- Table tăng theo thời gian (shipment mỗi ngày): giá trị mới nằm ngoài histogram (ascending key problem, rõ nhất ở SQL Server) → ước lượng gần 1 row.",
+            "- Phỏng vấn 'vì sao DB không dùng index của tôi?' → selectivity thấp, statistics cũ, kiểu dữ liệu không khớp, hoặc cost model tính ra scan rẻ hơn (và thường đúng)."
+          ],
+          "en": [
+            "- A query 'suddenly slow' after a large load, a new partition or a bulk delete → suspect stale statistics first.",
+            "- Tables growing over time (shipments every day): new values fall outside the histogram (the ascending key problem, most visible in SQL Server) → an estimate of about 1 row.",
+            "- 'Why doesn't the database use my index?' → low selectivity, stale statistics, mismatched types, or the cost model finds a scan cheaper (and is usually right)."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Dùng hint hay force index để chữa estimate sai: plan bị đóng cứng, dữ liệu đổi là chậm; sửa statistics trước.",
+            "- SQL Server: table variable và multi-statement table-valued function có estimate cố định (1 hoặc 100 row) → plan tệ.",
+            "- Tắt autovacuum/auto statistics trên table lớn, hoặc sample quá nhỏ cho dữ liệu lệch (skewed): giá trị nóng không có trong MCV.",
+            "- Hạ `random_page_cost` tùy tiện mà không đo: hợp với SSD nhưng đổi plan của mọi query."
+          ],
+          "en": [
+            "- Using hints or forced indexes to cure a bad estimate: the plan is frozen and degrades when data changes; fix statistics first.",
+            "- SQL Server: table variables and multi-statement table-valued functions get fixed estimates (1 or 100 rows) → bad plans.",
+            "- Disabling autovacuum/auto statistics on big tables, or sampling too little for skewed data: hot values are missing from the MCV list.",
+            "- Lowering `random_page_cost` without measuring: right for SSDs, but it changes the plan of every query."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-explain-plans",
+      "title": { "vi": "Đọc EXPLAIN và execution plan", "en": "Reading EXPLAIN and execution plans" },
+      "priority": "must",
+      "requires": ["database-query-planner"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Using EXPLAIN", "url": "https://www.postgresql.org/docs/current/using-explain.html" },
+        { "type": "docs", "title": "SQL Server · Execution plans", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/execution-plans" },
+        { "type": "article", "title": "Use The Index, Luke · PostgreSQL plan operations", "url": "https://use-the-index-luke.com/sql/explain-plan/postgresql/operations" },
+        { "type": "visual", "title": "explain.dalibo.com · PostgreSQL plan visualizer", "url": "https://explain.dalibo.com/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Plan là cây operator; dữ liệu chảy từ lá lên gốc. Mỗi node có loại operator, cost ước lượng (`startup..total`), số row ước lượng, `width`; với `ANALYZE` có thêm actual time, actual rows và `loops`.",
+            "- `EXPLAIN` chỉ ước lượng, không chạy. `EXPLAIN (ANALYZE, BUFFERS)` chạy thật và cho số page đọc từ cache (`shared hit`) và từ disk (`read`).",
+            "- Operator hay gặp ở PostgreSQL: Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan; Nested Loop, Hash Join, Merge Join; Sort, HashAggregate, Limit. SQL Server: Clustered Index Scan/Seek, Key Lookup, Hash Match, Sort, Spool.",
+            "- SQL Server: estimated và **actual execution plan**, cảnh báo trong plan (spill to tempdb, implicit conversion, missing index), `SET STATISTICS IO, TIME ON` cho logical reads."
+          ],
+          "en": [
+            "- A plan is a tree of operators; data flows from the leaves to the root. Each node shows its operator, estimated cost (`startup..total`), estimated rows and `width`; with `ANALYZE` also actual time, actual rows and `loops`.",
+            "- `EXPLAIN` only estimates and does not run the query. `EXPLAIN (ANALYZE, BUFFERS)` runs it and reports pages read from cache (`shared hit`) and from disk (`read`).",
+            "- Common PostgreSQL operators: Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan; Nested Loop, Hash Join, Merge Join; Sort, HashAggregate, Limit. SQL Server: Clustered Index Scan/Seek, Key Lookup, Hash Match, Sort, Spool.",
+            "- SQL Server: estimated versus **actual execution plans**, plan warnings (spill to tempdb, implicit conversion, missing index), `SET STATISTICS IO, TIME ON` for logical reads."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "EXPLAIN (ANALYZE, BUFFERS)",
+            "SELECT s.id, c.name FROM shipment s JOIN customer c ON c.id = s.customer_id",
+            "WHERE s.tenant_id = 7 AND s.etd >= DATE '2026-11-01';",
+            "",
+            "-- EXPLAIN ANALYZE really runs DML: wrap it",
+            "BEGIN; EXPLAIN ANALYZE DELETE FROM job WHERE status = 'DONE'; ROLLBACK;",
+            "```",
+            "1. Node nào tốn nhiều thời gian nhất (actual time × loops)?",
+            "2. Estimated rows và actual rows lệch ở đâu?",
+            "3. `Rows Removed by Filter` có lớn không?",
+            "4. Sort/Hash có spill ra disk không (`external merge`, `Disk:`)?",
+            "5. Bao nhiêu buffer phải đọc?",
+            "- Actual time và rows của node bên trong Nested Loop là **trung bình mỗi loop**: nhân với `loops`.",
+            "- Production: bật `auto_explain` và `pg_stat_statements` (SQL Server: Query Store) để bắt plan thật của query chậm."
+          ],
+          "en": [
+            "```sql",
+            "EXPLAIN (ANALYZE, BUFFERS)",
+            "SELECT s.id, c.name FROM shipment s JOIN customer c ON c.id = s.customer_id",
+            "WHERE s.tenant_id = 7 AND s.etd >= DATE '2026-11-01';",
+            "",
+            "-- EXPLAIN ANALYZE really runs DML: wrap it",
+            "BEGIN; EXPLAIN ANALYZE DELETE FROM job WHERE status = 'DONE'; ROLLBACK;",
+            "```",
+            "1. Which node takes the most time (actual time × loops)?",
+            "2. Where do estimated and actual rows diverge?",
+            "3. Is `Rows Removed by Filter` large?",
+            "4. Does a Sort/Hash spill to disk (`external merge`, `Disk:`)?",
+            "5. How many buffers are read?",
+            "- Actual time and rows of a node inside a Nested Loop are **per-loop averages**: multiply by `loops`.",
+            "- In production, enable `auto_explain` and `pg_stat_statements` (SQL Server: Query Store) to capture real plans of slow queries."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi lần tối ưu query: lấy plan trước và sau, so số buffer/logical reads chứ không chỉ thời gian (cache làm lần chạy thứ hai nhanh hơn).",
+            "- Kể trong phỏng vấn theo khung: 'query invoice 8 s → 200 ms: plan cho thấy Index Scan + 40 nghìn Key Lookup, estimate 50 row; thêm covering index và sửa implicit conversion → Index Seek'.",
+            "- Trên production lấy plan thật từ Query Store / `auto_explain`; plan trên máy dev với ít dữ liệu thường khác hẳn."
+          ],
+          "en": [
+            "- Every tuning session: capture the plan before and after, comparing buffers/logical reads, not just time (caching makes the second run faster).",
+            "- In an interview, tell it as: 'invoice query 8 s → 200 ms: the plan showed an Index Scan with 40 thousand Key Lookups against an estimate of 50 rows; a covering index and fixing an implicit conversion gave an Index Seek'.",
+            "- In production take real plans from Query Store / `auto_explain`; plans on a dev box with little data are often completely different."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Đọc cost như thời gian, hoặc so cost giữa hai query khác nhau.",
+            "- Chỉ chạy `EXPLAIN` không `ANALYZE`: không thấy estimate sai ở đâu.",
+            "- Quên `loops`: node 0,05 ms × 200 nghìn loop = 10 s.",
+            "- Tối ưu trên DB dev vài nghìn row: plan khác production; cần dữ liệu cỡ thật hoặc statistics thật.",
+            "- Làm theo nguyên văn gợi ý 'missing index' của SQL Server: hay đề xuất index trùng hoặc `INCLUDE` quá nhiều column."
+          ],
+          "en": [
+            "- Reading cost as time, or comparing costs across different queries.",
+            "- Running `EXPLAIN` without `ANALYZE`: you cannot see where estimates go wrong.",
+            "- Forgetting `loops`: a 0.05 ms node × 200 thousand loops = 10 s.",
+            "- Tuning on a dev database with a few thousand rows: the plan differs from production; use realistic data or real statistics.",
+            "- Applying SQL Server 'missing index' suggestions verbatim: they often duplicate indexes or `INCLUDE` too many columns."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-join-algorithms",
+      "title": { "vi": "Thuật toán join: nested loop, hash, merge", "en": "Join algorithms: nested loop, hash, merge" },
+      "priority": "important",
+      "requires": ["database-explain-plans"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Use The Index, Luke · Nested loops join and the N+1 problem", "url": "https://use-the-index-luke.com/sql/join/nested-loops-join-n1-problem" },
+        { "type": "article", "title": "Use The Index, Luke · Hash join", "url": "https://use-the-index-luke.com/sql/join/hash-join-partial-objects" },
+        { "type": "article", "title": "Use The Index, Luke · Sort-merge join", "url": "https://use-the-index-luke.com/sql/join/sort-merge-join" },
+        { "type": "docs", "title": "SQL Server · Joins (physical join operators)", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/joins" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Nested loop**: với mỗi row bên ngoài (outer), tìm row khớp bên trong (inner), lý tưởng bằng index seek. Cost ≈ số row outer × cost một lần lookup. Tốt khi outer **ít** row và inner có index; hỗ trợ mọi điều kiện join (kể cả `<`, `LIKE`).",
+            "- **Hash join**: build hash table từ input nhỏ hơn (build side), quét input kia (probe side) và tra hash. O(N + M), chỉ cho điều kiện `=`; cần memory (`work_mem` ở PostgreSQL, memory grant ở SQL Server), thiếu thì spill ra disk theo batch.",
+            "- **Merge join**: hai input đã sort theo join key (từ index hoặc từ Sort), đi song song như merge hai list đã sort. Tốt cho hai input lớn đã có thứ tự; ở PostgreSQL chỉ cho equi-join.",
+            "- SQL Server có thêm **Adaptive Join** (batch mode): chọn nested loop hay hash lúc chạy theo số row thực tế.",
+            "- N+1 của ORM chính là nested loop chạy ở tầng app, mỗi vòng thêm một network round trip."
+          ],
+          "en": [
+            "- **Nested loop**: for each outer row, find matching inner rows, ideally with an index seek. Cost ≈ outer rows × one lookup. Best when the outer side has **few** rows and the inner side is indexed; works with any join condition (including `<`, `LIKE`).",
+            "- **Hash join**: build a hash table from the smaller input (build side), scan the other (probe side) and look up each row. O(N + M), equality only; needs memory (`work_mem` in PostgreSQL, a memory grant in SQL Server) and spills to disk in batches when short.",
+            "- **Merge join**: both inputs sorted on the join key (from an index or a Sort) are walked in step, like merging two sorted lists. Good for two large pre-ordered inputs; equi-joins only in PostgreSQL.",
+            "- SQL Server also has the **Adaptive Join** (batch mode), which picks nested loop or hash at run time from the actual row count.",
+            "- An ORM's N+1 is a nested loop running in the application, with a network round trip per iteration."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Quy tắc nhanh khi đọc plan: outer nhỏ + inner có index → nested loop; hai table lớn, không có index phù hợp, điều kiện `=` → hash join; hai input lớn đã sort sẵn → merge join.",
+            "- Nested loop chậm khi actual rows của outer lớn hơn nhiều so với estimate: estimate sai làm optimizer chọn nested loop. Sửa estimate trước khi ép thuật toán.",
+            "- Thử nghiệm trong PostgreSQL (chỉ để học, không dùng ở production):",
+            "```sql",
+            "SET enable_nestloop = off;   -- see what the planner would pick instead",
+            "EXPLAIN ANALYZE SELECT ...;",
+            "RESET enable_nestloop;",
+            "```",
+            "- Hash join spill: tăng `work_mem` cho riêng session/query nặng, hoặc giảm số column và row trước khi join."
+          ],
+          "en": [
+            "- Rule of thumb in plans: small outer + indexed inner → nested loop; two large tables, no useful index, an equality condition → hash join; two large pre-sorted inputs → merge join.",
+            "- A slow nested loop whose outer actual rows far exceed the estimate: the bad estimate made the optimizer choose it. Fix the estimate before forcing an algorithm.",
+            "- Experiment in PostgreSQL (for learning, never in production):",
+            "```sql",
+            "SET enable_nestloop = off;   -- see what the planner would pick instead",
+            "EXPLAIN ANALYZE SELECT ...;",
+            "RESET enable_nestloop;",
+            "```",
+            "- Hash join spills: raise `work_mem` for the heavy session/query only, or cut columns and rows before the join."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- OLTP (lấy shipment của một customer): nested loop + index là bình thường và tốt.",
+            "- Báo cáo/batch join hai table lớn: hash join; đảm bảo đủ memory và build side là input nhỏ.",
+            "- Phỏng vấn 'so sánh ba thuật toán join' → nêu điều kiện join hỗ trợ, độ phức tạp, memory, và khi nào optimizer chọn từng cái."
+          ],
+          "en": [
+            "- OLTP (one customer's shipments): nested loop with an index is normal and good.",
+            "- Reports/batches joining two large tables: hash join; make sure memory suffices and the smaller input is the build side.",
+            "- 'Compare the three join algorithms' in an interview → supported conditions, complexity, memory, and when the optimizer picks each."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Nested loop mà inner không có index: O(N × M), mỗi vòng một full scan.",
+            "- Build side bị ước lượng quá nhỏ: memory grant thiếu, spill nhiều batch; ngược lại grant quá lớn làm query khác phải chờ memory (SQL Server: wait `RESOURCE_SEMAPHORE`).",
+            "- Tăng `work_mem` toàn cục: mỗi node sort/hash của mỗi connection đều có thể dùng tới mức đó → hết RAM.",
+            "- Join trên column khác kiểu (`varchar` với `nvarchar`, `int` với `text`): implicit conversion làm mất index và cả lựa chọn merge join."
+          ],
+          "en": [
+            "- A nested loop without an index on the inner side: O(N × M), a full scan per iteration.",
+            "- An underestimated build side: too small a memory grant and many spilled batches; an oversized grant makes other queries wait for memory (SQL Server: `RESOURCE_SEMAPHORE` waits).",
+            "- Raising `work_mem` globally: every sort/hash node of every connection may use that much → out of RAM.",
+            "- Joining columns of different types (`varchar` versus `nvarchar`, `int` versus `text`): implicit conversion loses the index and the merge join option."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-plan-cache-parameter-sniffing",
+      "title": { "vi": "Plan cache và parameter sniffing", "en": "Plan caching and parameter sniffing" },
+      "priority": "important",
+      "requires": ["database-explain-plans"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "SQL Server · Query processing architecture guide", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/query-processing-architecture-guide" },
+        { "type": "docs", "title": "SQL Server · Parameter Sensitive Plan optimization", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/parameter-sensitive-plan-optimization" },
+        { "type": "article", "title": "Erland Sommarskog · Slow in the Application, Fast in SSMS?", "url": "https://www.sommarskog.se/query-plan-mysteries.html" },
+        { "type": "docs", "title": "PostgreSQL · PREPARE (generic and custom plans)", "url": "https://www.postgresql.org/docs/current/sql-prepare.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Compile plan tốn CPU nên DB cache plan và dùng lại cho query cùng text có tham số. SQL Server: plan cache dùng chung, theo text + `SET` option; PostgreSQL: không có cache dùng chung, chỉ prepared statement trong từng session.",
+            "- **Parameter sniffing** (SQL Server): plan được tối ưu cho giá trị tham số của **lần compile đầu** rồi dùng lại cho mọi giá trị. Dữ liệu lệch (tenant có 5 triệu invoice, tenant khác 50) → plan tốt cho giá trị này rất tệ cho giá trị kia.",
+            "- PostgreSQL: 5 lần chạy đầu của một prepared statement dùng **custom plan** (theo giá trị thật); sau đó nếu **generic plan** không đắt hơn đáng kể thì chuyển sang generic. `plan_cache_mode` ép `force_custom_plan` / `force_generic_plan`. JDBC driver chuyển sang server-side prepare sau `prepareThreshold` lần (mặc định 5).",
+            "- SQL Server 2022 có **Parameter Sensitive Plan (PSP) optimization**: nhiều plan variant cho một query theo khoảng cardinality của tham số."
+          ],
+          "en": [
+            "- Compiling a plan costs CPU, so databases cache plans and reuse them for parameterized queries with the same text. SQL Server: a shared plan cache keyed by text and `SET` options; PostgreSQL: no shared cache, only per-session prepared statements.",
+            "- **Parameter sniffing** (SQL Server): the plan is optimized for the parameter values of the **first compile** and reused for all values. With skewed data (one tenant has 5 million invoices, another 50) a plan good for one value is terrible for the other.",
+            "- PostgreSQL: a prepared statement's first 5 executions use **custom plans** (built for the actual values); after that it switches to the **generic plan** if that is not much costlier. `plan_cache_mode` forces `force_custom_plan` / `force_generic_plan`. The JDBC driver moves to server-side prepares after `prepareThreshold` executions (5 by default).",
+            "- SQL Server 2022 adds **Parameter Sensitive Plan (PSP) optimization**: several plan variants per query by parameter cardinality range."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Triệu chứng: 'chạy trong SSMS thì nhanh, từ app thì chậm' (khác `SET ARITHABORT` → khác entry trong plan cache), hoặc query chậm đột ngột sau restart hay recompile.",
+            "- Chẩn đoán SQL Server: Query Store (một query nhiều plan, plan regression); trong actual plan so `ParameterCompiledValue` với `ParameterRuntimeValue`.",
+            "- Cách sửa, từ nhẹ tới nặng:",
+            "```sql",
+            "-- recompile every run: the best plan per value, CPU on every call",
+            "SELECT ... FROM invoice WHERE tenant_id = @t OPTION (RECOMPILE);",
+            "-- optimize for a typical value, or for the average density",
+            "SELECT ... OPTION (OPTIMIZE FOR (@t = 42));",
+            "SELECT ... OPTION (OPTIMIZE FOR UNKNOWN);",
+            "-- pin a known good plan without a code change: Query Store plan forcing or hints",
+            "```",
+            "- Bền nhất thường là sửa index hoặc tách query để mọi giá trị đều có plan tốt."
+          ],
+          "en": [
+            "- Symptoms: 'fast in SSMS, slow from the app' (a different `SET ARITHABORT` → a different plan cache entry), or a query suddenly slow after a restart or recompile.",
+            "- Diagnosis in SQL Server: Query Store (several plans per query, plan regressions); in the actual plan compare `ParameterCompiledValue` with `ParameterRuntimeValue`.",
+            "- Fixes, from light to heavy:",
+            "```sql",
+            "-- recompile every run: the best plan per value, CPU on every call",
+            "SELECT ... FROM invoice WHERE tenant_id = @t OPTION (RECOMPILE);",
+            "-- optimize for a typical value, or for the average density",
+            "SELECT ... OPTION (OPTIMIZE FOR (@t = 42));",
+            "SELECT ... OPTION (OPTIMIZE FOR UNKNOWN);",
+            "-- pin a known good plan without a code change: Query Store plan forcing or hints",
+            "```",
+            "- The most durable fix is usually an index change or a split query so every value gets a good plan."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Dữ liệu lệch mạnh theo tenant, customer hay status (ERP multi-tenant, table invoice/freight lớn) là môi trường điển hình của parameter sniffing.",
+            "- `OPTION (RECOMPILE)` hợp query chạy ít mà nặng (báo cáo); không hợp query chạy hàng nghìn lần mỗi giây.",
+            "- PostgreSQL: generic plan tệ với dữ liệu lệch → `plan_cache_mode = force_custom_plan` cho role/session đó, hoặc `prepareThreshold=0` ở JDBC."
+          ],
+          "en": [
+            "- Data heavily skewed by tenant, customer or status (multi-tenant ERP, large invoice/freight tables) is the textbook setting for parameter sniffing.",
+            "- `OPTION (RECOMPILE)` suits rare, heavy queries (reports), not queries running thousands of times per second.",
+            "- PostgreSQL: a bad generic plan on skewed data → `plan_cache_mode = force_custom_plan` for that role/session, or `prepareThreshold=0` in JDBC."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Xóa toàn bộ plan cache (`DBCC FREEPROCCACHE`) trên production để 'chữa': mọi query compile lại, CPU tăng vọt, vấn đề quay lại.",
+            "- Ghép giá trị vào chuỗi SQL để tránh sniffing: SQL injection và plan cache bloat (mỗi giá trị một plan).",
+            "- Catch-all query `WHERE (@x IS NULL OR col = @x)` (filter động của MyBatis/JPA): một plan cho mọi tổ hợp → scan; sinh SQL chỉ chứa điều kiện thật sự có, hoặc dùng `RECOMPILE`.",
+            "- Dùng local variable trong stored procedure để 'tắt sniffing': estimate theo mật độ trung bình, cũng có thể tệ."
+          ],
+          "en": [
+            "- Flushing the whole plan cache (`DBCC FREEPROCCACHE`) in production as a 'fix': everything recompiles, CPU spikes, and the problem returns.",
+            "- Concatenating values into the SQL string to avoid sniffing: SQL injection and plan cache bloat (one plan per value).",
+            "- Catch-all queries `WHERE (@x IS NULL OR col = @x)` (dynamic MyBatis/JPA filters): one plan for every combination → a scan; emit only the conditions present, or use `RECOMPILE`.",
+            "- Copying parameters into local variables to 'disable sniffing': you get average-density estimates, which can also be bad."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-query-tuning",
+      "title": { "vi": "Tối ưu query: sargability, pagination, N+1", "en": "Query tuning: sargability, pagination, N+1" },
+      "priority": "must",
+      "requires": ["database-explain-plans"],
+      "minutes": 120,
+      "resources": [
+        { "type": "article", "title": "Use The Index, Luke · Obfuscated conditions", "url": "https://use-the-index-luke.com/sql/where-clause/obfuscation" },
+        { "type": "article", "title": "Use The Index, Luke · Paging through results", "url": "https://use-the-index-luke.com/sql/partial-results/fetch-next-page" },
+        { "type": "docs", "title": "PostgreSQL · pg_stat_statements", "url": "https://www.postgresql.org/docs/current/pgstatstatements.html" },
+        { "type": "article", "title": "PostgreSQL wiki · Slow query questions", "url": "https://wiki.postgresql.org/wiki/Slow_Query_Questions" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Sargable** (Search ARGument ABLE): predicate dạng `column op value` để DB seek được bằng index. Bọc column trong hàm, phép tính hay cast làm mất seek.",
+            "- **Implicit conversion**: column `varchar` so với tham số `nvarchar` (JDBC driver SQL Server mặc định gửi String dạng Unicode) → convert cả column, index seek thành scan.",
+            "- **OFFSET pagination** đọc rồi bỏ đi mọi row trước offset: trang 10 000 rất chậm. **Keyset (seek) pagination** nhớ key cuối của trang trước và lọc `WHERE (created_at, id) < (:c, :id)`.",
+            "- **N+1**: một query lấy list rồi N query lấy chi tiết (JPA lazy loading, nested select của MyBatis); sửa bằng join fetch / `@EntityGraph`, batch fetch (`IN (...)`), hoặc một query aggregate.",
+            "- Vòng tuning: tìm query tốn nhất theo **tổng** thời gian (`pg_stat_statements`, Query Store) → lấy plan thật → sửa một thứ → đo lại."
+          ],
+          "en": [
+            "- **Sargable** (Search ARGument ABLE): a predicate of the form `column op value` that can seek an index. Wrapping the column in a function, arithmetic or a cast loses the seek.",
+            "- **Implicit conversion**: a `varchar` column compared with an `nvarchar` parameter (the SQL Server JDBC driver sends Strings as Unicode by default) → the whole column is converted and the seek becomes a scan.",
+            "- **OFFSET pagination** reads and discards every row before the offset: page 10,000 is very slow. **Keyset (seek) pagination** remembers the last key of the previous page and filters `WHERE (created_at, id) < (:c, :id)`.",
+            "- **N+1**: one query for a list, then N queries for details (JPA lazy loading, MyBatis nested selects); fix with join fetch / `@EntityGraph`, batch fetching (`IN (...)`) or one aggregate query.",
+            "- The tuning loop: find the costliest queries by **total** time (`pg_stat_statements`, Query Store) → get the real plan → change one thing → measure again."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "-- scan: the column is wrapped in a function",
+            "WHERE YEAR(issued_on) = 2026",
+            "-- seek: a half-open range on the bare column",
+            "WHERE issued_on >= '2026-01-01' AND issued_on < '2027-01-01'",
+            "",
+            "-- scan when invoice_no is varchar and the literal is a number",
+            "WHERE invoice_no = 12345",
+            "WHERE invoice_no = '12345'",
+            "",
+            "-- keyset pagination, index on (tenant_id, created_at DESC, id DESC)",
+            "SELECT id, created_at, total FROM invoice",
+            "WHERE tenant_id = :t AND (created_at, id) < (:last_created_at, :last_id)",
+            "ORDER BY created_at DESC, id DESC",
+            "LIMIT 50;",
+            "-- SQL Server has no row-value comparison:",
+            "-- created_at < :c OR (created_at = :c AND id < :id)",
+            "```",
+            "- Đếm tổng (`COUNT(*)` cho 'trang 1/5000') thường tốn hơn chính trang dữ liệu: dùng ước lượng, cache, hoặc bỏ tổng.",
+            "- Ghi theo lô: JDBC batch (`reWriteBatchedInserts=true` với PostgreSQL), `UPDATE`/`DELETE` theo lô vài nghìn row để transaction ngắn."
+          ],
+          "en": [
+            "```sql",
+            "-- scan: the column is wrapped in a function",
+            "WHERE YEAR(issued_on) = 2026",
+            "-- seek: a half-open range on the bare column",
+            "WHERE issued_on >= '2026-01-01' AND issued_on < '2027-01-01'",
+            "",
+            "-- scan when invoice_no is varchar and the literal is a number",
+            "WHERE invoice_no = 12345",
+            "WHERE invoice_no = '12345'",
+            "",
+            "-- keyset pagination, index on (tenant_id, created_at DESC, id DESC)",
+            "SELECT id, created_at, total FROM invoice",
+            "WHERE tenant_id = :t AND (created_at, id) < (:last_created_at, :last_id)",
+            "ORDER BY created_at DESC, id DESC",
+            "LIMIT 50;",
+            "-- SQL Server has no row-value comparison:",
+            "-- created_at < :c OR (created_at = :c AND id < :id)",
+            "```",
+            "- A total count (`COUNT(*)` for 'page 1 of 5000') often costs more than the page itself: estimate it, cache it, or drop it.",
+            "- Batch writes: JDBC batching (`reWriteBatchedInserts=true` for PostgreSQL), `UPDATE`/`DELETE` in chunks of a few thousand rows to keep transactions short."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Màn hình list nóng (shipment, invoice): keyset pagination + composite index theo đúng thứ tự sort.",
+            "- Xuất báo cáo ra file: stream bằng cursor/fetch size thay vì load hết vào memory (`setFetchSize`; PostgreSQL cần tắt autocommit thì fetch size mới có tác dụng).",
+            "- Phỏng vấn: kể một case thật theo khung triệu chứng → plan → nguyên nhân → sửa → số đo trước/sau."
+          ],
+          "en": [
+            "- Hot list screens (shipments, invoices): keyset pagination with a composite index in the sort order.",
+            "- Exporting reports: stream with a cursor/fetch size instead of loading everything into memory (`setFetchSize`; PostgreSQL honours the fetch size only with autocommit off).",
+            "- Interviews: tell a real case as symptom → plan → cause → fix → numbers before and after."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Thêm index trước khi đọc plan, hoặc sửa nhiều thứ cùng lúc nên không biết cái nào có tác dụng.",
+            "- `SELECT *` trong ORM/MyBatis: kéo column lớn (`text`, `jsonb`) và không còn covering index.",
+            "- Keyset pagination trên column sort không duy nhất mà thiếu tie-breaker `id`: trùng hoặc mất row giữa các trang.",
+            "- `IN (...)` hàng nghìn giá trị sinh động: plan cache bloat, chạm giới hạn 2 100 tham số của SQL Server; dùng array, table-valued parameter hoặc temp table.",
+            "- Đo bằng lần chạy thứ hai (dữ liệu đã nằm trong cache) rồi kết luận đã nhanh."
+          ],
+          "en": [
+            "- Adding an index before reading the plan, or changing several things at once so you cannot tell what helped.",
+            "- `SELECT *` in an ORM/MyBatis: drags large columns (`text`, `jsonb`) and defeats covering indexes.",
+            "- Keyset pagination on a non-unique sort column without an `id` tie-breaker: rows repeat or vanish between pages.",
+            "- Dynamically built `IN (...)` lists of thousands of values: plan cache bloat and SQL Server's 2,100-parameter limit; use an array, a table-valued parameter or a temp table.",
+            "- Measuring on the second run (data already cached) and declaring victory."
+          ]
+        }
+      }
+    }
+  ]
+}

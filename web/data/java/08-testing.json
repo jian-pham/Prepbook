@@ -1,0 +1,136 @@
+{
+  "id": "java-testing",
+  "name": { "vi": "Giai đoạn 8 · Testing", "en": "Phase 8 · Testing" },
+  "items": [
+    {
+      "id": "java-junit5-mockito",
+      "title": { "vi": "JUnit 5 và Mockito: testing essentials", "en": "JUnit 5 and Mockito: testing essentials" },
+      "priority": "important",
+      "requires": ["java-lambdas-functional", "java-nio-and-proxies"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "JUnit User Guide", "url": "https://docs.junit.org/current/user-guide/" },
+        { "type": "docs", "title": "Mockito Javadoc (the Mockito class documents every feature)", "url": "https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html" },
+        { "type": "docs", "title": "AssertJ documentation", "url": "https://assertj.github.io/doc/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **JUnit Jupiter** (JUnit 5): `@Test`, `@BeforeEach`/`@AfterEach`, `@BeforeAll`/`@AfterAll` (static, hoặc dùng `@TestInstance(PER_CLASS)`), `@Nested`, `@DisplayName`, `@ParameterizedTest` (`@CsvSource`, `@MethodSource`, `@EnumSource`), `@TempDir`, `@Tag`. Mở rộng qua `@ExtendWith` (Mockito, Spring). JUnit 6 (2025) giữ nguyên Jupiter API và yêu cầu Java 17.",
+            "- Assertion: `assertThrows` trả về exception để kiểm tra tiếp, `assertAll` gom nhiều assertion, `assertTimeout`. AssertJ (`assertThat(x)...`) đọc tự nhiên hơn và có `isEqualByComparingTo` để so `BigDecimal` theo giá trị.",
+            "- **Mockito**: `mock` (mọi method trả giá trị mặc định), `spy` (bọc object thật, gọi method thật trừ khi đã stub), stub bằng `when(...).thenReturn/thenThrow/thenAnswer`, kiểm tra tương tác bằng `verify(mock, times(1)).send(...)`, bắt tham số bằng `ArgumentCaptor`.",
+            "- `MockitoExtension` mặc định dùng **strict stubs**: stub không được dùng tới làm test fail (`UnnecessaryStubbingException`), giữ test gọn và đúng. Mockito 5 dùng inline mock maker mặc định nên mock được class `final`; `mockStatic` phải được đóng (try-with-resources).",
+            "- Mock được tạo bằng cách sinh class lúc runtime (ByteBuddy) để chặn lời gọi method; hiểu proxy và bytecode generation giải thích được vì sao có thứ mock được, có thứ không."
+          ],
+          "en": [
+            "- **JUnit Jupiter** (JUnit 5): `@Test`, `@BeforeEach`/`@AfterEach`, `@BeforeAll`/`@AfterAll` (static, or with `@TestInstance(PER_CLASS)`), `@Nested`, `@DisplayName`, `@ParameterizedTest` (`@CsvSource`, `@MethodSource`, `@EnumSource`), `@TempDir`, `@Tag`. Extensions plug in through `@ExtendWith` (Mockito, Spring). JUnit 6 (2025) keeps the Jupiter API and requires Java 17.",
+            "- Assertions: `assertThrows` returns the exception for further checks, `assertAll` groups assertions, `assertTimeout`. AssertJ (`assertThat(x)...`) reads more naturally and has `isEqualByComparingTo` for comparing `BigDecimal` by value.",
+            "- **Mockito**: `mock` (every method returns a default), `spy` (wraps a real object and calls real methods unless stubbed), stubbing with `when(...).thenReturn/thenThrow/thenAnswer`, interaction checks with `verify(mock, times(1)).send(...)`, argument capture with `ArgumentCaptor`.",
+            "- `MockitoExtension` uses **strict stubs** by default: an unused stub fails the test (`UnnecessaryStubbingException`), which keeps tests lean and honest. Mockito 5 uses the inline mock maker by default, so `final` classes can be mocked; `mockStatic` must be closed (try-with-resources).",
+            "- Mocks are classes generated at run time (ByteBuddy) that intercept method calls; knowing proxies and bytecode generation explains why some things can be mocked and others cannot."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@ExtendWith(MockitoExtension.class)",
+            "class InvoiceServiceTest {",
+            "    @Mock InvoiceRepository repo;",
+            "    @Mock EventPublisher events;",
+            "    Clock clock = Clock.fixed(Instant.parse(\"2026-01-31T17:00:00Z\"), ZoneOffset.UTC);",
+            "    InvoiceService service;",
+            "",
+            "    @BeforeEach void setUp() { service = new InvoiceService(repo, events, clock); }",
+            "",
+            "    @Test void postsInvoiceAndPublishesEvent() {",
+            "        when(repo.findById(7L)).thenReturn(Optional.of(draftInvoice(7L)));",
+            "",
+            "        service.post(7L);",
+            "",
+            "        ArgumentCaptor<InvoicePosted> event = ArgumentCaptor.forClass(InvoicePosted.class);",
+            "        verify(events).publish(event.capture());",
+            "        assertThat(event.getValue().total()).isEqualByComparingTo(\"59.97\");",
+            "    }",
+            "",
+            "    @ParameterizedTest",
+            "    @CsvSource({\"100.00, 3, 33.34\", \"10.00, 4, 2.50\"})",
+            "    void lastShareTakesTheRemainder(BigDecimal total, int parts, BigDecimal last) {",
+            "        List<BigDecimal> shares = Allocation.split(total, parts);",
+            "        assertThat(shares.get(parts - 1)).isEqualByComparingTo(last);",
+            "    }",
+            "}",
+            "```",
+            "- Argument matcher: một tham số dùng matcher thì mọi tham số phải là matcher (`eq(7L), any()`), nếu không Mockito báo `InvalidUseOfMatchersException`.",
+            "- Stub spy bằng `doReturn(x).when(spy).method()` để không gọi method thật lúc stub.",
+            "- Thời gian: inject `Clock`. Bất đồng bộ: Awaitility (`await().atMost(...)`) thay vì `Thread.sleep`.",
+            "- Chia tầng: unit test cho logic (mock dependency ở ranh giới), integration test với database và Kafka thật (Testcontainers) cho query, transaction, mapping; mock repository thì không phát hiện được SQL sai."
+          ],
+          "en": [
+            "```java",
+            "@ExtendWith(MockitoExtension.class)",
+            "class InvoiceServiceTest {",
+            "    @Mock InvoiceRepository repo;",
+            "    @Mock EventPublisher events;",
+            "    Clock clock = Clock.fixed(Instant.parse(\"2026-01-31T17:00:00Z\"), ZoneOffset.UTC);",
+            "    InvoiceService service;",
+            "",
+            "    @BeforeEach void setUp() { service = new InvoiceService(repo, events, clock); }",
+            "",
+            "    @Test void postsInvoiceAndPublishesEvent() {",
+            "        when(repo.findById(7L)).thenReturn(Optional.of(draftInvoice(7L)));",
+            "",
+            "        service.post(7L);",
+            "",
+            "        ArgumentCaptor<InvoicePosted> event = ArgumentCaptor.forClass(InvoicePosted.class);",
+            "        verify(events).publish(event.capture());",
+            "        assertThat(event.getValue().total()).isEqualByComparingTo(\"59.97\");",
+            "    }",
+            "",
+            "    @ParameterizedTest",
+            "    @CsvSource({\"100.00, 3, 33.34\", \"10.00, 4, 2.50\"})",
+            "    void lastShareTakesTheRemainder(BigDecimal total, int parts, BigDecimal last) {",
+            "        List<BigDecimal> shares = Allocation.split(total, parts);",
+            "        assertThat(shares.get(parts - 1)).isEqualByComparingTo(last);",
+            "    }",
+            "}",
+            "```",
+            "- Argument matchers: once one argument uses a matcher, all must (`eq(7L), any()`), or Mockito throws `InvalidUseOfMatchersException`.",
+            "- Stub spies with `doReturn(x).when(spy).method()` so the real method is not called while stubbing.",
+            "- Time: inject a `Clock`. Async code: Awaitility (`await().atMost(...)`) instead of `Thread.sleep`.",
+            "- Layers: unit tests for logic (mock dependencies at the boundary), integration tests against a real database and Kafka (Testcontainers) for queries, transactions and mappings; a mocked repository never catches wrong SQL."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Logic nghiệp vụ nhiều nhánh (tính tiền, trạng thái invoice, quy tắc làm tròn): parameterized test theo bảng input/output.",
+            "- Mock ở ranh giới (repository, HTTP client, message publisher, clock); không mock value object, và không mock thứ mình không sở hữu khi có thể bọc nó lại rồi test thật.",
+            "- Phỏng vấn senior: test pyramid, mock vs stub vs spy, test code có concurrency hoặc phụ thuộc thời gian thế nào, vì sao test flaky và sửa ra sao."
+          ],
+          "en": [
+            "- Branch-heavy business logic (pricing, invoice states, rounding rules): parameterized tests driven by input/output tables.",
+            "- Mock at the boundaries (repositories, HTTP clients, message publishers, clocks); do not mock value objects, and avoid mocking types you do not own when you can wrap them and test for real.",
+            "- Senior interviews: the test pyramid, mock vs stub vs spy, testing concurrent or time-dependent code, why tests become flaky and how to fix them."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Over-mocking: test kiểm tra cách code được viết (`verify` từng lời gọi) thay vì kết quả; refactor nhỏ làm vỡ hàng loạt test.",
+            "- `when(spy.method())` gọi method thật ngay lúc stub (có thể ném exception hoặc có side effect); dùng `doReturn`.",
+            "- `Thread.sleep` trong test, phụ thuộc giờ hệ thống, time zone của máy hoặc thứ tự chạy test: flaky.",
+            "- `mockStatic` không đóng: mock rò sang test khác chạy trên cùng thread.",
+            "- `assertEquals` với `BigDecimal` khác scale; so `double` không có delta.",
+            "- Chỉ test happy path; bỏ qua exception, rollback, input biên (rỗng, null, số âm, cuối tháng, năm nhuận)."
+          ],
+          "en": [
+            "- Over-mocking: tests that check how the code is written (`verify` on every call) instead of what it produces; small refactors break many tests.",
+            "- `when(spy.method())` calls the real method while stubbing (it may throw or have side effects); use `doReturn`.",
+            "- `Thread.sleep` in tests, or dependence on the system clock, the machine's time zone or test order: flaky.",
+            "- An unclosed `mockStatic`: the mock leaks into other tests on the same thread.",
+            "- `assertEquals` on `BigDecimal`s with different scales; comparing `double`s without a delta.",
+            "- Testing only the happy path; skipping exceptions, rollbacks and edge inputs (empty, null, negative, month end, leap years)."
+          ]
+        }
+      }
+    }
+  ]
+}

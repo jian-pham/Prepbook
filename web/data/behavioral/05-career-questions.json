@@ -1,0 +1,558 @@
+{
+  "id": "behavioral-career-questions",
+  "name": { "vi": "Giai đoạn 5 · Câu hỏi nghề nghiệp và tổng duyệt", "en": "Phase 5 · Career questions and rehearsal" },
+  "items": [
+    {
+      "id": "behavioral-why-leaving",
+      "title": { "vi": "Vì sao rời công ty, vì sao đổi việc nhiều", "en": "Why leave, and why several moves" },
+      "priority": "must",
+      "requires": ["behavioral-tell-me-about-yourself"],
+      "minutes": 45,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: The 30 most common behavioral questions", "url": "https://www.techinterviewhandbook.org/behavioral-interview-questions/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Câu này gần như chắc chắn có, nhất là khi CV có nhiều công ty trong vài năm. Đằng sau nó là hai nỗi lo của người tuyển:",
+            "- “Tuyển bạn rồi, một năm sau bạn có đi không?”",
+            "- “Bạn có đang tránh một vấn đề (hiệu suất, xung đột) không?”"
+          ],
+          "en": [
+            "This question is almost certain, especially when the CV shows several companies in a few years. Behind it are two worries:",
+            "- “If we hire you, will you leave in a year?”",
+            "- “Are you running away from a problem (performance, conflict)?”"
+          ]
+        },
+        "task": {
+          "vi": [
+            "Câu trả lời cần đạt ba điều:",
+            "- **Thật**: không bịa, vì reference check và follow-up sẽ lộ",
+            "- **Hướng tới**: nói về điều bạn muốn tìm, không phải điều bạn ghét ở chỗ cũ",
+            "- **Ổn định**: cho thấy lần này bạn chọn có chủ đích và muốn ở lâu"
+          ],
+          "en": [
+            "The answer has to achieve three things:",
+            "- **Honest**: never invented, because reference checks and follow-ups will expose it",
+            "- **Forward-looking**: about what you are looking for, not what you disliked before",
+            "- **Stable**: show that this time the choice is deliberate and you intend to stay"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Khung ba phần, khoảng 30–60 giây:",
+            "1. **Một mạch chung** nối các lần chuyển: mỗi nơi cho bạn thêm một thứ (domain, quy mô, ownership). “Each move added something I was missing: first scale, then ownership of production systems, then…”",
+            "2. **Lý do khách quan nếu có**, nói ngắn và trung tính: dự án kết thúc, công ty tái cấu trúc, hợp đồng có thời hạn, team giải tán.",
+            "3. **Vì sao bây giờ và vì sao ở đây**: điều bạn tìm (ownership, chiều sâu kỹ thuật, sản phẩm dài hạn) mà vị trí này có.",
+            "",
+            "Việc part-time hay hợp đồng làm song song: nói thẳng đó là hợp đồng có phạm vi rõ, làm ngoài giờ, không ảnh hưởng việc chính; nó cho thấy bạn tự quản lý được việc của mình.",
+            "",
+            "Không nói: chê công ty hay sếp cũ, “lương thấp” là lý do duy nhất, lý do bạn không muốn bị hỏi sâu."
+          ],
+          "en": [
+            "A three-part answer, about 30–60 seconds:",
+            "1. **One thread** connecting the moves: each place added something (domain, scale, ownership). “Each move added something I was missing: first scale, then ownership of production systems, then…”",
+            "2. **Objective reasons, if any**, short and neutral: the project ended, the company restructured, a fixed-term contract, the team was dissolved.",
+            "3. **Why now and why here**: what you are looking for (ownership, technical depth, a long-term product) that this role offers.",
+            "",
+            "Part-time or contract work alongside a full-time job: say plainly it was a well-scoped contract outside working hours that did not affect your main role; it shows you can manage your own work.",
+            "",
+            "Do not: criticise a former company or manager, give “low salary” as the only reason, or give a reason you do not want to be questioned on."
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “Looking back, each move was about getting closer to owning production systems end to end. In my current role I've done that for one service; what I want next is a senior position where I can shape the design across services and stay long enough to see those decisions play out. That's what drew me to this role.”",
+            "",
+            "**Yếu:** “My last company had bad management and the salary was low, so I left.”",
+            "",
+            "Kiểm tra: không câu nào tiêu cực về người cũ; câu cuối nói về công ty này; bạn nói trôi chảy, không ngập ngừng."
+          ],
+          "en": [
+            "**Strong:** “Looking back, each move was about getting closer to owning production systems end to end. In my current role I've done that for one service; what I want next is a senior position where I can shape the design across services and stay long enough to see those decisions play out. That's what drew me to this role.”",
+            "",
+            "**Weak:** “My last company had bad management and the salary was low, so I left.”",
+            "",
+            "Check: nothing negative about former colleagues; the last sentence is about this company; you can say it smoothly, without hesitating."
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- Why are you leaving your current job?",
+            "- Why have you changed jobs so often?",
+            "- Why did you stay only N months at your last company?",
+            "- What would make you stay at a company for a long time?",
+            "- What were you working on alongside your full-time role?",
+            "",
+            "Follow-up hay gặp:",
+            "- What would your last manager say about you?",
+            "- How do we know you won't leave in a year?",
+            "- What didn't you like about your last role?"
+          ],
+          "en": [
+            "- Why are you leaving your current job?",
+            "- Why have you changed jobs so often?",
+            "- Why did you stay only N months at your last company?",
+            "- What would make you stay at a company for a long time?",
+            "- What were you working on alongside your full-time role?",
+            "",
+            "Likely follow-ups:",
+            "- What would your last manager say about you?",
+            "- How do we know you won't leave in a year?",
+            "- What didn't you like about your last role?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-why-company",
+      "title": { "vi": "Vì sao chọn công ty này", "en": "Why this company" },
+      "priority": "must",
+      "requires": ["behavioral-tell-me-about-yourself"],
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Behavioral interviews (company values)", "url": "https://www.techinterviewhandbook.org/behavioral-interview/" },
+        { "type": "docs", "title": "Amazon Leadership Principles (an example of company values)", "url": "https://www.amazon.jobs/content/en/our-workplace/leadership-principles" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Hỏi ở vòng recruiter và hiring manager. Họ kiểm tra bạn đã tìm hiểu chưa, và bạn có thật sự muốn vị trí **này** hay chỉ cần một offer bất kỳ.",
+            "",
+            "Nhiều công ty chấm behavioral theo company values của họ, nên tìm hiểu values cũng giúp chọn story cho cả buổi."
+          ],
+          "en": [
+            "Asked in recruiter and hiring manager rounds. They check whether you did your research, and whether you really want **this** role or just any offer.",
+            "",
+            "Many companies grade behavioral rounds against their own values, so reading the values also helps you pick stories for the whole loop."
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Cho thấy bạn hiểu sản phẩm, bài toán kỹ thuật và giai đoạn của công ty",
+            "- Nối điều đó với kinh nghiệm và mục tiêu của bạn: vì sao bạn hợp, vì sao bạn muốn",
+            "- Câu trả lời chỉ dùng được cho công ty này, không dùng lại cho công ty khác"
+          ],
+          "en": [
+            "- Show you understand the product, the technical problems and the company's stage",
+            "- Connect that to your experience and goals: why you fit, why you want it",
+            "- The answer only works for this company, not for any other"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Chuẩn bị mỗi công ty khoảng 15–30 phút:",
+            "1. Đọc job description: gạch chân 3–4 yêu cầu chính, chọn story khớp với từng yêu cầu",
+            "2. Tìm hiểu sản phẩm, engineering blog, tech talk, company values",
+            "3. Viết ba câu: **sản phẩm hay bài toán** làm bạn quan tâm; **kỹ thuật** bạn muốn làm (scale, reliability, domain); **cách làm việc** hay văn hoá hợp với bạn",
+            "4. Kết bằng điều bạn mang lại cho họ",
+            "",
+            "Tránh: lương, gần nhà, “a big, well-known company”, những câu dùng được cho mọi công ty."
+          ],
+          "en": [
+            "Prepare about 15–30 minutes per company:",
+            "1. Read the job description: underline the 3–4 main requirements and pick a story for each",
+            "2. Research the product, the engineering blog, tech talks, the company values",
+            "3. Write three sentences: the **product or problem** that interests you; the **technical work** you want (scale, reliability, domain); the **way of working** or culture that suits you",
+            "4. End with what you bring them",
+            "",
+            "Avoid: salary, commute, “a big, well-known company”, anything that fits every company."
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “Your platform handles payments for a lot of merchants, and the job description mentions moving to event-driven services. I've spent the last few years making event pipelines reliable and I want to do that at a larger scale. I also read your post on blameless postmortems; that's how I like teams to work.”",
+            "",
+            "**Yếu:** “You're a big company with good benefits.”"
+          ],
+          "en": [
+            "**Strong:** “Your platform handles payments for a lot of merchants, and the job description mentions moving to event-driven services. I've spent the last few years making event pipelines reliable and I want to do that at a larger scale. I also read your post on blameless postmortems; that's how I like teams to work.”",
+            "",
+            "**Weak:** “You're a big company with good benefits.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- Why do you want to work here?",
+            "- Why this role?",
+            "- What do you know about our company and product?",
+            "- Why should we hire you?",
+            "- Where else are you interviewing?",
+            "",
+            "Follow-up hay gặp:",
+            "- What would you change about our product?",
+            "- Which of our values resonates most with you? Give an example."
+          ],
+          "en": [
+            "- Why do you want to work here?",
+            "- Why this role?",
+            "- What do you know about our company and product?",
+            "- Why should we hire you?",
+            "- Where else are you interviewing?",
+            "",
+            "Likely follow-ups:",
+            "- What would you change about our product?",
+            "- Which of our values resonates most with you? Give an example."
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-career-goals",
+      "title": { "vi": "Mục tiêu nghề nghiệp", "en": "Career goals" },
+      "priority": "important",
+      "requires": ["behavioral-tell-me-about-yourself"],
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "StaffEng: Staff archetypes", "url": "https://staffeng.com/guides/staff-archetypes" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "“Where do you see yourself in five years?” Interviewer muốn biết bạn có định hướng không, và mục tiêu của bạn có khớp với những gì vị trí này cho được không."
+          ],
+          "en": [
+            "“Where do you see yourself in five years?” The interviewer wants to know whether you have a direction, and whether your goals match what this role can offer."
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Mục tiêu thật, cụ thể vừa đủ, liên quan tới vị trí",
+            "- Cho thấy bạn sẽ phát triển **cùng** công ty, không coi đây là trạm dừng ngắn"
+          ],
+          "en": [
+            "- A real goal, specific enough, related to the role",
+            "- Show you would grow **with** the company, not treat it as a short stop"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. **Ngắn hạn** (1–2 năm): làm tốt vai trò senior: sở hữu thiết kế của các service quan trọng, nâng chất lượng của team",
+            "2. **Dài hạn** (3–5 năm): chọn một hướng và nói thật: đi sâu kỹ thuật (tech lead, staff engineer) hay quản lý; nói vì sao",
+            "3. **Nối với công ty**: vị trí này giúp bạn đi theo hướng đó thế nào",
+            "",
+            "Không nói: “I want your job”, “start my own company” (trừ khi phỏng vấn startup và nói khéo), mục tiêu không liên quan tới nghề."
+          ],
+          "en": [
+            "1. **Short term** (1–2 years): do the senior role well: own the design of critical services, raise the team's quality",
+            "2. **Long term** (3–5 years): pick a direction and be honest: the technical track (tech lead, staff engineer) or management; say why",
+            "3. **Tie it to the company**: how this role moves you in that direction",
+            "",
+            "Do not say: “I want your job”, “start my own company” (unless it is a startup and you frame it well), goals unrelated to the work."
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “In the next couple of years I want to be the person the team trusts with the design of critical services. Longer term I see myself on the technical track, as a tech lead or staff engineer setting direction across teams. Owning core services in this role is the right next step for that.”",
+            "",
+            "**Yếu:** “I don't really know, I just want to keep learning.”"
+          ],
+          "en": [
+            "**Strong:** “In the next couple of years I want to be the person the team trusts with the design of critical services. Longer term I see myself on the technical track, as a tech lead or staff engineer setting direction across teams. Owning core services in this role is the right next step for that.”",
+            "",
+            "**Weak:** “I don't really know, I just want to keep learning.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- Where do you see yourself in five years?",
+            "- What are your career goals?",
+            "- Do you want to go into management?",
+            "- What do you want to learn in your next role?",
+            "",
+            "Follow-up hay gặp:",
+            "- What are you doing now to get there?",
+            "- Which skill are you working on right now?"
+          ],
+          "en": [
+            "- Where do you see yourself in five years?",
+            "- What are your career goals?",
+            "- Do you want to go into management?",
+            "- What do you want to learn in your next role?",
+            "",
+            "Likely follow-ups:",
+            "- What are you doing now to get there?",
+            "- Which skill are you working on right now?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-salary",
+      "title": { "vi": "Kỳ vọng lương", "en": "Salary expectations" },
+      "priority": "important",
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Understanding compensation", "url": "https://www.techinterviewhandbook.org/understanding-compensation/" },
+        { "type": "article", "title": "Tech Interview Handbook: Ten rules of negotiation", "url": "https://www.techinterviewhandbook.org/negotiation-rules/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Thường hỏi ở vòng recruiter, đôi khi ngay buổi đầu. Con số bạn nói sớm có thể thành trần của offer, nên cần chuẩn bị trước."
+          ],
+          "en": [
+            "Usually asked by the recruiter, sometimes in the very first call. A number you give early can become the ceiling of the offer, so prepare it in advance."
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Có một khoảng lương dựa trên dữ liệu thị trường, không phải cảm tính",
+            "- Không tự hạ giá quá sớm, nhưng cũng không né tới mức mất thiện cảm"
+          ],
+          "en": [
+            "- Have a range based on market data, not on feeling",
+            "- Do not undersell yourself early, but do not dodge so hard that you lose goodwill"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Nghiên cứu trước: khảo sát lương, bạn bè cùng mức, tin tuyển dụng có ghi lương; đúng thành phố và đúng mức senior",
+            "2. Hiểu **total compensation**: lương cơ bản, thưởng, tháng lương thêm, cổ phiếu, bảo hiểm, phúc lợi; biết mức tối thiểu bạn chấp nhận",
+            "3. Bị hỏi sớm thì hỏi lại ngân sách của vị trí: “Could you share the budgeted range for this role?”",
+            "4. Phải nói số thì nói một khoảng, đáy là mức bạn hài lòng, có căn cứ: “Based on my research for senior backend roles in this market, I'm looking at X to Y in total compensation, depending on the overall package.”",
+            "5. Không nói dối về lương hiện tại; có thể lịch sự không nói số cũ và tập trung vào giá trị của vị trí mới",
+            "6. Có offer rồi: cảm ơn, xin thời gian, thương lượng có lý do (offer khác, phạm vi việc)"
+          ],
+          "en": [
+            "1. Research first: salary surveys, peers at the same level, job posts that show pay; the right city and the senior level",
+            "2. Understand **total compensation**: base, bonus, extra salary months, equity, insurance, benefits; know your minimum",
+            "3. If asked early, ask for the role's budget: “Could you share the budgeted range for this role?”",
+            "4. If you must give a number, give a range whose bottom you are happy with, backed by data: “Based on my research for senior backend roles in this market, I'm looking at X to Y in total compensation, depending on the overall package.”",
+            "5. Never lie about your current salary; you may politely decline to share it and focus on the value of the new role",
+            "6. Once there is an offer: thank them, ask for time, negotiate with reasons (other offers, scope of the role)"
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “I'm flexible on the exact number and more interested in the role itself, but based on market data for senior backend engineers here, a range of X to Y in total would be right. What range do you have budgeted?”",
+            "",
+            "**Yếu:** “Whatever you think is fair.”, hoặc nói ngay một con số không có căn cứ",
+            "",
+            "Ghi riêng trong notebook của bạn (không chia sẻ): khoảng mục tiêu, mức tối thiểu, các offer đang có."
+          ],
+          "en": [
+            "**Strong:** “I'm flexible on the exact number and more interested in the role itself, but based on market data for senior backend engineers here, a range of X to Y in total would be right. What range do you have budgeted?”",
+            "",
+            "**Weak:** “Whatever you think is fair.”, or an unsupported number given straight away",
+            "",
+            "Keep privately in your notebook (never shared): your target range, your minimum, the offers you have."
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- What are your salary expectations?",
+            "- What is your current salary?",
+            "- Do you have other offers?",
+            "- Would you accept X?",
+            "",
+            "Follow-up hay gặp:",
+            "- Is that number flexible?",
+            "- What matters most to you besides salary?"
+          ],
+          "en": [
+            "- What are your salary expectations?",
+            "- What is your current salary?",
+            "- Do you have other offers?",
+            "- Would you accept X?",
+            "",
+            "Likely follow-ups:",
+            "- Is that number flexible?",
+            "- What matters most to you besides salary?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-questions-to-ask",
+      "title": { "vi": "Câu hỏi để hỏi lại interviewer", "en": "Questions to ask the interviewer" },
+      "priority": "must",
+      "requires": ["behavioral-why-company"],
+      "minutes": 30,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Questions to ask at the end", "url": "https://www.techinterviewhandbook.org/final-questions/" },
+        { "type": "article", "title": "Reverse interview: questions to ask the company", "url": "https://github.com/viraptor/reverse-interview" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Cuối mỗi vòng: “Do you have any questions for us?” Trả lời “No” bị coi là thiếu quan tâm. Đây cũng là lúc **bạn** đánh giá công ty: team có hợp không, việc có đúng mức senior không."
+          ],
+          "en": [
+            "At the end of every round: “Do you have any questions for us?” Answering “No” reads as lack of interest. It is also when **you** assess the company: does the team suit you, is the work really senior-level."
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Chuẩn bị 2–3 câu cho mỗi loại người phỏng vấn: engineer, hiring manager, recruiter",
+            "- Câu hỏi giúp bạn quyết định, và cho thấy cách bạn nghĩ"
+          ],
+          "en": [
+            "- Prepare 2–3 questions for each kind of interviewer: engineer, hiring manager, recruiter",
+            "- Questions that help you decide, and show how you think"
+          ]
+        },
+        "action": {
+          "vi": [
+            "Chọn theo người phỏng vấn:",
+            "",
+            "| Người | Câu hỏi |",
+            "| --- | --- |",
+            "| Engineer | “What does a typical incident look like, and how is on-call organised?” · “How are design decisions made and recorded?” |",
+            "| Hiring manager | “What would success look like in the first six months in this role?” · “What is the biggest challenge the team faces right now?” |",
+            "| Hiring manager | “How do senior engineers grow here: technical track, tech lead, management?” |",
+            "| Recruiter | “What are the next steps and the timeline?” · “How is the team structured?” |",
+            "",
+            "Mẹo: hỏi câu nối với điều vừa nghe trong buổi đó; ghi lại câu trả lời để so các offer.",
+            "",
+            "Tránh: câu có sẵn trên website, hỏi lương hay ngày nghỉ ở vòng kỹ thuật, câu chỉ để khoe."
+          ],
+          "en": [
+            "Pick by interviewer:",
+            "",
+            "| Interviewer | Questions |",
+            "| --- | --- |",
+            "| Engineer | “What does a typical incident look like, and how is on-call organised?” · “How are design decisions made and recorded?” |",
+            "| Hiring manager | “What would success look like in the first six months in this role?” · “What is the biggest challenge the team faces right now?” |",
+            "| Hiring manager | “How do senior engineers grow here: technical track, tech lead, management?” |",
+            "| Recruiter | “What are the next steps and the timeline?” · “How is the team structured?” |",
+            "",
+            "Tip: ask something connected to what you heard in that round; write the answers down to compare offers.",
+            "",
+            "Avoid: questions answered on the website, salary or holidays in a technical round, questions asked only to show off."
+          ]
+        },
+        "result": {
+          "vi": [
+            "**Mạnh:** “You mentioned the team is splitting the monolith. How do you decide which piece to extract first, and how do you check that the new service behaves like the old one?”",
+            "",
+            "**Yếu:** “No, I think you covered everything.”"
+          ],
+          "en": [
+            "**Strong:** “You mentioned the team is splitting the monolith. How do you decide which piece to extract first, and how do you check that the new service behaves like the old one?”",
+            "",
+            "**Weak:** “No, I think you covered everything.”"
+          ]
+        },
+        "questions": {
+          "vi": [
+            "- Do you have any questions for us?",
+            "- Is there anything else you'd like to know about the role?",
+            "",
+            "Câu hỏi giúp bạn phát hiện red flag:",
+            "- Why is this position open?",
+            "- How long have people on the team been here?",
+            "- When was a deadline last moved, and how was it handled?"
+          ],
+          "en": [
+            "- Do you have any questions for us?",
+            "- Is there anything else you'd like to know about the role?",
+            "",
+            "Questions that surface red flags:",
+            "- Why is this position open?",
+            "- How long have people on the team been here?",
+            "- When was a deadline last moved, and how was it handled?"
+          ]
+        }
+      }
+    },
+    {
+      "id": "behavioral-mock-interview",
+      "title": { "vi": "Mock interview: tổng duyệt", "en": "Mock interview: a full rehearsal" },
+      "priority": "important",
+      "requires": ["behavioral-why-leaving", "behavioral-questions-to-ask"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Tech Interview Handbook: Mock interview platforms", "url": "https://www.techinterviewhandbook.org/mock-interviews/" }
+      ],
+      "notes": {
+        "situation": {
+          "vi": [
+            "Viết story ra giấy khác hẳn nói trước người lạ dưới áp lực thời gian. Một buổi mock 45 phút cho thấy story nào dài quá, chỗ nào ngập ngừng, follow-up nào làm bạn bí."
+          ],
+          "en": [
+            "Writing a story down is very different from telling it to a stranger against the clock. A 45-minute mock shows which stories run long, where you hesitate, and which follow-ups leave you stuck."
+          ]
+        },
+        "task": {
+          "vi": [
+            "- Chạy một vòng behavioral đầy đủ: giới thiệu, 4–5 story, câu hỏi nghề nghiệp, câu hỏi cho interviewer",
+            "- Mục tiêu: mỗi story trong 2–3 phút, trả lời được hai tầng follow-up"
+          ],
+          "en": [
+            "- Run a complete behavioral round: introduction, 4–5 stories, career questions, your questions for them",
+            "- Goal: every story in 2–3 minutes, and two levels of follow-up answered"
+          ]
+        },
+        "action": {
+          "vi": [
+            "1. Tìm người hỏi: bạn bè trong ngành, mentor, nền tảng mock interview; không có ai thì tự ghi âm hoặc quay video",
+            "2. Đưa họ danh sách câu hỏi (lấy từ mục `questions` của các story) và nhờ họ hỏi “why?” ít nhất hai lần mỗi câu",
+            "3. Làm bằng tiếng Anh nếu buổi thật có thể bằng tiếng Anh",
+            "4. Ghi âm, nghe lại, chấm theo rubric ở mục kết quả",
+            "5. Sửa story yếu nhất, rồi làm buổi thứ hai sau vài ngày"
+          ],
+          "en": [
+            "1. Find an interviewer: a friend in the industry, a mentor, a mock interview platform; with nobody available, record yourself on audio or video",
+            "2. Give them the question list (from the `questions` section of your stories) and ask them to follow up with “why?” at least twice per answer",
+            "3. Do it in English if the real interview may be in English",
+            "4. Record it, listen back, grade it with the rubric in the result section",
+            "5. Fix the weakest story, then do a second mock a few days later"
+          ]
+        },
+        "result": {
+          "vi": [
+            "Rubric tự chấm mỗi câu trả lời, 1–3 điểm mỗi dòng:",
+            "",
+            "| Tiêu chí | Câu hỏi để chấm |",
+            "| --- | --- |",
+            "| Structure | Có headline, đủ STAR+L, dưới 3 phút? |",
+            "| Ownership | Tách rõ phần “I” và phần “we”? |",
+            "| Impact | Có số before/after? |",
+            "| Judgement | Có phương án đã loại và lý do? |",
+            "| Follow-up | Trả lời được “why?” hai lần mà không lúng túng? |",
+            "| Delivery | Nói rõ, không đọc thuộc, không ngập ngừng liên tục? |",
+            "",
+            "Sau mỗi buổi, ghi 3 điều cần sửa vào notebook."
+          ],
+          "en": [
+            "Grade each answer, 1–3 points per row:",
+            "",
+            "| Criterion | Question to grade |",
+            "| --- | --- |",
+            "| Structure | Headline, full STAR+L, under 3 minutes? |",
+            "| Ownership | “I” and “we” clearly separated? |",
+            "| Impact | Numbers before and after? |",
+            "| Judgement | An option ruled out, with the reason? |",
+            "| Follow-up | Answered “why?” twice without stumbling? |",
+            "| Delivery | Clear, not recited, not constantly hesitating? |",
+            "",
+            "After each mock, write the 3 things to fix in your notebook."
+          ]
+        },
+        "questions": {
+          "vi": [
+            "Bộ câu cho một buổi mock 45 phút (đổi thứ tự mỗi lần):",
+            "1. Tell me about yourself.",
+            "2. Tell me about a project you owned end to end.",
+            "3. Tell me about a time you disagreed with your lead.",
+            "4. Tell me about a time you failed.",
+            "5. Tell me about a production incident you handled.",
+            "6. Why are you leaving, and why this company?",
+            "7. Do you have any questions for us?"
+          ],
+          "en": [
+            "A question set for a 45-minute mock (shuffle it each time):",
+            "1. Tell me about yourself.",
+            "2. Tell me about a project you owned end to end.",
+            "3. Tell me about a time you disagreed with your lead.",
+            "4. Tell me about a time you failed.",
+            "5. Tell me about a production incident you handled.",
+            "6. Why are you leaving, and why this company?",
+            "7. Do you have any questions for us?"
+          ]
+        }
+      }
+    }
+  ]
+}

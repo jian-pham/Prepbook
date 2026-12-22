@@ -5,6 +5,9 @@
     {
       "id": "java-record-classes",
       "title": { "vi": "Record và mô hình dữ liệu bất biến", "en": "Records and immutable data models" },
+      "priority": "important",
+      "requires": ["java-object-contracts"],
+      "minutes": 60,
       "resources": [
         { "type": "docs", "title": "Record Classes (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/records.html" },
         { "type": "docs", "title": "Record API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Record.html" }
@@ -19,8 +22,12 @@
     {
       "id": "java-sealed-types",
       "title": { "vi": "Sealed classes và sealed interfaces", "en": "Sealed classes and interfaces" },
+      "priority": "optional",
+      "requires": ["java-language-basics"],
+      "minutes": 60,
       "resources": [
-        { "type": "docs", "title": "Sealed Classes (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/sealed-classes-and-interfaces.html" }
+        { "type": "docs", "title": "Sealed Classes (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/sealed-classes-and-interfaces.html" },
+        { "type": "docs", "title": "JEP 409: Sealed Classes", "url": "https://openjdk.org/jeps/409" }
       ],
       "notes": {
         "what": { "vi": ["Sealed type giới hạn tập lớp được phép extends hoặc implements bằng permits; nhánh con phải khai báo final, sealed hoặc non-sealed."], "en": ["A sealed type restricts which classes may extend or implement it with permits; each direct subtype must be final, sealed or non-sealed."] },
@@ -32,6 +39,9 @@
     {
       "id": "java-pattern-matching",
       "title": { "vi": "Pattern matching với instanceof, switch và record", "en": "Pattern matching with instanceof, switch and records" },
+      "priority": "important",
+      "requires": ["java-record-classes", "java-sealed-types"],
+      "minutes": 90,
       "resources": [
         { "type": "docs", "title": "Pattern Matching (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/pattern-matching.html" },
         { "type": "docs", "title": "Pattern Matching for switch (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/pattern-matching-switch.html" }
@@ -46,6 +56,9 @@
     {
       "id": "java-text-blocks-switch-expressions",
       "title": { "vi": "Text blocks và switch expressions", "en": "Text blocks and switch expressions" },
+      "priority": "optional",
+      "requires": ["java-language-basics"],
+      "minutes": 60,
       "resources": [
         { "type": "docs", "title": "Java Language Updates (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/" },
         { "type": "docs", "title": "Java Language Changes Summary (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/language/java-language-changes-summary.html" }
@@ -60,6 +73,9 @@
     {
       "id": "java-virtual-threads",
       "title": { "vi": "Virtual threads và xử lý nhiều tác vụ I/O", "en": "Virtual threads and high-volume I/O" },
+      "priority": "must",
+      "requires": ["java-executors-futures", "java-locks-aqs"],
+      "minutes": 120,
       "resources": [
         { "type": "docs", "title": "Virtual Threads (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html" },
         { "type": "docs", "title": "JEP 444: Virtual Threads", "url": "https://openjdk.org/jeps/444" }
@@ -69,6 +85,95 @@
         "how": { "vi": ["Dùng Executors.newVirtualThreadPerTaskExecutor cho task độc lập; quản lý giới hạn dịch vụ ngoài bằng semaphore hoặc connection pool."], "en": ["Use Executors.newVirtualThreadPerTaskExecutor for independent tasks; control external service limits with semaphores or connection pools."] },
         "when": { "vi": ["Phù hợp server có nhiều request đồng thời và phần lớn thời gian chờ database, HTTP hoặc filesystem."], "en": ["They fit servers with many concurrent requests that spend most of their time waiting on databases, HTTP or filesystems."] },
         "pitfalls": { "vi": ["Không tạo pool virtual thread để giới hạn concurrency; không bỏ qua giới hạn kết nối, rate limit và pinning khi blocking trong synchronized."], "en": ["Do not pool virtual threads to limit concurrency; still account for connection limits, rate limits and pinning when blocking inside synchronized code."] }
+      }
+    },
+    {
+      "id": "java-structured-concurrency",
+      "title": { "vi": "Structured concurrency và scoped values (preview)", "en": "Structured concurrency and scoped values (preview)" },
+      "priority": "optional",
+      "requires": ["java-virtual-threads", "java-threadlocal"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "JEP 453: Structured Concurrency (Preview, Java 21)", "url": "https://openjdk.org/jeps/453" },
+        { "type": "docs", "title": "StructuredTaskScope API (Java SE 21, preview)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/StructuredTaskScope.html" },
+        { "type": "docs", "title": "JEP 505: Structured Concurrency (Fifth Preview, Java 25)", "url": "https://openjdk.org/jeps/505" },
+        { "type": "docs", "title": "JEP 506: Scoped Values (final, Java 25)", "url": "https://openjdk.org/jeps/506" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Structured concurrency**: các subtask được fork trong một scope phải kết thúc trước khi scope đóng, giống như khối code lồng nhau. Một subtask lỗi có thể hủy các subtask còn lại; hủy task cha thì hủy task con; thread dump hiện cây task cha–con.",
+            "- Nó giải quyết vấn đề của `ExecutorService` + `Future` thả nổi: task con vẫn chạy sau khi task cha đã lỗi (leak thread, lãng phí lời gọi), lỗi không tự hủy dây chuyền, và không nhìn ra quan hệ cha–con khi debug.",
+            "- **Scoped values**: giá trị bất biến gắn với một phạm vi thực thi (`ScopedValue.where(KEY, v).run(...)`), đọc bằng `KEY.get()`, tự hết hiệu lực khi ra khỏi phạm vi, được subtask trong `StructuredTaskScope` kế thừa mà không phải copy. Dùng thay `ThreadLocal` cho context truyền xuống, không phải để cache.",
+            "- Trạng thái: trong Java 21 cả hai đều là **preview** (JEP 453, JEP 446, cần `--enable-preview`). Scoped values thành final ở Java 25 (JEP 506). Structured concurrency vẫn là preview ở Java 25 (JEP 505) với API thiết kế lại: `StructuredTaskScope.open(...)` cùng `Joiner`, thay cho các subclass `ShutdownOnFailure`/`ShutdownOnSuccess` của Java 21."
+          ],
+          "en": [
+            "- **Structured concurrency**: subtasks forked in a scope must finish before the scope closes, just like nested blocks of code. One failing subtask can cancel its siblings, cancelling the parent cancels the children, and thread dumps show the parent–child task tree.",
+            "- It fixes the problems of loose `ExecutorService` + `Future` code: children keep running after the parent failed (leaked threads, wasted calls), failures do not cancel related work, and the parent–child relationship is invisible when debugging.",
+            "- **Scoped values** are immutable values bound to an execution scope (`ScopedValue.where(KEY, v).run(...)`), read with `KEY.get()`, gone when the scope ends, and inherited by subtasks of a `StructuredTaskScope` without copying. They replace `ThreadLocal` for context passed downwards, not for caching.",
+            "- Status: in Java 21 both are **previews** (JEP 453, JEP 446, `--enable-preview` required). Scoped values became final in Java 25 (JEP 506). Structured concurrency is still a preview in Java 25 (JEP 505) with a redesigned API: `StructuredTaskScope.open(...)` plus `Joiner`s replace Java 21's `ShutdownOnFailure`/`ShutdownOnSuccess` subclasses."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "// Java 21 preview API (--enable-preview); Java 25 uses StructuredTaskScope.open() with a Joiner",
+            "Statement load(long id) throws InterruptedException, ExecutionException {",
+            "    try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {",
+            "        Subtask<Customer> customer = scope.fork(() -> customerClient.get(id));",
+            "        Subtask<List<Invoice>> invoices = scope.fork(() -> invoiceClient.openInvoices(id));",
+            "        scope.join().throwIfFailed();          // wait for both; the first failure cancels the other",
+            "        return new Statement(customer.get(), invoices.get());",
+            "    }",
+            "}",
+            "```",
+            "- Mỗi `fork` chạy trên một virtual thread mới; code đọc như tuần tự, lỗi nổi lên tại `throwIfFailed`, và khi scope đóng thì không còn task con nào chạy.",
+            "- Timeout cho cả nhóm: `scope.joinUntil(deadline)` ở Java 21; ở Java 25 cấu hình khi mở scope (`StructuredTaskScope.open(joiner, cf -> cf.withTimeout(timeout))`).",
+            "- So sánh với ví dụ `CompletableFuture` cùng bài toán (gọi hai service rồi gộp): cùng kết quả, nhưng hủy dây chuyền và quan hệ cha–con là mặc định chứ không phải tự viết."
+          ],
+          "en": [
+            "```java",
+            "// Java 21 preview API (--enable-preview); Java 25 uses StructuredTaskScope.open() with a Joiner",
+            "Statement load(long id) throws InterruptedException, ExecutionException {",
+            "    try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {",
+            "        Subtask<Customer> customer = scope.fork(() -> customerClient.get(id));",
+            "        Subtask<List<Invoice>> invoices = scope.fork(() -> invoiceClient.openInvoices(id));",
+            "        scope.join().throwIfFailed();          // wait for both; the first failure cancels the other",
+            "        return new Statement(customer.get(), invoices.get());",
+            "    }",
+            "}",
+            "```",
+            "- Each `fork` runs on a new virtual thread; the code reads sequentially, failures surface at `throwIfFailed`, and once the scope closes no child is still running.",
+            "- A deadline for the whole group: `scope.joinUntil(deadline)` in Java 21; in Java 25 it is configured when opening the scope (`StructuredTaskScope.open(joiner, cf -> cf.withTimeout(timeout))`).",
+            "- Compare with the `CompletableFuture` version of the same task (call two services, merge the results): same outcome, but cancellation and the parent–child relationship come by default instead of by hand."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Không dùng trong production trên Java 21 (preview: API đổi giữa các phiên bản, cần cờ khi compile, chạy test và chạy app). Học để hiểu hướng đi của Java và trả lời khi interviewer hỏi về Project Loom.",
+            "- Khi lên JDK có bản final, đây là cách viết tự nhiên cho fan-out nhiều lời gọi trên virtual thread thay cho chuỗi `CompletableFuture`.",
+            "- Scoped values hợp cho context bất biến theo request (tenant, user, traceId) trên virtual thread: rẻ hơn và an toàn hơn `ThreadLocal`/`InheritableThreadLocal`; dùng được trong production từ Java 25."
+          ],
+          "en": [
+            "- Not for production on Java 21 (previews change between releases and need flags for compiling, testing and running). Learn it to understand where Java is heading and to answer Project Loom questions.",
+            "- Once on a JDK where it is final, it is the natural way to fan out calls on virtual threads instead of chaining `CompletableFuture`s.",
+            "- Scoped values suit immutable per-request context (tenant, user, traceId) on virtual threads: cheaper and safer than `ThreadLocal`/`InheritableThreadLocal`, and production-ready from Java 25."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Chép ví dụ từ bài viết của một bản preview khác: `ShutdownOnFailure` không còn trong API của Java 25.",
+            "- Quên `--enable-preview` ở một trong ba chỗ: `javac`, lúc chạy test, lúc chạy app.",
+            "- Gọi `Subtask.get()` trước `join()`, hoặc fork từ một thread nằm ngoài scope: `IllegalStateException` hoặc `WrongThreadException`.",
+            "- Dùng scoped value như biến mutable: giá trị không đổi được trong phạm vi; cần giá trị khác thì bind lại ở một phạm vi con."
+          ],
+          "en": [
+            "- Copying examples written for another preview: `ShutdownOnFailure` no longer exists in the Java 25 API.",
+            "- Forgetting `--enable-preview` in one of three places: `javac`, the test run, the application run.",
+            "- Calling `Subtask.get()` before `join()`, or forking from a thread outside the scope: `IllegalStateException` or `WrongThreadException`.",
+            "- Treating a scoped value as mutable: it cannot change within its scope; rebind it in a nested scope when you need a different value."
+          ]
+        }
       }
     }
   ]

@@ -1,0 +1,287 @@
+{
+  "id": "java-money-time-json",
+  "name": { "vi": "Giai đoạn 7 · Tiền, thời gian và JSON", "en": "Phase 7 · Money, time and JSON" },
+  "items": [
+    {
+      "id": "java-bigdecimal-money",
+      "title": { "vi": "BigDecimal và tiền tệ: scale, rounding, equals", "en": "BigDecimal and money: scale, rounding and equality" },
+      "priority": "must",
+      "requires": ["java-object-contracts"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "BigDecimal API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/BigDecimal.html" },
+        { "type": "docs", "title": "RoundingMode API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/math/RoundingMode.html" },
+        { "type": "docs", "title": "Currency API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Currency.html" },
+        { "type": "docs", "title": "JavaMoney: JSR 354 Money and Currency API", "url": "https://javamoney.github.io/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `double` là binary floating point: `0.1 + 0.2` cho `0.30000000000000004`. Tiền **không bao giờ** dùng `double`/`float`; dùng `BigDecimal`, hoặc `long` theo đơn vị nhỏ nhất của loại tiền.",
+            "- `BigDecimal` = `unscaledValue × 10^-scale`: `12.50` là `1250` với scale 2. **Precision** là tổng số chữ số có nghĩa. Object immutable: `add`, `multiply`, `setScale` đều trả object mới.",
+            "- `equals` so cả giá trị **và scale** (`2.0` khác `2.00`), `compareTo` chỉ so giá trị. Vì vậy cùng dữ liệu nhưng `HashSet`/key của `HashMap` và `TreeSet` cho kết quả khác nhau.",
+            "- `divide(x)` không có scale hoặc `MathContext` ném `ArithmeticException` khi kết quả là số thập phân vô hạn (1/3). Luôn chỉ rõ scale và `RoundingMode`.",
+            "- `RoundingMode.HALF_UP` (làm tròn thông thường), `HALF_EVEN` (banker's rounding, giảm thiên lệch khi cộng nhiều số đã làm tròn), `DOWN`, `FLOOR`, `CEILING`. Chọn theo quy định kế toán và thuế, không theo cảm tính.",
+            "- Số chữ số thập phân theo loại tiền: `Currency.getInstance(\"VND\").getDefaultFractionDigits()` là 0, USD là 2, JPY là 0. Giá trị trung gian (tỉ giá, đơn giá, thuế suất) giữ scale lớn hơn và chỉ làm tròn ở những điểm đã quy định."
+          ],
+          "en": [
+            "- `double` is binary floating point: `0.1 + 0.2` gives `0.30000000000000004`. Money **never** uses `double`/`float`; use `BigDecimal`, or a `long` in the currency's minor unit.",
+            "- `BigDecimal` = `unscaledValue × 10^-scale`: `12.50` is `1250` with scale 2. **Precision** is the number of significant digits. It is immutable: `add`, `multiply` and `setScale` all return new objects.",
+            "- `equals` compares value **and scale** (`2.0` is not `2.00`); `compareTo` compares value only. So the same data behaves differently as `HashSet`/`HashMap` keys and in a `TreeSet`.",
+            "- `divide(x)` without a scale or `MathContext` throws `ArithmeticException` when the result does not terminate (1/3). Always state the scale and the `RoundingMode`.",
+            "- `RoundingMode.HALF_UP` (school rounding), `HALF_EVEN` (banker's rounding, less bias when summing many rounded values), `DOWN`, `FLOOR`, `CEILING`. Accounting and tax rules choose, not taste.",
+            "- Decimal places per currency: `Currency.getInstance(\"VND\").getDefaultFractionDigits()` is 0, USD is 2, JPY is 0. Keep intermediate values (exchange rates, unit prices, tax rates) at a larger scale and round only at the agreed points."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "BigDecimal unitPrice = new BigDecimal(\"19.99\");          // from a String, never new BigDecimal(19.99)",
+            "BigDecimal qty = BigDecimal.valueOf(3);",
+            "BigDecimal net = unitPrice.multiply(qty);                // 59.97, scale 2",
+            "BigDecimal vat = net.multiply(new BigDecimal(\"0.08\"))",
+            "        .setScale(2, RoundingMode.HALF_UP);              // 4.80: round where the tax rule says",
+            "BigDecimal gross = net.add(vat);",
+            "",
+            "boolean same = gross.compareTo(expected) == 0;           // not equals()",
+            "```",
+            "- Chia có phần dư (100.00 chia 3): tính phần cơ bản `33.33`, cộng phần dư `0.01` vào phần cuối, để tổng các phần luôn bằng tổng gốc.",
+            "- Lưu database: `NUMERIC(19,4)` (PostgreSQL) hoặc `DECIMAL(19,4)` (SQL Server, MariaDB), hoặc `BIGINT` theo đơn vị nhỏ nhất; map JPA với `precision` và `scale` rõ ràng.",
+            "- Trả JSON: ghi `BigDecimal` thành string (`\"59.97\"`) cho client JavaScript (số trong JS là double); dùng `toPlainString()` thay vì `toString()` để tránh dạng `1E+3`.",
+            "- Gói thành value object `Money(amount, currency)` chuẩn hóa scale trong constructor và cấm cộng hai loại tiền khác nhau. Cần nhiều loại tiền, tỉ giá, format theo locale thì cân nhắc JSR 354 (Moneta)."
+          ],
+          "en": [
+            "```java",
+            "BigDecimal unitPrice = new BigDecimal(\"19.99\");          // from a String, never new BigDecimal(19.99)",
+            "BigDecimal qty = BigDecimal.valueOf(3);",
+            "BigDecimal net = unitPrice.multiply(qty);                // 59.97, scale 2",
+            "BigDecimal vat = net.multiply(new BigDecimal(\"0.08\"))",
+            "        .setScale(2, RoundingMode.HALF_UP);              // 4.80: round where the tax rule says",
+            "BigDecimal gross = net.add(vat);",
+            "",
+            "boolean same = gross.compareTo(expected) == 0;           // not equals()",
+            "```",
+            "- Splitting with a remainder (100.00 into 3): compute the base share `33.33` and add the remainder `0.01` to the last share, so the parts always sum to the original.",
+            "- Database storage: `NUMERIC(19,4)` (PostgreSQL) or `DECIMAL(19,4)` (SQL Server, MariaDB), or a `BIGINT` in minor units; give JPA mappings an explicit `precision` and `scale`.",
+            "- JSON output: write `BigDecimal` as a string (`\"59.97\"`) for JavaScript clients (JS numbers are doubles); use `toPlainString()` rather than `toString()` to avoid forms like `1E+3`.",
+            "- Wrap amounts in a `Money(amount, currency)` value object that normalizes scale in its constructor and refuses to add different currencies. For many currencies, exchange rates and locale formatting, consider JSR 354 (Moneta)."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi thứ liên quan tới tiền: invoice, thuế, chiết khấu, tỉ giá, phân bổ chi phí, đối soát. Với hệ thống kế toán hay thanh toán, câu hỏi này gần như chắc chắn xuất hiện trong phỏng vấn.",
+            "- `long` theo đơn vị nhỏ nhất khi cần tốc độ và chỉ có một loại tiền; `BigDecimal` khi có tỉ lệ, phần trăm, nhiều loại tiền hoặc cần scale linh hoạt.",
+            "- Quy tắc làm tròn (theo từng dòng hay theo tổng invoice, `HALF_UP` hay `HALF_EVEN`) là quyết định nghiệp vụ: viết ở đúng một chỗ trong code và có test."
+          ],
+          "en": [
+            "- Anything involving money: invoices, taxes, discounts, exchange rates, cost allocation, reconciliation. For accounting or payment systems this question is almost certain to come up in interviews.",
+            "- A `long` in minor units when speed matters and there is a single currency; `BigDecimal` when there are rates, percentages, several currencies or varying scales.",
+            "- The rounding rule (per line or per invoice total, `HALF_UP` or `HALF_EVEN`) is a business decision: implement it in exactly one place and test it."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `new BigDecimal(0.1)` cho `0.1000000000000000055511151231257827021181583404541015625`; dùng `new BigDecimal(\"0.1\")` hoặc `BigDecimal.valueOf(0.1)`.",
+            "- `total.add(x);` mà không gán lại: BigDecimal immutable, kết quả bị bỏ đi.",
+            "- So bằng `equals` trong logic hoặc test: `assertEquals(new BigDecimal(\"10\"), result)` fail khi `result` là `10.00`.",
+            "- Làm tròn ở mỗi bước trung gian: sai lệch cộng dồn, tổng các dòng lệch tổng invoice vài đồng.",
+            "- `divide` không chỉ scale: `ArithmeticException: Non-terminating decimal expansion` chỉ xuất hiện với một số input nên lọt qua test.",
+            "- Đọc số từ JSON thành `double` rồi mới đổi sang `BigDecimal`: độ chính xác đã mất trước khi tới code của bạn."
+          ],
+          "en": [
+            "- `new BigDecimal(0.1)` yields `0.1000000000000000055511151231257827021181583404541015625`; use `new BigDecimal(\"0.1\")` or `BigDecimal.valueOf(0.1)`.",
+            "- `total.add(x);` without assignment: BigDecimal is immutable and the result is thrown away.",
+            "- Comparing with `equals` in logic or tests: `assertEquals(new BigDecimal(\"10\"), result)` fails when `result` is `10.00`.",
+            "- Rounding at every intermediate step: errors accumulate and the line totals drift from the invoice total.",
+            "- `divide` without a scale: `ArithmeticException: Non-terminating decimal expansion` appears only for some inputs and slips past tests.",
+            "- Parsing JSON numbers into `double` before converting to `BigDecimal`: the precision is gone before your code sees it."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-time-zones",
+      "title": { "vi": "java.time và time zone", "en": "java.time and time zones" },
+      "priority": "important",
+      "requires": ["java-object-contracts"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "java.time package (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/package-summary.html" },
+        { "type": "docs", "title": "ZonedDateTime API: gaps and overlaps (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/ZonedDateTime.html" },
+        { "type": "docs", "title": "Clock API (Java SE 21)", "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Clock.html" },
+        { "type": "course", "title": "dev.java · The Date Time API", "url": "https://dev.java/learn/date-time/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `Instant`: một điểm trên timeline UTC (timestamp sự kiện, audit, log). `LocalDate`/`LocalDateTime`: ngày giờ \"trên lịch treo tường\", **không có zone**, nên không xác định một thời điểm. `ZonedDateTime`: ngày giờ + `ZoneId` (có luật DST). `OffsetDateTime`: ngày giờ + offset cố định (`+07:00`).",
+            "- `ZoneId` (`Asia/Ho_Chi_Minh`, `Europe/Berlin`) chứa lịch sử và luật đổi giờ; `ZoneOffset` chỉ là một con số. Thứ gì cần tính ngày giờ trong tương lai thì lưu zone theo tên vùng, không lưu offset.",
+            "- `Duration` đo theo giây và nano (thời gian máy), `Period` theo năm/tháng/ngày (thời gian lịch). Qua ngày đổi giờ DST, `plus(Duration.ofDays(1))` là đúng 24 giờ, còn `plus(Period.ofDays(1))` giữ nguyên giờ trên đồng hồ (thực tế 23 hoặc 25 giờ).",
+            "- Mọi class của `java.time` immutable và thread-safe, kể cả `DateTimeFormatter` (khác `SimpleDateFormat` cũ không thread-safe).",
+            "- Default time zone của JVM lấy từ OS hoặc container (`TimeZone.getDefault()`), có thể khác nhau giữa máy dev, server và container; code gọi `LocalDate.now()` không truyền zone hay `Clock` là phụ thuộc ngầm vào nó."
+          ],
+          "en": [
+            "- `Instant` is a point on the UTC timeline (event timestamps, audit, logs). `LocalDate`/`LocalDateTime` are \"wall calendar\" values with **no zone**, so they do not identify a moment. `ZonedDateTime` is date-time + `ZoneId` (with DST rules). `OffsetDateTime` is date-time + a fixed offset (`+07:00`).",
+            "- A `ZoneId` (`Asia/Ho_Chi_Minh`, `Europe/Berlin`) carries the region's history and DST rules; a `ZoneOffset` is just a number. Anything that computes future dates should store the region zone, not an offset.",
+            "- `Duration` counts seconds and nanos (machine time), `Period` counts years/months/days (calendar time). Across a DST change, `plus(Duration.ofDays(1))` adds exactly 24 hours while `plus(Period.ofDays(1))` keeps the clock time (really 23 or 25 hours).",
+            "- Every `java.time` class is immutable and thread-safe, including `DateTimeFormatter` (unlike the old, non-thread-safe `SimpleDateFormat`).",
+            "- The JVM default zone comes from the OS or container (`TimeZone.getDefault()`) and can differ between dev machines, servers and containers; `LocalDate.now()` without a zone or a `Clock` silently depends on it."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "ZoneId tenantZone = ZoneId.of(tenant.timeZone());          // e.g. \"Asia/Ho_Chi_Minh\"",
+            "LocalDate businessDate = LocalDate.now(clock.withZone(tenantZone));",
+            "",
+            "// \"all invoices of that day\" as a half-open UTC range [start, end)",
+            "Instant start = businessDate.atStartOfDay(tenantZone).toInstant();",
+            "Instant end = businessDate.plusDays(1).atStartOfDay(tenantZone).toInstant();",
+            "```",
+            "- Lưu thời điểm sự kiện bằng `Instant` / `timestamptz` (PostgreSQL lưu theo UTC); ngày nghiệp vụ (ngày invoice, kỳ kế toán, hạn thanh toán) bằng `LocalDate` / `date`, tính theo zone của tenant; JDBC map `OffsetDateTime` và `LocalDate` bằng `setObject`.",
+            "- Inject `Clock` (bean `Clock.systemUTC()`) thay vì gọi `now()` trực tiếp; test dùng `Clock.fixed(...)` để kiểm tra cuối ngày, cuối tháng, năm nhuận.",
+            "- Đặt rõ `-Duser.timezone=UTC` (hoặc biến `TZ`) cho JVM và time zone của DB session để mọi môi trường cư xử giống nhau; chỉ đổi sang zone của người dùng ở tầng hiển thị.",
+            "- API dùng ISO-8601 (`Instant.parse`, `DateTimeFormatter.ISO_OFFSET_DATE_TIME`); định dạng hiển thị theo locale để client lo."
+          ],
+          "en": [
+            "```java",
+            "ZoneId tenantZone = ZoneId.of(tenant.timeZone());          // e.g. \"Asia/Ho_Chi_Minh\"",
+            "LocalDate businessDate = LocalDate.now(clock.withZone(tenantZone));",
+            "",
+            "// \"all invoices of that day\" as a half-open UTC range [start, end)",
+            "Instant start = businessDate.atStartOfDay(tenantZone).toInstant();",
+            "Instant end = businessDate.plusDays(1).atStartOfDay(tenantZone).toInstant();",
+            "```",
+            "- Store event moments as `Instant` / `timestamptz` (PostgreSQL stores UTC); store business dates (invoice date, accounting period, due date) as `LocalDate` / `date`, computed in the tenant's zone; JDBC maps `OffsetDateTime` and `LocalDate` through `setObject`.",
+            "- Inject a `Clock` (a `Clock.systemUTC()` bean) instead of calling `now()` directly; tests use `Clock.fixed(...)` to cover end of day, end of month and leap years.",
+            "- Pin `-Duser.timezone=UTC` (or `TZ`) for the JVM and the DB session time zone so every environment behaves alike; convert to the user's zone only in the presentation layer.",
+            "- APIs speak ISO-8601 (`Instant.parse`, `DateTimeFormatter.ISO_OFFSET_DATE_TIME`); locale-specific display formatting belongs to the client."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Hệ thống nhiều tenant hoặc nhiều quốc gia: cut-off cuối ngày, khóa sổ cuối tháng, hạn thanh toán, report \"theo ngày\", job chạy theo lịch.",
+            "- Job định kỳ (Quartz cron): phải chỉ rõ cron chạy theo zone nào (`CronScheduleBuilder.cronSchedule(expr).inTimeZone(tz)`). Với zone có DST, giờ bị nhảy (2:30 không tồn tại) hoặc lặp (1:30 xảy ra hai lần) làm job bị bỏ lỡ hoặc chạy hai lần.",
+            "- Câu hỏi phỏng vấn: lưu thời gian trong database thế nào, `LocalDateTime` khác `Instant` ra sao, xử lý người dùng ở nhiều time zone."
+          ],
+          "en": [
+            "- Multi-tenant or multi-country systems: end-of-day cut-offs, month-end closing, due dates, \"per day\" reports, scheduled jobs.",
+            "- Scheduled jobs (Quartz cron): state which zone the cron runs in (`CronScheduleBuilder.cronSchedule(expr).inTimeZone(tz)`). In zones with DST, skipped times (2:30 does not exist) or repeated times (1:30 happens twice) make a job miss a run or run twice.",
+            "- Interview questions: how to store time in the database, how `LocalDateTime` differs from `Instant`, how to serve users across time zones."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Lưu `LocalDateTime` cho thời điểm sự kiện: không biết đó là giờ ở đâu, sai ngay khi server hoặc tenant đổi zone.",
+            "- Lấy \"cuối ngày\" là `23:59:59`: bỏ sót bản ghi lúc `23:59:59.5`; dùng khoảng nửa mở `[start, nextStart)`.",
+            "- `LocalDate.now()` trên server chạy UTC trả về ngày hôm qua cho tenant ở UTC+7 trước 7 giờ sáng.",
+            "- Dùng offset cố định (`+07:00`) cho vùng có DST; hoặc tzdata của JDK cũ chưa biết luật đổi giờ mới của một quốc gia (cập nhật JDK hoặc dùng TZUpdater).",
+            "- JSON chưa cấu hình java.time: `Instant` thành số timestamp hoặc mất zone. Pattern dùng `yyyy` với `ResolverStyle.STRICT` không parse được; cần `uuuu`.",
+            "- Dùng `Date`, `Calendar`, `SimpleDateFormat` trong code mới, hoặc chia sẻ một `SimpleDateFormat` static giữa nhiều thread."
+          ],
+          "en": [
+            "- Storing `LocalDateTime` for event moments: nobody knows whose clock it was, and it breaks as soon as a server or tenant changes zone.",
+            "- Treating `23:59:59` as end of day: records at `23:59:59.5` are missed; use the half-open range `[start, nextStart)`.",
+            "- `LocalDate.now()` on a UTC server returns yesterday for a UTC+7 tenant before 7 a.m.",
+            "- Fixed offsets (`+07:00`) for regions with DST; or an old JDK's tzdata that does not know a country's new rules (update the JDK or use TZUpdater).",
+            "- JSON without java.time configuration: `Instant`s become numeric timestamps or lose their zone. A `yyyy` pattern with `ResolverStyle.STRICT` fails to parse; use `uuuu`.",
+            "- Using `Date`, `Calendar` or `SimpleDateFormat` in new code, or sharing one static `SimpleDateFormat` across threads."
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-serialization-jackson",
+      "title": { "vi": "Serialization và JSON với Jackson: những bẫy thường gặp", "en": "Serialization and JSON with Jackson: common pitfalls" },
+      "priority": "important",
+      "requires": ["java-generics-deep", "java-bigdecimal-money", "java-time-zones"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Secure Coding Guidelines for Java SE · Serialization and Deserialization", "url": "https://www.oracle.com/java/technologies/javase/seccodeguide.html" },
+        { "type": "docs", "title": "JEP 290: Filter Incoming Serialization Data", "url": "https://openjdk.org/jeps/290" },
+        { "type": "docs", "title": "jackson-databind", "url": "https://github.com/FasterXML/jackson-databind" },
+        { "type": "docs", "title": "Jackson 3.0 release notes", "url": "https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Java serialization** (`Serializable`, `ObjectOutputStream`): định dạng nhị phân gắn với tên class và cấu trúc field; `serialVersionUID` quyết định hai phiên bản class có đọc được dữ liệu của nhau không; field `transient` bị bỏ qua. Deserialize tạo object mà không chạy constructor của class.",
+            "- Rủi ro lớn nhất: **deserialize dữ liệu không tin cậy** dẫn tới gadget chain và remote code execution. Phòng vệ: không nhận Java serialization từ bên ngoài; nếu bắt buộc thì đặt filter (`jdk.serialFilter`, JEP 290; filter theo context từ Java 17, JEP 415). Record được deserialize qua canonical constructor nên an toàn hơn class thường.",
+            "- Giao tiếp giữa service, message Kafka, value trong Redis: dùng JSON, Avro hoặc Protobuf có schema rõ ràng, không dùng Java serialization.",
+            "- **Jackson**: `ObjectMapper` thread-safe sau khi cấu hình xong và tốn kém khi tạo, nên dùng chung một instance (Spring Boot đã có sẵn bean). Ánh xạ qua getter, field hoặc constructor (`@JsonCreator`, record từ bản 2.12).",
+            "- **Jackson 3** (phát hành 10/2025, Spring Boot 4 chuyển sang dùng): package và groupId đổi thành `tools.jackson` (riêng `jackson-annotations` giữ tên cũ), exception thành unchecked (`JacksonException`), hỗ trợ java.time có sẵn trong databind, một số default đổi (`WRITE_DATES_AS_TIMESTAMPS` và `FAIL_ON_UNKNOWN_PROPERTIES` thành `false`). Nâng cấp thì phải rà lại các default này."
+          ],
+          "en": [
+            "- **Java serialization** (`Serializable`, `ObjectOutputStream`) is a binary format tied to class names and field layout; `serialVersionUID` decides whether two versions of a class can read each other's data; `transient` fields are skipped. Deserialization creates objects without running the class's constructor.",
+            "- The biggest risk is **deserializing untrusted data**, which enables gadget chains and remote code execution. Defences: never accept Java serialization from outside; if you must, install filters (`jdk.serialFilter`, JEP 290; context-specific filters since Java 17, JEP 415). Records are deserialized through their canonical constructor, which makes them safer than ordinary classes.",
+            "- Between services, in Kafka messages and in Redis values, use JSON, Avro or Protobuf with an explicit schema, not Java serialization.",
+            "- **Jackson**: an `ObjectMapper` is thread-safe once configured and expensive to build, so share one instance (Spring Boot provides the bean). Mapping goes through getters, fields or constructors (`@JsonCreator`, records since 2.12).",
+            "- **Jackson 3** (released October 2025, adopted by Spring Boot 4): packages and group ids moved to `tools.jackson` (except `jackson-annotations`), exceptions became unchecked (`JacksonException`), java.time support is built into databind, and some defaults changed (`WRITE_DATES_AS_TIMESTAMPS` and `FAIL_ON_UNKNOWN_PROPERTIES` are now `false`). Review those defaults when upgrading."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "// Jackson 2.x setup typical for an API (Spring Boot already does most of this)",
+            "ObjectMapper mapper = JsonMapper.builder()",
+            "        .addModule(new JavaTimeModule())                                // java.time (built in on 3.x)",
+            "        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)        // ISO-8601 strings",
+            "        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)     // tolerant reader",
+            "        .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)      // no double for amounts",
+            "        .build();",
+            "",
+            "List<InvoiceDto> list = mapper.readValue(json, new TypeReference<List<InvoiceDto>>() {});",
+            "```",
+            "- Polymorphism: `@JsonTypeInfo(use = Id.NAME, property = \"type\")` cùng `@JsonSubTypes` (Jackson 3 tự nhận subtype của sealed class). Không bật default typing theo tên class (`activateDefaultTyping`) cho input từ bên ngoài.",
+            "- Không serialize JPA entity trực tiếp: quan hệ hai chiều gây đệ quy vô hạn, lazy proxy gây `LazyInitializationException` hoặc N+1 query ngay lúc serialize. Map sang DTO hoặc record.",
+            "- Event Kafka: consumer là tolerant reader (bỏ qua field lạ), producer chỉ thêm field optional và không đổi nghĩa field cũ; dùng schema registry khi nhiều team cùng đọc một topic."
+          ],
+          "en": [
+            "```java",
+            "// Jackson 2.x setup typical for an API (Spring Boot already does most of this)",
+            "ObjectMapper mapper = JsonMapper.builder()",
+            "        .addModule(new JavaTimeModule())                                // java.time (built in on 3.x)",
+            "        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)        // ISO-8601 strings",
+            "        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)     // tolerant reader",
+            "        .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)      // no double for amounts",
+            "        .build();",
+            "",
+            "List<InvoiceDto> list = mapper.readValue(json, new TypeReference<List<InvoiceDto>>() {});",
+            "```",
+            "- Polymorphism: `@JsonTypeInfo(use = Id.NAME, property = \"type\")` with `@JsonSubTypes` (Jackson 3 detects subtypes of sealed classes). Never enable class-name default typing (`activateDefaultTyping`) for external input.",
+            "- Do not serialize JPA entities directly: bidirectional relations recurse forever, and lazy proxies cause `LazyInitializationException` or N+1 queries during serialization. Map to DTOs or records.",
+            "- Kafka events: consumers are tolerant readers (ignore unknown fields), producers only add optional fields and never change the meaning of existing ones; use a schema registry when several teams read a topic."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi REST API, message và cache value. Câu hỏi phỏng vấn: vì sao Java serialization nguy hiểm, `serialVersionUID` để làm gì, `transient` là gì, tiến hóa schema của event thế nào để consumer cũ không vỡ.",
+            "- Payload có tiền và thời gian: quyết định rõ định dạng (BigDecimal dạng string, thời điểm theo ISO-8601 có offset hoặc UTC) và ghi vào API contract."
+          ],
+          "en": [
+            "- Every REST API, message and cached value. Interview questions: why Java serialization is dangerous, what `serialVersionUID` is for, what `transient` does, how to evolve an event schema without breaking old consumers.",
+            "- Payloads with money and time: decide the formats explicitly (BigDecimal as a string, moments as ISO-8601 with an offset or in UTC) and put them in the API contract."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `new ObjectMapper()` cho mỗi request: chậm (mất cache serializer) và cấu hình lệch với bean của Spring.",
+            "- `FAIL_ON_UNKNOWN_PROPERTIES = true` ở consumer: producer thêm một field là consumer lỗi hàng loạt (Jackson 2 mặc định `true`; Spring Boot đã tắt).",
+            "- Default typing hoặc `@JsonTypeInfo(use = Id.CLASS)` với dữ liệu từ bên ngoài: nguồn gốc của hàng loạt CVE remote code execution trong Jackson.",
+            "- Số tiền đi qua `double` (`Map<String, Object>`, `JsonNode` với cấu hình mặc định), hoặc client JavaScript làm tròn số lớn.",
+            "- `readValue(json, List.class)` cho `List<LinkedHashMap>` vì type erasure.",
+            "- Đổi tên hoặc kiểu field của class `Serializable` mà không quản lý `serialVersionUID`: `InvalidClassException` khi đọc dữ liệu cũ (session, cache)."
+          ],
+          "en": [
+            "- `new ObjectMapper()` per request: slow (the serializer cache is lost) and configured differently from Spring's bean.",
+            "- `FAIL_ON_UNKNOWN_PROPERTIES = true` on a consumer: one new producer field and every message fails (Jackson 2 defaults to `true`; Spring Boot turns it off).",
+            "- Default typing or `@JsonTypeInfo(use = Id.CLASS)` on external data: the source of a long series of Jackson remote-code-execution CVEs.",
+            "- Amounts passing through `double` (`Map<String, Object>`, `JsonNode` with default settings), or a JavaScript client rounding large numbers.",
+            "- `readValue(json, List.class)` yields a `List<LinkedHashMap>` because of type erasure.",
+            "- Renaming or retyping fields of a `Serializable` class without managing `serialVersionUID`: `InvalidClassException` when reading old data (sessions, caches)."
+          ]
+        }
+      }
+    }
+  ]
+}

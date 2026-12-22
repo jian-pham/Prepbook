@@ -1,0 +1,266 @@
+{
+  "id": "database-foundations",
+  "name": { "vi": "Giai đoạn 1 · Nền tảng relational", "en": "Phase 1 · Relational foundations" },
+  "items": [
+    {
+      "id": "database-relational-model",
+      "title": { "vi": "Relational model, key và constraint", "en": "Relational model, keys and constraints" },
+      "priority": "important",
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Constraints", "url": "https://www.postgresql.org/docs/current/ddl-constraints.html" },
+        { "type": "docs", "title": "SQL Server · Primary and foreign key constraints", "url": "https://learn.microsoft.com/en-us/sql/relational-databases/tables/primary-and-foreign-key-constraints" },
+        { "type": "docs", "title": "PostgreSQL · Identity columns", "url": "https://www.postgresql.org/docs/current/ddl-identity-columns.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Relation** = table: tập các row (tuple) cùng một schema; mỗi column có data type và domain. Row không có thứ tự: thứ tự chỉ được đảm bảo khi có `ORDER BY`.",
+            "- **Key:** super key → **candidate key** (tối thiểu, xác định duy nhất một row) → chọn một làm **primary key**; các candidate key còn lại thành `UNIQUE` constraint. **Foreign key** tham chiếu tới PK/UNIQUE của table khác, giữ referential integrity.",
+            "- **Natural key** (mã số thuế, số container, invoice number) có nghĩa nghiệp vụ nhưng có thể đổi hoặc trùng giữa các tenant. **Surrogate key** (`bigint` identity/sequence, UUID) ổn định và ngắn, nhưng vẫn cần `UNIQUE` trên natural key để chặn duplicate.",
+            "- **Constraint** là luật dữ liệu đặt trong DB, áp dụng cho mọi đường ghi (app, script, migration, MyBatis lẫn JPA): `NOT NULL`, `CHECK`, `UNIQUE`, `FOREIGN KEY`, `EXCLUDE` (PostgreSQL).",
+            "- Quan hệ: 1-1 (FK + UNIQUE), 1-n (FK ở phía n), n-n (table nối với composite PK `(a_id, b_id)`)."
+          ],
+          "en": [
+            "- A **relation** is a table: a set of rows (tuples) sharing one schema; every column has a data type and domain. Rows have no order: order is guaranteed only by `ORDER BY`.",
+            "- **Keys:** super key → **candidate key** (minimal, identifies a row uniquely) → one becomes the **primary key**; the other candidate keys become `UNIQUE` constraints. A **foreign key** references another table's PK/UNIQUE and keeps referential integrity.",
+            "- A **natural key** (tax code, container number, invoice number) carries business meaning but can change or repeat across tenants. A **surrogate key** (`bigint` identity/sequence, UUID) is stable and short, but the natural key still needs a `UNIQUE` constraint to block duplicates.",
+            "- **Constraints** are data rules inside the database and apply to every write path (app, scripts, migrations, MyBatis and JPA alike): `NOT NULL`, `CHECK`, `UNIQUE`, `FOREIGN KEY`, `EXCLUDE` (PostgreSQL).",
+            "- Relationships: 1-1 (FK + UNIQUE), 1-n (FK on the n side), n-n (a join table with a composite PK `(a_id, b_id)`)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Khai báo constraint ngay trong DDL và đặt tên rõ để lỗi vi phạm dễ đọc trong log:",
+            "```sql",
+            "CREATE TABLE invoice (",
+            "  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,",
+            "  tenant_id   bigint        NOT NULL,",
+            "  invoice_no  text          NOT NULL,",
+            "  customer_id bigint        NOT NULL REFERENCES customer (id),",
+            "  total       numeric(19,4) NOT NULL CHECK (total >= 0),",
+            "  CONSTRAINT uq_invoice_no UNIQUE (tenant_id, invoice_no)",
+            ");",
+            "CREATE INDEX ix_invoice_customer ON invoice (customer_id);  -- FK columns are not indexed automatically",
+            "```",
+            "- PostgreSQL và SQL Server **không tự tạo index cho FK** (InnoDB của MySQL/MariaDB thì có): tự tạo index trên column FK để join nhanh và để `DELETE` ở table cha không phải scan table con.",
+            "- `ON DELETE CASCADE` / `RESTRICT` / `SET NULL`: chọn có chủ đích; dữ liệu tài chính (invoice) thường `RESTRICT` + soft delete.",
+            "- Thêm constraint vào table lớn đang chạy (PostgreSQL): `ADD CONSTRAINT ... NOT VALID` rồi `VALIDATE CONSTRAINT` riêng để không giữ lock lâu."
+          ],
+          "en": [
+            "- Declare constraints in the DDL and name them so violations read clearly in logs:",
+            "```sql",
+            "CREATE TABLE invoice (",
+            "  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,",
+            "  tenant_id   bigint        NOT NULL,",
+            "  invoice_no  text          NOT NULL,",
+            "  customer_id bigint        NOT NULL REFERENCES customer (id),",
+            "  total       numeric(19,4) NOT NULL CHECK (total >= 0),",
+            "  CONSTRAINT uq_invoice_no UNIQUE (tenant_id, invoice_no)",
+            ");",
+            "CREATE INDEX ix_invoice_customer ON invoice (customer_id);  -- FK columns are not indexed automatically",
+            "```",
+            "- PostgreSQL and SQL Server **do not index foreign keys for you** (MySQL/MariaDB InnoDB does): index FK columns so joins are fast and a `DELETE` on the parent does not scan the child table.",
+            "- `ON DELETE CASCADE` / `RESTRICT` / `SET NULL`: choose deliberately; financial data (invoices) usually gets `RESTRICT` plus soft delete.",
+            "- Adding a constraint to a large live table (PostgreSQL): `ADD CONSTRAINT ... NOT VALID`, then a separate `VALIDATE CONSTRAINT`, so no long lock is held."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Table nào cũng có PK. Dùng surrogate `bigint` làm PK khi natural key dài, có thể đổi hoặc gồm nhiều column; vẫn giữ natural key bằng `UNIQUE`.",
+            "- UUID khi cần sinh id ở client hoặc nhiều node, hoặc không muốn lộ số lượng; ưu tiên UUIDv7 (time-ordered) để insert vào B-tree không bị ngẫu nhiên.",
+            "- Luật bất biến (không âm, duy nhất theo tenant, FK) đặt trong DB; luật nghiệp vụ phức tạp, đổi theo cấu hình đặt ở service.",
+            "- Câu hỏi phỏng vấn hay gặp: 'sao không chỉ validate ở app?'. Vì có nhiều đường ghi và có race condition: hai request cùng kiểm tra 'chưa tồn tại' rồi cùng insert; chỉ `UNIQUE` constraint chặn được."
+          ],
+          "en": [
+            "- Every table has a PK. Use a surrogate `bigint` PK when the natural key is long, mutable or multi-column; keep the natural key with `UNIQUE`.",
+            "- Use UUIDs when ids are generated on clients or many nodes, or must not reveal volumes; prefer UUIDv7 (time-ordered) so B-tree inserts are not random.",
+            "- Invariants (non-negative, unique per tenant, FKs) belong in the database; complex, configurable business rules belong in the service.",
+            "- A common interview question: 'why not just validate in the app?' Because there are many write paths and race conditions: two requests both check 'does not exist' and both insert; only a `UNIQUE` constraint stops it."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Thiếu index trên FK: xóa một row cha phải scan và lock cả table con; xóa song song dễ deadlock.",
+            "- UNIQUE không tính tenant: `UNIQUE (invoice_no)` chặn hai tenant có cùng số invoice; đúng là `UNIQUE (tenant_id, invoice_no)`.",
+            "- UNIQUE trên column nullable: PostgreSQL và MySQL coi các NULL là khác nhau nên cho nhiều NULL (PostgreSQL 15+ có `NULLS NOT DISTINCT`); UNIQUE constraint của SQL Server chỉ cho một NULL.",
+            "- UUIDv4 ngẫu nhiên làm clustered key (SQL Server, InnoDB): page split và fragmentation.",
+            "- Natural key có thể đổi làm PK: đổi giá trị phải cascade qua mọi table con."
+          ],
+          "en": [
+            "- No index on an FK: deleting a parent row scans and locks the child table; concurrent deletes deadlock easily.",
+            "- UNIQUE without the tenant: `UNIQUE (invoice_no)` stops two tenants from using the same invoice number; it should be `UNIQUE (tenant_id, invoice_no)`.",
+            "- UNIQUE on a nullable column: PostgreSQL and MySQL treat NULLs as distinct and allow many (PostgreSQL 15+ has `NULLS NOT DISTINCT`); a SQL Server UNIQUE constraint allows a single NULL.",
+            "- A random UUIDv4 as the clustered key (SQL Server, InnoDB): page splits and fragmentation.",
+            "- A mutable natural key as the PK: changing it must cascade through every child table."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-normalization",
+      "title": { "vi": "Normalization và khi nào denormalize", "en": "Normalization and when to denormalize" },
+      "priority": "must",
+      "requires": ["database-relational-model"],
+      "minutes": 90,
+      "resources": [
+        { "type": "article", "title": "Microsoft · Database normalization basics", "url": "https://learn.microsoft.com/en-us/previous-versions/troubleshoot/microsoft-365/microsoft-365-apps/access/database-normalization-description" },
+        { "type": "docs", "title": "PostgreSQL · Materialized views", "url": "https://www.postgresql.org/docs/current/rules-materializedviews.html" },
+        { "type": "article", "title": "Azure Architecture · Materialized View pattern", "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Functional dependency** `A → B`: biết A thì xác định duy nhất B. Normalization tách table để mỗi fact chỉ lưu ở một chỗ, tránh update / insert / delete anomaly.",
+            "- **1NF**: giá trị atomic, không repeating group (không `phone1, phone2, phone3`, không chuỗi CSV trong một column).",
+            "- **2NF**: 1NF + mọi column non-key phụ thuộc vào **toàn bộ** composite key, không phụ thuộc một phần key.",
+            "- **3NF**: 2NF + không có transitive dependency (non-key → non-key). **BCNF**: mọi determinant đều là candidate key.",
+            "- Câu dễ nhớ: mỗi column phụ thuộc vào 'the key, the whole key, and nothing but the key'."
+          ],
+          "en": [
+            "- A **functional dependency** `A → B`: knowing A determines B. Normalization splits tables so each fact is stored once, avoiding update / insert / delete anomalies.",
+            "- **1NF**: atomic values, no repeating groups (no `phone1, phone2, phone3`, no CSV strings in a column).",
+            "- **2NF**: 1NF + every non-key column depends on the **whole** composite key, not on part of it.",
+            "- **3NF**: 2NF + no transitive dependencies (non-key → non-key). **BCNF**: every determinant is a candidate key.",
+            "- Mnemonic: every column depends on 'the key, the whole key, and nothing but the key'."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Ví dụ: `shipment_line(shipment_id, line_no, customer_id, customer_name, port_code, port_name)`: `customer_name` phụ thuộc `customer_id` chứ không phụ thuộc key → tách table `customer` và `port`.",
+            "- Quy trình: liệt kê functional dependency → tìm candidate key → tách table tới 3NF/BCNF → kiểm tra join lại không mất dữ liệu (lossless join).",
+            "- Denormalize có kiểm soát: column tổng hợp (`invoice.total`) cập nhật trong **cùng transaction** với `invoice_line`; materialized view refresh theo lịch; read model hay table reporting tách riêng.",
+            "- **Snapshot không phải denormalization:** invoice lưu tên, địa chỉ, thuế suất tại thời điểm phát hành là dữ liệu lịch sử đúng nghiệp vụ, không phải bản sao thừa."
+          ],
+          "en": [
+            "- Example: `shipment_line(shipment_id, line_no, customer_id, customer_name, port_code, port_name)`: `customer_name` depends on `customer_id`, not on the key → split out `customer` and `port` tables.",
+            "- Process: list the functional dependencies → find candidate keys → decompose to 3NF/BCNF → check the decomposition joins back without loss (lossless join).",
+            "- Controlled denormalization: an aggregate column (`invoice.total`) updated in the **same transaction** as `invoice_line`; a materialized view refreshed on a schedule; a separate read model or reporting table.",
+            "- **A snapshot is not denormalization:** an invoice storing the name, address and tax rate at issue time is correct historical data, not a redundant copy."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- OLTP (shipment, invoice): normalize tới 3NF là mặc định; chỉ denormalize khi đo được query chậm và đã thử index.",
+            "- Denormalize khi: đọc nhiều hơn ghi rất nhiều, join qua nhiều table lớn trên đường nóng, reporting/OLAP (star schema), hoặc cần lưu snapshot lịch sử.",
+            "- Trả lời phỏng vấn bằng cái giá: phải đồng bộ bản sao (cùng transaction, trigger hoặc event), nguy cơ lệch dữ liệu, ghi chậm hơn."
+          ],
+          "en": [
+            "- OLTP (shipments, invoices): normalize to 3NF by default; denormalize only after measuring a slow query and trying indexes first.",
+            "- Denormalize when reads vastly outnumber writes, a hot path joins many large tables, for reporting/OLAP (star schema), or to keep a historical snapshot.",
+            "- In an interview, state the cost: copies must be kept in sync (same transaction, trigger or events), they can drift, and writes get slower."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Lưu list trong một column (`'A,B,C'`): không index, không FK, phải query bằng `LIKE`.",
+            "- EAV (entity-attribute-value) cho mọi thứ 'cho linh hoạt': mất data type và constraint, query rất khó; cân nhắc `jsonb` cho phần thật sự động.",
+            "- Denormalize mà không có cơ chế đồng bộ: `total` lệch với tổng các line sau một bug hay một lần update tay.",
+            "- Over-normalize: mỗi màn hình join 10 table cho dữ liệu gần như không đổi (mã quốc gia, đơn vị tính) mà không cache."
+          ],
+          "en": [
+            "- A list in one column (`'A,B,C'`): no index, no FK, queries by `LIKE`.",
+            "- EAV (entity-attribute-value) for everything 'for flexibility': types and constraints are lost and queries get very hard; consider `jsonb` for the truly dynamic part.",
+            "- Denormalizing without a sync mechanism: `total` drifts from the sum of its lines after a bug or a manual update.",
+            "- Over-normalizing: every screen joins 10 tables for data that almost never changes (country codes, units) with no caching."
+          ]
+        }
+      }
+    },
+    {
+      "id": "database-money-time-types",
+      "title": { "vi": "Data type cho tiền và thời gian", "en": "Data types for money and time" },
+      "priority": "important",
+      "requires": ["database-relational-model"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "PostgreSQL · Numeric types", "url": "https://www.postgresql.org/docs/current/datatype-numeric.html" },
+        { "type": "docs", "title": "PostgreSQL · Date/time types", "url": "https://www.postgresql.org/docs/current/datatype-datetime.html" },
+        { "type": "docs", "title": "SQL Server · datetimeoffset", "url": "https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetimeoffset-transact-sql" },
+        { "type": "article", "title": "PostgreSQL wiki · Don't Do This", "url": "https://wiki.postgresql.org/wiki/Don%27t_Do_This" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- **Tiền** dùng exact numeric: `numeric(p,s)` / `decimal(p,s)`, ví dụ `numeric(19,4)`; trong Java là `BigDecimal`. `float`/`double` là binary floating point: `0.1 + 0.2` không bằng `0.3`.",
+            "- Lưu **currency** cạnh amount (`amount numeric(19,4), currency char(3)` theo ISO 4217); số chữ số lẻ khác nhau theo currency (VND 0, USD 2, vài loại 3).",
+            "- Tránh kiểu `money`: của PostgreSQL phụ thuộc `lc_monetary`, của SQL Server cố định 4 chữ số lẻ và mất chính xác khi nhân chia.",
+            "- **Thời điểm** (instant) lưu theo UTC: PostgreSQL `timestamptz` (lưu UTC, hiển thị theo `TimeZone` của session), SQL Server `datetimeoffset` hoặc `datetime2` + quy ước UTC. **Ngày nghiệp vụ** (ngày invoice, ETD/ETA địa phương) là `date` hoặc local time + time zone của cảng/văn phòng.",
+            "- `timestamp` (without time zone) chỉ là 'giờ trên đồng hồ treo tường', không phải một thời điểm."
+          ],
+          "en": [
+            "- **Money** uses exact numerics: `numeric(p,s)` / `decimal(p,s)`, e.g. `numeric(19,4)`; `BigDecimal` in Java. `float`/`double` are binary floating point: `0.1 + 0.2` is not `0.3`.",
+            "- Store the **currency** next to the amount (`amount numeric(19,4), currency char(3)`, ISO 4217); minor-unit digits differ by currency (VND 0, USD 2, a few 3).",
+            "- Avoid `money` types: PostgreSQL's depends on `lc_monetary`; SQL Server's has a fixed 4-digit scale and loses precision in multiplication and division.",
+            "- **Instants** are stored in UTC: PostgreSQL `timestamptz` (stored as UTC, shown in the session `TimeZone`), SQL Server `datetimeoffset` or `datetime2` with a UTC convention. **Business dates** (invoice date, local ETD/ETA) are a `date`, or local time plus the port's or office's time zone.",
+            "- `timestamp` (without time zone) is a 'wall clock reading', not a point in time."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```sql",
+            "CREATE TABLE freight_charge (",
+            "  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,",
+            "  amount       numeric(19,4) NOT NULL,",
+            "  currency     char(3)       NOT NULL,",
+            "  fx_rate      numeric(18,8),             -- the rate used at booking time",
+            "  created_at   timestamptz   NOT NULL DEFAULT now(),",
+            "  invoice_date date          NOT NULL",
+            ");",
+            "-- an instant -> the local business day",
+            "SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date FROM freight_charge;",
+            "```",
+            "- Làm tròn ở **một chỗ** theo quy tắc nghiệp vụ (HALF_UP, HALF_EVEN) và ở đúng bước (từng line hay tổng). Java: `setScale(2, RoundingMode.HALF_UP)`; so sánh bằng `compareTo`, không dùng `equals`.",
+            "- JDBC/JPA: map `timestamptz` sang `OffsetDateTime`/`Instant`; đặt JVM và session về UTC (`hibernate.jdbc.time_zone=UTC`) để không lệch giờ.",
+            "- Lưu tỷ giá đã dùng cùng giao dịch, không tính lại từ table tỷ giá hiện tại."
+          ],
+          "en": [
+            "```sql",
+            "CREATE TABLE freight_charge (",
+            "  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,",
+            "  amount       numeric(19,4) NOT NULL,",
+            "  currency     char(3)       NOT NULL,",
+            "  fx_rate      numeric(18,8),             -- the rate used at booking time",
+            "  created_at   timestamptz   NOT NULL DEFAULT now(),",
+            "  invoice_date date          NOT NULL",
+            ");",
+            "-- an instant -> the local business day",
+            "SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date FROM freight_charge;",
+            "```",
+            "- Round in **one place** by the business rule (HALF_UP, HALF_EVEN) and at the right step (per line or on the total). Java: `setScale(2, RoundingMode.HALF_UP)`; compare with `compareTo`, never `equals`.",
+            "- JDBC/JPA: map `timestamptz` to `OffsetDateTime`/`Instant`; run the JVM and session in UTC (`hibernate.jdbc.time_zone=UTC`) to avoid shifted hours.",
+            "- Store the exchange rate used with the transaction; never recompute from today's rate table."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi số tiền, thuế, tỷ giá: `numeric`/`decimal`. `bigint` theo minor unit (đơn vị nhỏ nhất của currency) cũng hợp lệ nếu quy định rõ scale theo từng currency.",
+            "- Event, audit, `created_at`: `timestamptz`. Lịch trong tương lai theo giờ địa phương (cut-off 17:00 giờ cảng): lưu local time + IANA zone id, vì luật DST có thể đổi trước ngày đó.",
+            "- Khoảng thời gian: dùng nửa mở `[start, end)` để không trùng biên."
+          ],
+          "en": [
+            "- Every amount, tax and rate: `numeric`/`decimal`. A `bigint` of minor units is also valid when each currency's scale is defined explicitly.",
+            "- Events, audit, `created_at`: `timestamptz`. Future local schedules (a 17:00 port cut-off): store local time plus an IANA zone id, since DST rules may change before that day.",
+            "- Time ranges: half-open `[start, end)` so boundaries never overlap."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- `double` cho tiền: tổng invoice lệch vài đồng; `new BigDecimal(0.1)` mang theo sai số của double (dùng `BigDecimal.valueOf` hoặc constructor `String`).",
+            "- So sánh `BigDecimal` bằng `equals`: `2.0` và `2.00` khác nhau vì khác scale.",
+            "- `timestamp without time zone` + server đặt giờ địa phương: dữ liệu lệch 7 giờ khi đổi server hoặc có văn phòng ở nước khác.",
+            "- Lọc theo ngày bằng `CAST(created_at AS date) = ...` hoặc `BETWEEN ... AND '... 23:59:59'`: không sargable và hụt phần mili giây; dùng `created_at >= d AND created_at < d + 1 day`.",
+            "- Làm tròn từng line rồi cộng khác với cộng rồi làm tròn: hai tổng khác nhau; chốt quy tắc với nghiệp vụ."
+          ],
+          "en": [
+            "- `double` for money: invoice totals drift by a few units; `new BigDecimal(0.1)` carries the double's error (use `BigDecimal.valueOf` or the `String` constructor).",
+            "- Comparing `BigDecimal` with `equals`: `2.0` and `2.00` differ because their scales differ.",
+            "- `timestamp without time zone` with a server in local time: data shifts by hours when the server moves or an office abroad joins.",
+            "- Filtering a day with `CAST(created_at AS date) = ...` or `BETWEEN ... AND '... 23:59:59'`: not sargable and misses the milliseconds; use `created_at >= d AND created_at < d + 1 day`.",
+            "- Rounding each line then summing differs from summing then rounding; agree on the rule with the business."
+          ]
+        }
+      }
+    }
+  ]
+}

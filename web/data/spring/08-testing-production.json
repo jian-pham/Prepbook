@@ -1,0 +1,523 @@
+{
+  "id": "spring-production",
+  "name": { "vi": "Giai đoạn 8 · Testing, observability và vận hành", "en": "Phase 8 · Testing, observability and operations" },
+  "items": [
+    {
+      "id": "spring-testing",
+      "title": { "vi": "Testing: @SpringBootTest, test slice, MockMvc, Testcontainers", "en": "Testing: @SpringBootTest, slices, MockMvc and Testcontainers" },
+      "priority": "important",
+      "requires": ["spring-mvc-validation-errors", "spring-data-jpa-vs-mybatis"],
+      "minutes": 120,
+      "resources": [
+        { "type": "docs", "title": "Testing Spring Boot Applications", "url": "https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html" },
+        { "type": "docs", "title": "Testcontainers (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/testing/testcontainers.html" },
+        { "type": "docs", "title": "MockMvc", "url": "https://docs.spring.io/spring-framework/reference/testing/mockmvc.html" },
+        { "type": "docs", "title": "Context Caching", "url": "https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- `@SpringBootTest` khởi động **toàn bộ** context (có thể kèm server thật với `webEnvironment = RANDOM_PORT`): chậm nhất, gần production nhất.",
+            "- Test slice chỉ nạp một tầng: `@WebMvcTest` (controller, advice, filter, converter, security; service phải mock), `@DataJpaTest` (repository, `EntityManager`; mặc định chạy trong transaction và rollback), `@JsonTest`, `@RestClientTest`. Nhanh hơn và khoanh vùng lỗi tốt hơn.",
+            "- MockMvc gọi `DispatcherServlet` mà không qua mạng, vẫn đi qua filter, validation, `@ControllerAdvice` và serialization. `@MockitoBean` thay một bean bằng mock (thay cho `@MockBean`, đã bị bỏ ở Boot 4).",
+            "- Testcontainers chạy DB, Kafka, Redis thật trong Docker cho test; `@ServiceConnection` (Boot 3.1+) tự đưa URL và credential của container vào cấu hình.",
+            "- Context caching: Spring giữ lại context giữa các test class có **cùng cấu hình**; mỗi tổ hợp `@MockitoBean`, profile, property khác nhau là một context mới phải khởi động."
+          ],
+          "en": [
+            "- `@SpringBootTest` starts the **whole** context (optionally a real server with `webEnvironment = RANDOM_PORT`): slowest and closest to production.",
+            "- Test slices load one layer: `@WebMvcTest` (controllers, advice, filters, converters, security; services mocked), `@DataJpaTest` (repositories, `EntityManager`; transactional with rollback by default), `@JsonTest`, `@RestClientTest`. Faster, and failures point at one layer.",
+            "- MockMvc calls the `DispatcherServlet` without a network, still passing filters, validation, `@ControllerAdvice` and serialization. `@MockitoBean` replaces a bean with a mock (replacing `@MockBean`, removed in Boot 4).",
+            "- Testcontainers runs a real database, Kafka or Redis in Docker for tests; `@ServiceConnection` (Boot 3.1+) feeds the container's URL and credentials into the configuration.",
+            "- Context caching: Spring reuses a context across test classes with the **same configuration**; every distinct combination of `@MockitoBean`s, profiles and properties is another context to start."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@WebMvcTest(OrderController.class)",
+            "class OrderControllerTest {",
+            "    @Autowired MockMvc mvc;",
+            "    @MockitoBean OrderService orders;",
+            "",
+            "    @Test",
+            "    void rejectsInvalidOrder() throws Exception {",
+            "        mvc.perform(post(\"/api/orders\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"qty\\\":0}\"))",
+            "           .andExpect(status().isBadRequest())",
+            "           .andExpect(jsonPath(\"$.code\").value(\"VALIDATION_FAILED\"));",
+            "    }",
+            "}",
+            "",
+            "@SpringBootTest",
+            "@Testcontainers",
+            "class OrderFlowIT {",
+            "    @Container",
+            "    @ServiceConnection",
+            "    static PostgreSQLContainer<?> db = new PostgreSQLContainer<>(\"postgres:17\");",
+            "}",
+            "```",
+            "- Tầng test: unit test cho domain logic (không Spring); slice cho controller (validation, error model, security rule) và repository (query thật trên DB thật); một ít `@SpringBootTest` + Testcontainers cho các luồng chính (DB, Kafka, outbox).",
+            "- Test repository trên cùng loại DB với production qua Testcontainers, không dùng H2: khác dialect, khác lock, khác isolation.",
+            "- Code bất đồng bộ (Kafka listener, `@Async`): chờ bằng Awaitility (`await().atMost(...)`), không dùng `Thread.sleep`.",
+            "- Giữ ít biến thể context: gom mock vào base class hoặc config dùng chung để context được cache; chỉ dùng `@DirtiesContext` khi buộc phải."
+          ],
+          "en": [
+            "```java",
+            "@WebMvcTest(OrderController.class)",
+            "class OrderControllerTest {",
+            "    @Autowired MockMvc mvc;",
+            "    @MockitoBean OrderService orders;",
+            "",
+            "    @Test",
+            "    void rejectsInvalidOrder() throws Exception {",
+            "        mvc.perform(post(\"/api/orders\").contentType(MediaType.APPLICATION_JSON).content(\"{\\\"qty\\\":0}\"))",
+            "           .andExpect(status().isBadRequest())",
+            "           .andExpect(jsonPath(\"$.code\").value(\"VALIDATION_FAILED\"));",
+            "    }",
+            "}",
+            "",
+            "@SpringBootTest",
+            "@Testcontainers",
+            "class OrderFlowIT {",
+            "    @Container",
+            "    @ServiceConnection",
+            "    static PostgreSQLContainer<?> db = new PostgreSQLContainer<>(\"postgres:17\");",
+            "}",
+            "```",
+            "- Layers: unit tests for domain logic (no Spring); slices for controllers (validation, error model, security rules) and repositories (real queries on a real database); a few `@SpringBootTest` + Testcontainers tests for the main flows (database, Kafka, outbox).",
+            "- Test repositories on the production database engine through Testcontainers, not H2: different dialect, locking and isolation.",
+            "- Asynchronous code (Kafka listeners, `@Async`): wait with Awaitility (`await().atMost(...)`), never `Thread.sleep`.",
+            "- Keep few context variants: share mocks through a base class or common configuration so contexts are cached; use `@DirtiesContext` only when unavoidable."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Viết test trước khi refactor hoặc migrate (parity test: cùng input, so output của bản cũ và bản mới).",
+            "- Phỏng vấn: test pyramid trong Spring, `@SpringBootTest` vs slice, vì sao Testcontainers thay H2, test transaction và Kafka thế nào."
+          ],
+          "en": [
+            "- Write tests before refactoring or migrating (parity tests: the same input, compare old and new output).",
+            "- Interview: the test pyramid in Spring, `@SpringBootTest` vs slices, why Testcontainers over H2, how to test transactions and Kafka."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Mọi test đều là `@SpringBootTest` với bộ mock khác nhau → hàng chục context, suite chạy hàng chục phút.",
+            "- `@Transactional` trên test làm rollback cuối test → không bao giờ flush/commit, bỏ lỡ lỗi constraint và `@Version`; listener `AFTER_COMMIT` không chạy.",
+            "- Test với H2 pass nhưng production (PostgreSQL, MySQL) fail vì SQL đặc thù, kiểu dữ liệu, lock.",
+            "- Mock quá nhiều: test chỉ kiểm tra mock được gọi, không kiểm tra hành vi.",
+            "- Test phụ thuộc thứ tự chạy hoặc dữ liệu còn sót từ test trước (container dùng chung mà không dọn).",
+            "- `Thread.sleep` cho code async → test chậm và chập chờn (flaky)."
+          ],
+          "en": [
+            "- Every test is a `@SpringBootTest` with its own mocks → dozens of contexts and a suite that takes many minutes.",
+            "- `@Transactional` on tests rolls back at the end → nothing is flushed or committed, so constraint and `@Version` errors are missed and `AFTER_COMMIT` listeners never run.",
+            "- Tests pass on H2 and production (PostgreSQL, MySQL) fails on vendor SQL, types or locking.",
+            "- Over-mocking: the test only checks that mocks were called, not behaviour.",
+            "- Tests depending on execution order or on data left by earlier tests (a shared container never cleaned).",
+            "- `Thread.sleep` for async code → slow and flaky tests."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-actuator-probes-shutdown",
+      "title": { "vi": "Actuator, health probe và graceful shutdown", "en": "Actuator, health probes and graceful shutdown" },
+      "priority": "important",
+      "requires": ["spring-bean-lifecycle-scopes"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Actuator Endpoints", "url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html" },
+        { "type": "docs", "title": "Graceful Shutdown (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html" },
+        { "type": "docs", "title": "Deploying to the Cloud: Kubernetes (Spring Boot)", "url": "https://docs.spring.io/spring-boot/how-to/deployment/cloud.html" },
+        { "type": "docs", "title": "Liveness, Readiness and Startup Probes (Kubernetes)", "url": "https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Actuator expose các endpoint vận hành: `health`, `info`, `metrics`, `prometheus`, `env`, `configprops`, `loggers` (đổi log level lúc chạy), `threaddump`, `heapdump`. Mặc định qua HTTP chỉ expose `health`.",
+            "- Probe của Kubernetes: **liveness** (app còn sống không; fail → restart container), **readiness** (nhận traffic được không; fail → bị gỡ khỏi endpoints của Service), **startup** (đang khởi động, hoãn liveness). Boot có group `/actuator/health/liveness` và `/actuator/health/readiness` gắn với `ApplicationAvailability`; Boot 3 tự bật khi phát hiện chạy trên Kubernetes, Boot 4 bật mặc định.",
+            "- Graceful shutdown (mặc định bật từ Boot 3.4): nhận SIGTERM → server ngừng nhận request mới, chờ request đang chạy xong trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s) → các `SmartLifecycle` (Kafka container, scheduler) dừng theo phase → destroy bean."
+          ],
+          "en": [
+            "- Actuator exposes operational endpoints: `health`, `info`, `metrics`, `prometheus`, `env`, `configprops`, `loggers` (change log levels at runtime), `threaddump`, `heapdump`. Only `health` is exposed over HTTP by default.",
+            "- Kubernetes probes: **liveness** (is the app alive; failure → container restart), **readiness** (can it take traffic; failure → removed from the Service endpoints), **startup** (still starting, liveness postponed). Boot provides `/actuator/health/liveness` and `/actuator/health/readiness` groups backed by `ApplicationAvailability`; Boot 3 enables them when it detects Kubernetes, Boot 4 by default.",
+            "- Graceful shutdown (on by default since Boot 3.4): on SIGTERM the server stops accepting new requests and waits for in-flight ones up to `spring.lifecycle.timeout-per-shutdown-phase` (30s by default) → `SmartLifecycle` beans (Kafka containers, schedulers) stop by phase → beans are destroyed."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```yaml",
+            "management:",
+            "  server.port: 8081                          # management port, not routed by the ingress",
+            "  endpoints.web.exposure.include: health,info,prometheus",
+            "  endpoint.health:",
+            "    probes.enabled: true",
+            "    group.readiness.include: readinessState,db",
+            "spring.lifecycle.timeout-per-shutdown-phase: 30s",
+            "```",
+            "- Liveness chỉ phản ánh trạng thái **nội bộ** của app (deadlock, trạng thái hỏng không tự hồi phục); không đưa DB, Redis, downstream vào liveness. Readiness có thể gồm dependency bắt buộc.",
+            "- Tắt pod trên Kubernetes: pod chuyển sang Terminating, việc gỡ khỏi endpoints và việc gửi SIGTERM diễn ra song song. Thêm `preStop` sleep vài giây để ingress và kube-proxy kịp cập nhật trước khi app ngừng nhận request; `terminationGracePeriodSeconds` phải lớn hơn preStop cộng thời gian shutdown.",
+            "- App tự đổi trạng thái: publish `AvailabilityChangeEvent` với `ReadinessState.REFUSING_TRAFFIC` khi đang warm-up hoặc quá tải nặng."
+          ],
+          "en": [
+            "```yaml",
+            "management:",
+            "  server.port: 8081                          # management port, not routed by the ingress",
+            "  endpoints.web.exposure.include: health,info,prometheus",
+            "  endpoint.health:",
+            "    probes.enabled: true",
+            "    group.readiness.include: readinessState,db",
+            "spring.lifecycle.timeout-per-shutdown-phase: 30s",
+            "```",
+            "- Liveness reflects only the app's **internal** state (deadlocks, broken states it cannot recover from); never put the database, Redis or downstreams into liveness. Readiness may include mandatory dependencies.",
+            "- Pod shutdown on Kubernetes: the pod turns Terminating, and removal from endpoints happens in parallel with SIGTERM. Add a `preStop` sleep of a few seconds so the ingress and kube-proxy catch up before the app stops accepting requests; `terminationGracePeriodSeconds` must exceed the preStop plus the shutdown time.",
+            "- The app can change its own state: publish an `AvailabilityChangeEvent` with `ReadinessState.REFUSING_TRAFFIC` while warming up or when badly overloaded."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi service chạy trên Kubernetes hoặc sau load balancer; rolling deploy không lỗi 502/503 cần đúng cả probe lẫn shutdown.",
+            "- Phỏng vấn: liveness vs readiness, vì sao không check DB trong liveness, làm sao deploy mà không rớt request."
+          ],
+          "en": [
+            "- Every service on Kubernetes or behind a load balancer; a rolling deploy without 502/503 errors needs both probes and shutdown right.",
+            "- Interview: liveness vs readiness, why the database stays out of liveness, how to deploy without dropping requests."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- DB nằm trong liveness: DB chập chờn → Kubernetes restart mọi pod cùng lúc, sự cố nhỏ thành sập hẳn.",
+            "- Timeout của liveness quá ngắn với app bị GC pause hay CPU throttle → restart liên tục (CrashLoopBackOff).",
+            "- Không có startup probe cho app khởi động chậm → bị kill trước khi lên xong.",
+            "- Expose `env`, `heapdump`, `threaddump` ra internet hoặc không bảo vệ.",
+            "- `terminationGracePeriodSeconds` ngắn hơn thời gian shutdown → SIGKILL giữa chừng, mất message đang xử lý, transaction dở dang.",
+            "- Graceful shutdown chỉ lo HTTP; Kafka consumer, executor của `@Async`, job đang chạy cũng cần dừng gọn (commit offset, chờ task)."
+          ],
+          "en": [
+            "- The database in liveness: a flaky database → Kubernetes restarts every pod at once and a small incident becomes an outage.",
+            "- A liveness timeout too short for GC pauses or CPU throttling → restart loops (CrashLoopBackOff).",
+            "- No startup probe for a slow-starting app → killed before it finishes starting.",
+            "- `env`, `heapdump`, `threaddump` exposed to the internet or unprotected.",
+            "- `terminationGracePeriodSeconds` shorter than the shutdown → SIGKILL midway, in-flight messages and transactions lost.",
+            "- Graceful shutdown only covers HTTP; Kafka consumers, `@Async` executors and running jobs also need a clean stop (commit offsets, wait for tasks)."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-micrometer-metrics",
+      "title": { "vi": "Metrics với Micrometer và Prometheus", "en": "Metrics with Micrometer and Prometheus" },
+      "priority": "important",
+      "requires": ["spring-actuator-probes-shutdown"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Metrics (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/actuator/metrics.html" },
+        { "type": "docs", "title": "Micrometer Concepts", "url": "https://docs.micrometer.io/micrometer/reference/concepts.html" },
+        { "type": "docs", "title": "Micrometer Observation API", "url": "https://docs.micrometer.io/micrometer/reference/observation.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Micrometer là facade cho metrics (giống SLF4J cho log): code ghi vào `MeterRegistry`, registry xuất sang Prometheus, Datadog, OTLP...",
+            "- Loại meter: `Counter` (chỉ tăng: số request, số lỗi), `Gauge` (giá trị hiện tại: độ dài queue, connection đang dùng), `Timer` (số lần, tổng thời gian, max, có thể kèm histogram), `DistributionSummary` (phân bố của một giá trị không phải thời gian: kích thước payload).",
+            "- Boot có sẵn metrics: HTTP server (`http.server.requests`), JVM (heap, GC, thread), HikariCP, Tomcat, Kafka client, executor, cache, logback.",
+            "- Observation API (Micrometer 1.10+, Boot 3): instrument một lần → ra cả metrics (timer) và trace (span)."
+          ],
+          "en": [
+            "- Micrometer is a metrics facade (like SLF4J for logs): code records into a `MeterRegistry` that exports to Prometheus, Datadog, OTLP...",
+            "- Meter types: `Counter` (only increases: requests, errors), `Gauge` (a current value: queue length, connections in use), `Timer` (count, total time, max, optionally a histogram), `DistributionSummary` (the distribution of a non-time value: payload size).",
+            "- Boot ships metrics for the HTTP server (`http.server.requests`), the JVM (heap, GC, threads), HikariCP, Tomcat, Kafka clients, executors, caches and logback.",
+            "- The Observation API (Micrometer 1.10+, Boot 3): instrument once and get both metrics (a timer) and traces (a span)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```java",
+            "@Component",
+            "class PaymentMetrics {",
+            "    private final Counter failed;",
+            "    private final Timer latency;",
+            "",
+            "    PaymentMetrics(MeterRegistry registry) {",
+            "        failed = Counter.builder(\"payment.failed\").tag(\"provider\", \"vnpay\").register(registry);",
+            "        latency = Timer.builder(\"payment.latency\").publishPercentileHistogram().register(registry);",
+            "    }",
+            "}",
+            "```",
+            "- Percentile: xuất histogram (`publishPercentileHistogram`) rồi tính p95/p99 phía Prometheus (`histogram_quantile`) để gộp được nhiều instance; percentile tính sẵn ở client thì không cộng gộp được.",
+            "- Khung theo dõi: RED cho service (Rate, Errors, Duration), USE cho resource (Utilization, Saturation, Errors: pool, thread, CPU); alert theo SLO (vd. p99 < 300ms, error rate < 0,1%).",
+            "- Tag chung cho mọi metric: `management.metrics.tags.application=${spring.application.name}`, môi trường, region."
+          ],
+          "en": [
+            "```java",
+            "@Component",
+            "class PaymentMetrics {",
+            "    private final Counter failed;",
+            "    private final Timer latency;",
+            "",
+            "    PaymentMetrics(MeterRegistry registry) {",
+            "        failed = Counter.builder(\"payment.failed\").tag(\"provider\", \"vnpay\").register(registry);",
+            "        latency = Timer.builder(\"payment.latency\").publishPercentileHistogram().register(registry);",
+            "    }",
+            "}",
+            "```",
+            "- Percentiles: publish a histogram (`publishPercentileHistogram`) and compute p95/p99 in Prometheus (`histogram_quantile`) so instances aggregate; client-side precomputed percentiles cannot be aggregated.",
+            "- Monitoring frames: RED for services (Rate, Errors, Duration), USE for resources (Utilization, Saturation, Errors: pools, threads, CPU); alert on SLOs (say p99 < 300ms, error rate < 0.1%).",
+            "- Common tags on every metric: `management.metrics.tags.application=${spring.application.name}`, environment, region."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi service production; metrics nghiệp vụ (số đơn, số thanh toán lỗi theo provider) giúp thấy sự cố trước khi khách báo.",
+            "- Phỏng vấn: counter vs gauge vs timer, vì sao percentile cần histogram, cardinality là gì và vì sao nguy hiểm."
+          ],
+          "en": [
+            "- Every production service; business metrics (orders, failed payments per provider) reveal incidents before customers report them.",
+            "- Interview: counter vs gauge vs timer, why percentiles need histograms, what cardinality is and why it is dangerous."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tag có cardinality cao (userId, orderId, URL chứa id thật) → số time series bùng nổ, Prometheus tốn RAM hoặc chết. Boot dùng URI template (`/orders/{id}`) cho tag `uri`; đừng tự thêm tag có giá trị không giới hạn.",
+            "- Gauge chỉ giữ weak reference tới object đo → object bị GC, gauge thành `NaN`.",
+            "- Chỉ nhìn trung bình: che mất p99 tồi.",
+            "- Tạo meter mới trong mỗi request thay vì tạo một lần rồi dùng lại.",
+            "- Expose `/actuator/prometheus` công khai."
+          ],
+          "en": [
+            "- High-cardinality tags (userId, orderId, URLs with real ids) → exploding time series and a Prometheus that eats RAM or dies. Boot uses the URI template (`/orders/{id}`) for the `uri` tag; never add unbounded tag values yourself.",
+            "- A gauge keeps only a weak reference to the measured object → the object is collected and the gauge reads `NaN`.",
+            "- Watching averages only: a terrible p99 stays hidden.",
+            "- Building meters on every request instead of once.",
+            "- Exposing `/actuator/prometheus` publicly."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-tracing-logging",
+      "title": { "vi": "Distributed tracing, structured logging và correlation id", "en": "Distributed tracing, structured logging and correlation ids" },
+      "priority": "important",
+      "requires": ["spring-micrometer-metrics"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Tracing (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/actuator/tracing.html" },
+        { "type": "docs", "title": "Logging and Structured Logging (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/features/logging.html" },
+        { "type": "docs", "title": "Micrometer Tracing", "url": "https://docs.micrometer.io/tracing/reference/" },
+        { "type": "docs", "title": "W3C Trace Context", "url": "https://www.w3.org/TR/trace-context/" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Trace là cây các span của một request đi qua nhiều service; mọi span có chung `traceId`, mỗi span có `spanId`, thời gian và tag riêng. Ngữ cảnh truyền giữa các service qua header (W3C `traceparent`, hoặc B3 của Zipkin).",
+            "- Boot 3 dùng **Micrometer Tracing** (thay Spring Cloud Sleuth) với bridge Brave hoặc OpenTelemetry, exporter Zipkin hoặc OTLP. HTTP server, HTTP client tạo từ builder của Boot, và Kafka (khi bật observation) được instrument sẵn.",
+            "- `traceId`/`spanId` được đặt vào MDC → mọi dòng log có traceId, từ log nhảy sang trace và ngược lại. Correlation id chính là traceId; chỉ cần header riêng khi phải đi qua hệ thống không hỗ trợ tracing.",
+            "- Structured logging (Boot 3.4+): `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`) ghi log dạng JSON, ELK hay Loki đọc được không cần regex."
+          ],
+          "en": [
+            "- A trace is the tree of spans for one request across services; all spans share a `traceId` and each has its own `spanId`, timing and tags. Context travels between services in headers (W3C `traceparent`, or Zipkin's B3).",
+            "- Boot 3 uses **Micrometer Tracing** (replacing Spring Cloud Sleuth) with a Brave or OpenTelemetry bridge and a Zipkin or OTLP exporter. The HTTP server, HTTP clients built from Boot's builders, and Kafka (once observation is on) are instrumented.",
+            "- `traceId`/`spanId` go into the MDC → every log line carries the traceId, so you can jump between logs and traces. The traceId is the correlation id; a separate header is only needed across systems without tracing.",
+            "- Structured logging (Boot 3.4+): `logging.structured.format.console=ecs` (or `logstash`, `gelf`) writes JSON logs that ELK or Loki ingest without regexes."
+          ]
+        },
+        "how": {
+          "vi": [
+            "```properties",
+            "management.tracing.sampling.probability=0.1",
+            "# Boot 3: management.otlp.tracing.endpoint / Boot 4: management.opentelemetry.tracing.export.otlp.endpoint",
+            "management.opentelemetry.tracing.export.otlp.endpoint=http://otel-collector:4318/v1/traces",
+            "logging.structured.format.console=ecs",
+            "spring.kafka.template.observation-enabled=true",
+            "spring.kafka.listener.observation-enabled=true",
+            "```",
+            "- Sampling mặc định 0.1 (10%). Lưu lượng lớn: head sampling thấp, kèm tail sampling ở collector để giữ mọi trace lỗi hoặc chậm.",
+            "- Log: một dòng cho một sự kiện, message cố định cộng field có cấu trúc (`orderId`, `status`) thay vì nối chuỗi; level đúng nghĩa; không log token, mật khẩu, số thẻ.",
+            "- Async, Kafka, scheduler: context tracing phải được truyền (`ContextPropagatingTaskDecorator`, observation trên Kafka); job định kỳ tự mở span gốc."
+          ],
+          "en": [
+            "```properties",
+            "management.tracing.sampling.probability=0.1",
+            "# Boot 3: management.otlp.tracing.endpoint / Boot 4: management.opentelemetry.tracing.export.otlp.endpoint",
+            "management.opentelemetry.tracing.export.otlp.endpoint=http://otel-collector:4318/v1/traces",
+            "logging.structured.format.console=ecs",
+            "spring.kafka.template.observation-enabled=true",
+            "spring.kafka.listener.observation-enabled=true",
+            "```",
+            "- Sampling defaults to 0.1 (10%). At high volume: low head sampling plus tail sampling in the collector to keep every failed or slow trace.",
+            "- Logs: one line per event, a fixed message plus structured fields (`orderId`, `status`) instead of string concatenation; meaningful levels; never log tokens, passwords or card numbers.",
+            "- Async work, Kafka and schedulers: tracing context must be propagated (`ContextPropagatingTaskDecorator`, Kafka observation); scheduled jobs open their own root span."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Mọi hệ thống nhiều service: tìm service nào làm request chậm, lỗi bắt đầu từ đâu.",
+            "- Phỏng vấn: trace và span là gì, context đi qua HTTP và Kafka thế nào, sampling, nối log với trace, Sleuth → Micrometer Tracing."
+          ],
+          "en": [
+            "- Every multi-service system: finding which service slows a request and where an error started.",
+            "- Interview: what traces and spans are, how context crosses HTTP and Kafka, sampling, linking logs to traces, Sleuth → Micrometer Tracing."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- HTTP client tạo bằng `new RestTemplate()` thay vì builder của Boot → không có header `traceparent`, trace đứt.",
+            "- Kafka chưa bật observation → trace đứt giữa producer và consumer.",
+            "- Thread pool tự tạo không truyền context → log của thread async mất traceId.",
+            "- Sampling 100% ở production → chi phí lưu trữ và overhead lớn; 0% → không có gì để xem khi cần.",
+            "- Log JSON nhưng message chứa cả object (`toString()` của entity) → log khổng lồ và lộ dữ liệu.",
+            "- MDC tự đặt mà không xoá → traceId của request trước dính sang request sau."
+          ],
+          "en": [
+            "- HTTP clients created with `new RestTemplate()` instead of Boot's builder → no `traceparent` header and a broken trace.",
+            "- Kafka observation not enabled → the trace breaks between producer and consumer.",
+            "- Home-made thread pools that do not propagate context → async logs without traceId.",
+            "- 100% sampling in production → large storage cost and overhead; 0% → nothing to look at when needed.",
+            "- JSON logs whose message holds whole objects (an entity's `toString()`) → huge logs and leaked data.",
+            "- MDC values set by hand and never cleared → one request's traceId sticks to the next."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-production-tuning",
+      "title": { "vi": "Tuning production: thread pool, timeout và startup", "en": "Production tuning: thread pools, timeouts and startup" },
+      "priority": "important",
+      "requires": ["spring-hikaricp-pool", "spring-actuator-probes-shutdown"],
+      "minutes": 90,
+      "resources": [
+        { "type": "docs", "title": "Embedded Web Servers (how-to)", "url": "https://docs.spring.io/spring-boot/how-to/webserver.html" },
+        { "type": "docs", "title": "Common Application Properties", "url": "https://docs.spring.io/spring-boot/appendix/application-properties/index.html" },
+        { "type": "docs", "title": "Efficient Deployments (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/packaging/efficient.html" },
+        { "type": "docs", "title": "Ahead-of-Time Processing (Spring Boot)", "url": "https://docs.spring.io/spring-boot/reference/packaging/aot.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Tomcat của Boot: `server.tomcat.threads.max=200` worker thread, `max-connections=8192`, `accept-count=100` (hàng đợi kết nối khi đã đủ connection). Mỗi request blocking chiếm một thread tới khi xong.",
+            "- Các giới hạn phải khớp nhau từ ngoài vào trong: timeout của ingress > gateway > service > lời gọi downstream và DB; số thread × thời gian giữ connection ↔ kích thước pool DB; số pod × pool ↔ `max_connections` của DB.",
+            "- JVM trong container: JVM đọc giới hạn của cgroup; đặt heap theo phần trăm (`-XX:MaxRAMPercentage=75`), chừa chỗ cho metaspace, thread stack, direct buffer. CPU limit thấp làm GC và JIT chậm, và các pool tính theo số CPU sẽ nhỏ đi.",
+            "- Startup ảnh hưởng autoscale và rolling deploy. Công cụ: bỏ việc nặng lúc khởi động, `spring.main.lazy-initialization` (đổi lại request đầu chậm), Class Data Sharing/AOT cache của JVM, AOT + GraalVM native image (khởi động rất nhanh; đổi lại build lâu, hạn chế reflection, throughput đỉnh có thể thấp hơn)."
+          ],
+          "en": [
+            "- Boot's Tomcat: `server.tomcat.threads.max=200` worker threads, `max-connections=8192`, `accept-count=100` (the backlog once connections are maxed). Each blocking request holds a thread until it finishes.",
+            "- Limits must line up from the outside in: ingress timeout > gateway > service > downstream and database calls; threads × connection hold time ↔ database pool size; pods × pool ↔ the database's `max_connections`.",
+            "- The JVM in a container reads cgroup limits; size the heap as a percentage (`-XX:MaxRAMPercentage=75`) and leave room for metaspace, thread stacks and direct buffers. Low CPU limits slow GC and JIT, and pools sized by CPU count shrink.",
+            "- Startup time affects autoscaling and rolling deploys. Tools: remove heavy startup work, `spring.main.lazy-initialization` (at the cost of a slow first request), the JVM's Class Data Sharing/AOT cache, AOT + GraalVM native images (very fast startup; slow builds, reflection limits, possibly lower peak throughput)."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Định cỡ bằng đo, không đoán: load test (Gatling, k6) với dữ liệu giống thật, theo dõi `tomcat.threads.busy`, `hikaricp.connections.pending`, latency p99, GC pause; tăng dần tải tới khi một tài nguyên bão hoà.",
+            "- Little's law: số request đồng thời = throughput × latency. 500 req/s × 0,2 s = 100 request đồng thời; nếu mỗi request giữ connection DB 50ms thì cần khoảng 500 × 0,05 = 25 connection.",
+            "- Timeout ở mọi lời gọi ra ngoài: HTTP client, statement timeout của DB (vd. `statement_timeout` của PostgreSQL), Redis, Kafka (`delivery.timeout.ms`). Request đã quá timeout của caller thì làm tiếp cũng vô ích.",
+            "- Tìm chỗ khởi động chậm: `BufferingApplicationStartup` + endpoint `/actuator/startup`."
+          ],
+          "en": [
+            "- Size by measuring, not guessing: load test (Gatling, k6) with realistic data, watch `tomcat.threads.busy`, `hikaricp.connections.pending`, p99 latency and GC pauses, and raise load until one resource saturates.",
+            "- Little's law: concurrent requests = throughput × latency. 500 req/s × 0.2 s = 100 concurrent requests; if each holds a database connection for 50ms, you need about 500 × 0.05 = 25 connections.",
+            "- A timeout on every outgoing call: HTTP clients, database statement timeouts (PostgreSQL's `statement_timeout`), Redis, Kafka (`delivery.timeout.ms`). Work on a request whose caller already timed out is wasted.",
+            "- Finding slow startup: `BufferingApplicationStartup` with the `/actuator/startup` endpoint."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Trước khi tăng số pod hay tăng pool: tìm tài nguyên bão hoà trước.",
+            "- Phỏng vấn tình huống: \"p99 của API tăng vọt lúc cao điểm, điều tra thế nào?\" Trả lời theo chuỗi: thread, pool, GC, latency của downstream, lock trong DB."
+          ],
+          "en": [
+            "- Before adding pods or growing pools: find the saturated resource first.",
+            "- Scenario interviews: \"API p99 spikes at peak, how do you investigate?\" Walk the chain: threads, pools, GC, downstream latency, database locks."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Tăng `threads.max` lên 1000 khi DB mới là nút cổ chai → thêm thread chỉ thêm hàng chờ và context switch.",
+            "- Một chỗ trong chuỗi không có timeout → một downstream treo giữ hết thread (cascading failure).",
+            "- Heap bằng memory limit của container → bị OOMKilled vì phần non-heap.",
+            "- Native image không test hết đường reflection và proxy → lỗi chỉ xuất hiện trên production.",
+            "- `lazy-initialization=true` ở production → lỗi cấu hình chỉ lộ ra ở request đầu tiên, và request đầu chậm.",
+            "- Mỗi thư viện một thread pool riêng, không ai biết tổng số thread của app."
+          ],
+          "en": [
+            "- Raising `threads.max` to 1000 when the database is the bottleneck → more threads only add queueing and context switches.",
+            "- One hop without a timeout → a hanging downstream holds every thread (cascading failure).",
+            "- Heap equal to the container memory limit → OOMKilled because of non-heap memory.",
+            "- Native images without testing every reflection and proxy path → failures that only show in production.",
+            "- `lazy-initialization=true` in production → configuration errors surface on the first request, which is also slow.",
+            "- Every library with its own thread pool and nobody knowing the app's total thread count."
+          ]
+        }
+      }
+    },
+    {
+      "id": "spring-boot-3-migration",
+      "title": { "vi": "Nâng cấp Spring Boot 3 và 4: Jakarta và các thay đổi lớn", "en": "Upgrading to Spring Boot 3 and 4: Jakarta and major changes" },
+      "priority": "optional",
+      "requires": ["spring-security-architecture", "spring-tracing-logging"],
+      "minutes": 60,
+      "resources": [
+        { "type": "docs", "title": "Spring Boot 3.0 Migration Guide", "url": "https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide" },
+        { "type": "docs", "title": "Spring Boot 4.0 Migration Guide", "url": "https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide" },
+        { "type": "docs", "title": "Upgrading to Spring Framework 6.x", "url": "https://github.com/spring-projects/spring-framework/wiki/Upgrading-to-Spring-Framework-6.x" },
+        { "type": "docs", "title": "Spring Security Migration Guide", "url": "https://docs.spring.io/spring-security/reference/migration/index.html" }
+      ],
+      "notes": {
+        "what": {
+          "vi": [
+            "- Boot 3 (11/2022): Java 17 tối thiểu, Spring Framework 6, Jakarta EE (`javax.*` → `jakarta.*` cho servlet, persistence, validation, annotation), Hibernate 6, Spring Security 6, Micrometer Tracing thay Sleuth, auto-configuration đăng ký qua `AutoConfiguration.imports`, trailing slash không còn khớp mặc định, hỗ trợ AOT và native image.",
+            "- Boot 4 (11/2025): Spring Framework 7, Jakarta EE 11, Java 17 tối thiểu; auto-configuration và test slice được tách module; Jackson 3 (package `tools.jackson`) là mặc định; bỏ Undertow; bỏ `@MockBean`/`@SpyBean` (dùng `@MockitoBean`/`@MockitoSpyBean`); Framework 7 có sẵn API versioning và `@Retryable`/`@ConcurrencyLimit`.",
+            "- Thư viện bên thứ ba còn dùng `javax.*` (client cũ, driver, thư viện nội bộ) là cản trở lớn nhất khi lên Boot 3."
+          ],
+          "en": [
+            "- Boot 3 (Nov 2022): Java 17 minimum, Spring Framework 6, Jakarta EE (`javax.*` → `jakarta.*` for servlet, persistence, validation, annotations), Hibernate 6, Spring Security 6, Micrometer Tracing replacing Sleuth, auto-configurations registered in `AutoConfiguration.imports`, trailing slashes no longer matched by default, AOT and native image support.",
+            "- Boot 4 (Nov 2025): Spring Framework 7, Jakarta EE 11, Java 17 minimum; auto-configuration and test slices split into modules; Jackson 3 (package `tools.jackson`) by default; Undertow dropped; `@MockBean`/`@SpyBean` removed (use `@MockitoBean`/`@MockitoSpyBean`); Framework 7 brings API versioning and `@Retryable`/`@ConcurrencyLimit`.",
+            "- Third-party libraries still on `javax.*` (old clients, drivers, internal libraries) are the biggest blocker on the way to Boot 3."
+          ]
+        },
+        "how": {
+          "vi": [
+            "- Đi từng bước: lên bản 2.7 mới nhất, sửa hết deprecation warning → lên 3.0 → lên dần từng minor. Mỗi bước build và test đều xanh.",
+            "- Công cụ: `spring-boot-properties-migrator` (chạy lúc runtime, báo property đã đổi tên; gỡ ra sau khi xong), OpenRewrite recipe (`org.openrewrite.java.spring.boot3.UpgradeSpringBoot_3_0`) tự đổi import `javax` → `jakarta` và các API hay gặp.",
+            "- Spring Security 6: thay `WebSecurityConfigurerAdapter` bằng bean `SecurityFilterChain`; `authorizeRequests` → `authorizeHttpRequests`; `antMatchers` → `requestMatchers`; `@EnableGlobalMethodSecurity` → `@EnableMethodSecurity`.",
+            "- Hibernate 6: cách sinh id và sequence, kiểu dữ liệu, cú pháp HQL chặt hơn; test repository trên DB thật để bắt khác biệt.",
+            "- Parity khi migrate một hệ thống (kể cả từ JSP/servlet cũ sang Spring Boot): ghi lại request/response của bản cũ, chạy cùng input trên bản mới và so sánh; giữ đúng hành vi trước, tối ưu sau."
+          ],
+          "en": [
+            "- Step by step: move to the latest 2.7, fix every deprecation warning → move to 3.0 → walk up the minors. Green build and tests at every step.",
+            "- Tools: `spring-boot-properties-migrator` (runtime, reports renamed properties; remove it afterwards), the OpenRewrite recipe (`org.openrewrite.java.spring.boot3.UpgradeSpringBoot_3_0`) rewrites `javax` → `jakarta` imports and common APIs.",
+            "- Spring Security 6: replace `WebSecurityConfigurerAdapter` with `SecurityFilterChain` beans; `authorizeRequests` → `authorizeHttpRequests`; `antMatchers` → `requestMatchers`; `@EnableGlobalMethodSecurity` → `@EnableMethodSecurity`.",
+            "- Hibernate 6: id and sequence generation, types and stricter HQL; test repositories on a real database to catch differences.",
+            "- Parity when migrating a system (including old JSP/servlet apps to Spring Boot): record the old version's requests and responses, replay the same input against the new one and compare; keep behaviour identical first, optimize later."
+          ]
+        },
+        "when": {
+          "vi": [
+            "- Boot 2.x đã hết hỗ trợ bản OSS; dự án còn trên 2.x phải lên 3.x để nhận bản vá bảo mật.",
+            "- Phỏng vấn: \"đã nâng cấp hay migrate thế nào, khó nhất là gì, làm sao chắc không đổi hành vi?\"."
+          ],
+          "en": [
+            "- Boot 2.x is out of OSS support; projects still on 2.x must move to 3.x to receive security fixes.",
+            "- Interview: \"how did you upgrade or migrate, what was hardest, how did you prove behaviour did not change?\"."
+          ]
+        },
+        "pitfalls": {
+          "vi": [
+            "- Trộn `javax` và `jakarta` trên classpath → annotation (`@Entity`, `@Valid`) bị bỏ qua im lặng, validation không chạy.",
+            "- Client gọi `/api/orders/` bị 404 sau khi nâng cấp (trailing slash).",
+            "- Hibernate 6 sinh SQL hay sequence khác → id trùng hoặc query chậm chỉ thấy trên dữ liệu thật.",
+            "- Nhảy nhiều version một lúc kèm refactor → không biết lỗi đến từ đâu.",
+            "- Jackson 3 (Boot 4) đổi package và một số mặc định → serializer và module tự viết không còn được dùng."
+          ],
+          "en": [
+            "- `javax` and `jakarta` mixed on the classpath → annotations (`@Entity`, `@Valid`) silently ignored, validation never runs.",
+            "- Clients calling `/api/orders/` get 404 after the upgrade (trailing slash).",
+            "- Hibernate 6 generating different SQL or sequences → duplicate ids or slow queries seen only on real data.",
+            "- Jumping several versions at once together with a refactor → no idea where a failure comes from.",
+            "- Jackson 3 (Boot 4) changes packages and some defaults → custom serializers and modules are no longer picked up."
+          ]
+        }
+      }
+    }
+  ]
+}
