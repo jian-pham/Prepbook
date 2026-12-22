@@ -46,3 +46,4 @@ Build trên máy khác thì khoá khác: thêm SHA-1 của máy đó vào client
 | `scripts/build-android.js` | Build APK (và cài qua USB với `--install`) |
 | `android/` | Project Android do Capacitor tạo |
 | `android/app/src/main/java/dev/kienpt/dsaroadmap/GoogleDrivePlugin.java` | Lấy quyền Google Drive qua Google Play services, vì Google chặn đăng nhập trong WebView |
+| `@capacitor/local-notifications` (trong `package.json` này và `../web/package.json`, cùng version) | Nhắc học mỗi ngày (Cài đặt › Nhắc học). `cap sync` tự nối plugin vào `android/`; quyền thông báo nằm trong manifest của plugin |
